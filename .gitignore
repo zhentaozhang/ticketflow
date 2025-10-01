@@ -1,0 +1,53 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+logs/
+
+### Maven ###
+**/dependency-reduced-pom.xml
+**/.flattened-pom.xml
+
+### Local deployment artifacts ###
+# Dockerfile / compose / build.sh 属于标准项目，需入库；
+# 只忽略本地运行产物（暂存的 fat-jar、agent、外置密钥、容器日志）。
+docker/app/jars/
+docker/app/pay.env
+docker/otel/opentelemetry-javaagent.jar*
+docker/**/logs/
+
+### Local sharding config ###
+**/shardingsphere-*-local.yaml
+
+### Generated vue3 files ###
+vue3/auto-imports.d.ts
+vue3/components.d.ts
+
+### IDE ###
+.idea
+*.iml
+.vscode/
+
+### macOS ###
+.DS_Store
+
+### Dev tooling ###
+.codegraph/
+.omc/
+.playwright-mcp/
+.opencode/
+.archify/
+
+### Docs / Markdown ###
+# 项目约定：Markdown 一律不入库（README、设计文档、学习笔记都留在本地）。
+docs/
+*.md
+
+### Python 编译缓存 ###
+__pycache__/
+*.pyc
+
+docker/.env
+backups/
+docker/nginx/dist/
+docker/nginx/certs/
