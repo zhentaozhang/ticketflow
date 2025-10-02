@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+
+    <artifactId>ticketflow-common</artifactId>
+    <name>ticketflow-common</name>
+    <description>公共</description>
+    
+    <dependencies>
+        <!-- @Bean/Ordered/EnvironmentPostProcessor（core+boot）与 Jackson2ObjectMapperBuilderCustomizer（autoconfigure） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- JacksonCustom 直接 new 了 Jackson2ObjectMapperBuilder（在 spring-web 里，不在 webmvc 里）；
+             只要这一个类，不需要 servlet 容器 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- JacksonCustom 注册的 LocalDate/LocalDateTime 序列化器 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+        <!-- BasePageDto 的分页参数校验注解；运行时由使用方的 starter-validation 生效 -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>fastjson</artifactId>
+            <version>${fastjson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-log4j2</artifactId>
+            <exclusions>
+                <!-- SLF4J 1.x 桥会把日志绕回 logback；log4j-to-slf4j 会把 log4j 再转一次 slf4j，两条都必须排掉 -->
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-log4j12</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.logging.log4j</groupId>
+                    <artifactId>log4j-to-slf4j</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- log4j-web 提供 Web 环境下的 Log4jServletContextListener（log4j2.xml 里 shutdownHook 之外的另一条收尾路径），
+             starter 不含它，需单独引入；版本由 spring-boot-dependencies BOM 管理，不再钉版本号。 -->
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-annotations-jakarta</artifactId>
+            <version>${swagger.annotations.version}</version>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Jackson：JsonCustomSerializer / JacksonCustom 提供 Long/BigDecimal 脱敏与日期格式 -->
+
+
+        <!-- OpenTelemetry API（标准 TraceContext / TextMapPropagator 接口，运行时由 Java Agent 提供实现） -->
+        <!-- JacksonCustom / JsonCustomSerializer / DateJsonDeserializer 直接 import 该包 -->
+
+        <dependency>
+
+            <groupId>com.fasterxml.jackson.core</groupId>
+
+            <artifactId>jackson-databind</artifactId>
+
+        </dependency>
+
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>
