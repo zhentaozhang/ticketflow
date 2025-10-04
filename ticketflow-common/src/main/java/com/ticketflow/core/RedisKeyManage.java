@@ -1,0 +1,80 @@
+package com.ticketflow.core;
+
+import lombok.Getter;
+
+/**
+ * Redis key 集中注册表（枚举模式）。
+ * <p>
+ * 下沉至 ticketflow-common，所有业务模块通过此枚举引用 key 模板，配合 RedisKeyBuild 注入环境前缀，
+ * 实现多环境 key 隔离，避免底层 ticketflow-redis-tool-framework 反向耦合业务 key。
+ */
+@Getter
+public enum RedisKeyManage {
+
+    USER_LOGIN("user_login_%s_%s", "user_login", "value为UserVo类型", "k"),
+
+    CHANNEL_DATA("channel_data_%s", "channel_data的key", "channel_data的value", "k"),
+
+    PROGRAM("d_mai_program_%s", "节目id", "节目", "k"),
+
+    PROGRAM_GROUP("d_mai_program_group_%s", "节目分组id", "节目分组", "k"),
+
+    PROGRAM_SHOW_TIME("d_mai_program_show_time_%s", "节目演出时间id", "节目演出时间", "k"),
+
+    PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH("d_mai_program_{%s}_seat_no_sold_resolution_hash_%s", "节目座位未售卖集合_节目id_节目类型id", "节目座位未售卖集合", "k"),
+
+    PROGRAM_SEAT_LOCK_RESOLUTION_HASH("d_mai_program_{%s}_seat_lock_resolution_hash_%s", "节目座位锁定集合_节目id_节目类型id", "节目座位锁定集合", "k"),
+
+    PROGRAM_SEAT_SOLD_RESOLUTION_HASH("d_mai_program_{%s}_seat_sold_resolution_hash_%s", "节目座位已售卖集合_节目id_节目类型id", "节目座位已售卖集合", "k"),
+
+    PROGRAM_SEAT_ROW_INDEX("d_mai_program_{%s}_seat_row_index_%s", "节目排级未售座位索引_节目id_票档id", "节目排级未售座位索引", "k"),
+
+    PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
+
+    PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION("d_mai_program_{%s}_ticket_remain_number_hash_resolution_%s", "节目余票数量_节目id_节目票档id", "节目余票数量", "k"),
+
+    PROGRAM_CATEGORY_HASH("d_mai_program_category_hash", "节目类型hash集合", "节目类型hash集合", "k"),
+
+    PROGRAM_RECORD("d_mai_program_record_{%s}", "节目记录id", "节目记录数据", "k"),
+
+    PROGRAM_RECORD_FINISH("d_mai_program_record_finish_%s", "节目记录id", "节目记录数据", "k"),
+
+    COUNTER_COUNT("d_mai_counter_count", "计数器的值的key", "计数器的值", "k"),
+
+    COUNTER_TIMESTAMP("d_mai_counter_timestamp", "计数器的时间戳的key", "计数器的时间戳", "k"),
+
+    VERIFY_CAPTCHA_ID("d_mai_verify_captcha_id_%s", "校验验证码id的key", "校验验证码id", "k"),
+
+    TICKET_USER_LIST("d_mai_ticket_user_list_%s", "购票人列表的key", "购票人列表", "k"),
+
+    ACCOUNT_ORDER_COUNT("d_mai_account_order_count_%s_%s", "账户下订单数量的key", "账户下订单数量", "k"),
+
+    ORDER_MQ("d_mai_order_mq_%s", "使用mq创建的订单的订单编号", "使用mq创建的订单的订单编号", "k"),
+
+    DISCARD_ORDER("d_mai_discard_order_%s", "使用mq创建方式被丢弃的订单", "使用mq创建方式被丢弃的订单", "k"),
+
+    ORDER_CREATE_PENDING("d_mai_order_create_pending_%s", "请求侧发送超时待确认订单_节目id", "发送超时待确认订单", "k"),
+
+    LOGIN_USER_MOBILE_ERROR("d_mai_login_user_mobile_error_%s", "登录错误的用户手机号key", "登录错误的用户手机号次数", "k"),
+
+    LOGIN_USER_EMAIL_ERROR("d_mai_login_user_email_error_%s", "登录错误的用户邮箱key", "登录错误的用户邮箱次数", "k"),
+
+    AREA_PROVINCE_LIST("d_mai_area_province_list", "省地区集合", "省地区集合数据", "k"),
+
+    PROGRAM_ORDER_LOCK_RECORD("d_mai_program_order_lock_record_%s_%s", "节目订单锁定DB记录_节目id_订单号", "标记该订单已完成DB锁座", "k");
+
+    private final String key;
+
+    private final String keyIntroduce;
+
+    private final String valueIntroduce;
+
+    private final String author;
+
+    RedisKeyManage(String key, String keyIntroduce, String valueIntroduce, String author) {
+        this.key = key;
+        this.keyIntroduce = keyIntroduce;
+        this.valueIntroduce = valueIntroduce;
+        this.author = author;
+    }
+}

@@ -1,0 +1,125 @@
+package com.ticketflow.core;
+
+
+/**
+ * 分布式锁业务名常量——集中管理 @ServiceLock 中使用的 name 值。
+ * <p>
+ * 下沉至 ticketflow-common，使底层 ticketflow-redisson-framework 只提供通用锁机制而不耦合具体业务常量。
+ */
+public class DistributedLockConstants {
+
+    /**
+     * 注册用户
+     */
+    public static final String REGISTER_USER_LOCK = "d_register_user_lock";
+
+    /**
+     * 查看节目
+     */
+    public static final String GET_PROGRAM_LOCK = "d_get_program_lock";
+
+    /**
+     * 查看节目分组
+     */
+    public static final String GET_PROGRAM_GROUP_LOCK = "d_get_program_group_lock";
+
+    /**
+     * 查看节目演出时间
+     */
+    public static final String GET_PROGRAM_SHOW_TIME_LOCK = "d_get_program_show_time_lock";
+
+    /**
+     * 座位
+     */
+    public static final String SEAT_LOCK = "d_seat_lock";
+
+    /**
+     * 查看座位
+     */
+    public static final String GET_SEAT_LOCK = "d_get_seat_lock";
+
+    /**
+     * 查看票档类型
+     */
+    public static final String GET_TICKET_CATEGORY_LOCK = "d_get_ticket_category_lock";
+
+    /**
+     * 节目类型
+     */
+    public static final String PROGRAM_CATEGORY_LOCK = "d_program_category_lock";
+
+    /**
+     * 余票数量
+     */
+    public static final String REMAIN_NUMBER_LOCK = "d_remain_number_lock";
+
+    /**
+     * 查看余票数量
+     */
+    public static final String GET_REMAIN_NUMBER_LOCK = "d_get_remain_number_lock";
+
+    /**
+     * 修改订单状态
+     */
+    public static final String UPDATE_ORDER_STATUS_LOCK = "update_order_status_lock";
+
+    /**
+     * 交易状态检查
+     */
+    public static final String TRADE_CHECK = "d_trade_check_lock";
+
+    /**
+     * 库存对账任务（多实例互斥：同一轮只让一个实例跑）
+     */
+    public static final String RECONCILIATION_TASK_LOCK = "d_reconciliation_task_lock";
+
+    /**
+     * 支付对账任务（多实例互斥：同一轮只让一个实例跑，否则会重复问渠道）
+     */
+    public static final String PAYMENT_RECONCILE_TASK_LOCK = "d_payment_reconcile_task_lock";
+
+    /**
+     * 节目服务订单创建V1
+     */
+    public static final String PROGRAM_ORDER_CREATE_V1 = "d_program_order_create_v1_lock";
+
+    /**
+     * 节目服务订单创建V2
+     */
+    public static final String PROGRAM_ORDER_CREATE_V2 = "d_program_order_create_v2_lock";
+
+    /**
+     * 支付服务的通用支付
+     */
+    public static final String COMMON_PAY = "d_common_pay_lock";
+
+    /**
+     * 退款状态确认任务（多实例互斥）
+     */
+    public static final String REFUND_CHECK_TASK_LOCK = "d_refund_check_task_lock";
+
+    /**
+     * 未支付超时订单取消对账任务（多实例互斥）
+     */
+    public static final String UNPAID_ORDER_CANCEL_TASK_LOCK = "d_unpaid_order_cancel_task_lock";
+
+    /**
+     * 节目数据同步任务（事务外 outbox 重试，多实例互斥）
+     */
+    public static final String ORDER_PROGRAM_SYNC_TASK_LOCK = "d_order_program_sync_task_lock";
+
+    /**
+     * 未支付账单主动查单任务（多实例互斥）
+     */
+    public static final String PAY_BILL_RECONCILE_TASK_LOCK = "d_pay_bill_reconcile_task_lock";
+
+    /**
+     * 消息记录对账任务（多实例互斥）。
+     * <p>
+     * 原先写在 {@code MessageRecordTask} 类内的私有常量，名字是 {@code RECONCILIATION_TASK_LOCK}
+     * 而值却是 {@code "MESSAGE_RECORD_RECONCILIATION_TASK_LOCK"}——和库存对账的
+     * {@link #RECONCILIATION_TASK_LOCK} 同名不同值，读代码时极易误判成同一把锁。
+     * 统一收进这里，名字与值都对齐 {@code d_<任务>_lock} 的既有风格。
+     */
+    public static final String MESSAGE_RECORD_TASK_LOCK = "d_message_record_task_lock";
+}
