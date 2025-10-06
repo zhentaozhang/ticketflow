@@ -1,0 +1,287 @@
+package com.ticketflow.enums;
+
+/**
+ * 全局错误码枚举（每个错误码对应一个 <code, message> 对）。
+ * <p>
+ * 分段约定：
+ * 0          成功
+ * -1         系统级错误
+ * 500-999    基础框架/中间件错误（UID、Sentinel、Redis Stream 等）
+ * 1000-1999  用户/认证相关
+ * 10000-19999 安全/加密相关（RSA、AES、签名）
+ * 20000-29999 业务参数/校验（频繁提交、用户已存在等）
+ * 30000-39999 商品/库存/订单
+ * 50000-59999 支付/退款/对账
+ */
+public enum BaseCode {
+
+    // ===== 通用 (0 ~ 519) =====
+    SUCCESS(0, "OK"),
+
+    SYSTEM_ERROR(-1, "系统异常，请稍后重试"),
+
+    NAME_PASSWORD_ERROR(501, "账号名或登录密码不正确"),
+
+    VERIFY_CAPTCHA_ID_NOT_EXIST(503, "校验验证码id不存在"),
+
+    VERIFY_CAPTCHA_EMPTY(504, "二次校验验证码的参数为空"),
+
+    VERIFY_CAPTCHA_EXPIRED(505, "验证码已失效，请重新获取"),
+
+    VERIFY_CAPTCHA_FAILED(506, "验证码校验失败，请重新验证"),
+
+    VERIFY_CAPTCHA_UNAVAILABLE(507, "验证码服务暂不可用，请稍后重试"),
+
+    TWO_PASSWORDS_DIFFERENT(509, "两次输入的密码不同"),
+
+    REDIS_STREAM_CONSUMER_TYPE_NOT_EXIST(511, "redisStream消费方式不存在"),
+
+    CHANNEL_DATA_NOT_EXIST(512, "没有找到ChannelData"),
+
+    OPERATION_IS_TOO_FREQUENT_PLEASE_TRY_AGAIN_LATER(513, "操作太频繁，请稍后再试"),
+
+    THREAD_INTERRUPTED(514, "线程中断错误"),
+
+    EXECUTE_TIME_OUT(515, "执行超时"),
+
+    LOGIN_USER_NOT_EXIST(516, "用户没有登录"),
+
+    MOBILE_ERROR_COUNT_TOO_MANY(518, "手机号输入错误次数过多，请稍后重试"),
+
+    EMAIL_ERROR_COUNT_TOO_MANY(519, "邮箱输入错误次数过多，请稍后重试"),
+
+    INTERNAL_ENDPOINT_FORBIDDEN(520, "内部接口禁止外部直接访问"),
+
+    // ===== 认证/登录 (1000~1999) =====
+    USER_NOT_LOGIN(1001, "用户未登录"),
+
+    // ===== 渠道/参数/token (10050~19999) =====
+    CHANNEL_DATA(10050, "渠道数据为空"),
+
+    ARGUMENT_EMPTY(10051, "基础参数为空"),
+
+    HEAD_ARGUMENT_EMPTY(10052, "请求头基础参数为空"),
+
+    PARAMETER_ERROR(10054, "参数验证异常"),
+
+    TOKEN_EXPIRE(10055, "token过期"),
+
+    USER_AUTHENTICATION(10058, "用户已认证"),
+
+    // ===== 业务参数/校验 (20000~29999) =====
+
+    USER_MOBILE_AND_EMAIL_NOT_EXIST(20001, "用户手机和邮箱需要选择一个"),
+
+    USER_MOBILE_EMPTY(20002, "用户手机号不存在"),
+    USER_EXIST(20003, "用户已存在"),
+
+    PROGRAM_GROUP_NOT_EXIST(30009, "节目分组不存在"),
+
+    // ===== 商品/库存/订单 (40000~49999) =====
+    PROGRAM_NOT_EXIST(40000, "节目不存在"),
+
+    SEAT_NOT_EXIST(40001, "座位不存在"),
+
+    SEAT_LOCK(40002, "座位已锁定"),
+
+    SEAT_SOLD(40003, "座位已售卖"),
+
+    SEAT_OCCUPY(40004, "座位已占用"),
+
+    TICKET_CATEGORY_NOT_EXIST(40005, "如果不选座位，那么票档必须要存在"),
+
+    TICKET_COUNT_NOT_EXIST(40006, "如果不选座位，那么购买票数量必须要存在"),
+
+    TICKET_COUNT_ERROR(40007, "如果不选座位，购买票数量必须大于0"),
+
+    PRICE_ERROR(40008, "入参的订单价格大于座位规定价格"),
+
+    RPC_RESULT_DATA_EMPTY(40009, "rpc服务返回数据为空"),
+
+    TICKET_CATEGORY_NOT_EXIST_V2(40010, "票档不存在"),
+
+    TICKET_REMAIN_NUMBER_NOT_SUFFICIENT(40011, "余票数量不足"),
+
+    COMPOSITE_NOT_EXIST(40012, "通用验证不存在"),
+
+    USER_REGISTER_FREQUENCY(40013, "用户注册频繁"),
+
+    PROGRAM_SHOW_TIME_NOT_EXIST(40014, "节目演出时间不存在"),
+
+    ORDER_NOT_EXIST(40015, "订单不存在"),
+
+    ORDER_CANCEL(40016, "订单已取消"),
+
+    ORDER_PAY(40017, "订单已支付"),
+
+    ORDER_REFUND(40018, "订单已退单"),
+
+    ORDER_CANCEL_ERROR(40019, "订单取消失败"),
+
+    TICKET_USER_ORDER_NOT_EXIST(40020, "购票人订单不存在"),
+
+    LOCK_SEAT_LIST_EMPTY(40024, "锁定的座位为空"),
+
+    ORDER_EXIST(40025, "订单存在"),
+
+    SEAT_ID_EMPTY(40026, "座位id为空"),
+
+    SEAT_TICKET_CATEGORY_ID_EMPTY(40027, "座位的票档id为空"),
+
+    SEAT_ROW_CODE_EMPTY(40028, "座位的rowCode为空"),
+
+    SEAT_COL_CODE_EMPTY(40029, "座位的colCode为空"),
+
+    SEAT_PRICE_EMPTY(40030, "座位价格为空"),
+
+    SEAT_IS_NOT_NOT_SOLD(40031, "座位不是未售卖"),
+
+    CAN_NOT_CANCEL(40032, "订单不是未支付状态不能取消"),
+
+    SEAT_IS_NOT_NOT_LOCK(40033, "座位不是锁定"),
+
+    SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD(40034, "座位操作状态只能是售卖或者为售卖"),
+
+    /**
+     * 条件更新未命中：本次状态迁移没有抢到（状态已被另一条流程改掉）。
+     * 属于并发仲裁的正常结果，不是故障——调用方需要按订单最新状态决定后续动作
+     * （例如支付回调发现订单已被取消，应进入退款）。
+     */
+    ORDER_STATUS_CHANGED(40036, "订单状态已被其他流程变更"),
+
+    /**
+     * 缓存重建时等锁超时：并发加载同一份缓存的另一个请求卡住了。
+     * 拿不到锁就不再无锁重建（那会把数据库也拖下水），直接快速失败让调用方重试。
+     */
+    CACHE_LOAD_LOCK_TIMEOUT(40037, "系统繁忙，请稍后重试"),
+
+    /**
+     * 渠道已经确认收款，但本地订单状态没能落库（事务失败/回滚）。
+     * <p>
+     * 这一类绝不能被当成成功：钱到了、订单却还停在未支付，
+     * 前端若按「已支付」显示，用户会以为出票成功，而订单随后会被关单任务取消并退款。
+     * 只能如实报错让调用方重试，最终由对账任务收敛。
+     */
+    ORDER_STATUS_UPDATE_ERROR(40038, "订单状态更新失败，请稍后重试"),
+
+    /**
+     * 座位/余票缓存整段缺失：缓存过期、被 reset 或被清空后的重建窗口。
+     * <p>
+     * 这不是「票档不存在」或「座位不存在」，而是本地的派生缓存没准备好。调用方（下单链路）
+     * 应该重建一次缓存再重试；直接把它当成业务失败，会让下单在缓存冷启动期间 100% 失败。
+     * 重建的前提是「没有任何在途锁定」，否则会用数据库里的未售数据把已锁座位复活（超卖），
+     * 该判断由 Lua 侧完成。
+     */
+    CACHE_NOT_READY(40039, "系统繁忙，请稍后重试"),
+
+    // ===== 座位/订单业务 (50000~59999) =====
+
+    START_DATE_TIME_NOT_EXIST(50004, "开始时间为空"),
+
+    END_DATE_TIME_NOT_EXIST(50005, "结束时间为空"),
+
+    PROGRAM_NOT_ALLOW_CHOOSE_SEAT(50006, "此节目不允许选择座位"),
+
+    PARAMETERS_CANNOT_BE_EMPTY(50007, "参数不允许都为空"),
+
+    PER_ORDER_PURCHASE_COUNT_OVER_LIMIT(50008, "该订单购买数量大于限制"),
+
+    PER_ACCOUNT_PURCHASE_COUNT_OVER_LIMIT(50009, "该账户购买数量大于限制"),
+
+    SEAT_UPDATE_REL_COUNT_NOT_EQUAL_PRESET_COUNT(50010, "座位数据更新数量与预设数量不一致"),
+
+    PROGRAM_ORDER_STRATEGY_NOT_EXIST(50011, "创建订单策略不存在"),
+
+    // ===== 用户/支付 (60000~69999) =====
+
+    USER_EMPTY(60004, "用户不存在"),
+
+    TICKET_USER_EXIST(60005, "此购票人已存在"),
+
+    TICKET_USER_EMPTY(60006, "此购票人不存在"),
+
+    NOT_FOUND(60007, "not found api %s %s"),
+
+    PAY_ERROR(60009, "支付异常"),
+
+    PAY_STRATEGY_NOT_EXIST(60010, "此支付策略不存在"),
+
+    TICKET_USER_NO_AUTH(60025, "无权操作该购票人"),
+
+    PAY_BILL_IS_NOT_NO_PAY(60011, "此账单不是未支付状态"),
+
+    ALIPAY_TRADE_STATUS_NOT_EXIST(60012, "支付宝支付状态未知"),
+
+    PAY_PRICE_NOT_EQUAL_ORDER_PRICE(60013, "支付金额和订单金额不一致"),
+
+    OPERATE_ORDER_STATUS_NOT_PERMIT(60014, "操作订单状态不允许"),
+
+    PAY_CHANNEL_NOT_EXIST(60015, "支付方式不存在"),
+
+    PAY_BILL_NOT_EXIST(60016, "账单不存在"),
+
+    PAY_TRADE_CHECK_ERROR(60017, "支付状态检查错误"),
+
+    UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT(60018, "更新票档数量不正确"),
+
+    TICKET_USER_ID_REPEAT(60020, "购票人id重复"),
+
+    TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT(60021, "购票人数量和要购买的座位数量不相等"),
+
+    REFUND_ERROR(60022, "退款异常"),
+
+    PAY_BILL_IS_NOT_PAY_STATUS(60023, "账单不是已支付状态"),
+
+    REFUND_AMOUNT_GREATER_THAN_PAY_AMOUNT(60024, "退款金额大于支付金额"),
+
+    USER_ID_AND_ORDER_NUMBER_NOT_EXIST(60026, "用户id和订单编号不能同时不存在"),
+
+    // ===== 分片/基因/消息 (70000~) =====
+
+    USER_EMAIL_NOT_EXIST(70002, "用户邮箱不存在"),
+
+    MAX_RETRY_COUNT(70004, "添加记录流水失败超过最大重试次数"),
+
+    SERVICE_LOCK_FAIL(70005, "分布式锁加锁失败"),
+
+    MESSAGE_NOT_EXIST(70100, "消息不存在"),
+
+    MESSAGE_TYPE_NOT_EXIST(70101, "消息类型不存在"),
+
+    ;
+
+    private final Integer code;
+
+    private String msg = "";
+
+    BaseCode(Integer code, String msg) {
+        this.code = code;
+        this.msg = msg;
+    }
+
+    public Integer getCode() {
+        return this.code;
+    }
+
+    public String getMsg() {
+        return this.msg == null ? "" : this.msg;
+    }
+
+    public static String getMsg(Integer code) {
+        for (BaseCode re : BaseCode.values()) {
+            if (re.code.intValue() == code.intValue()) {
+                return re.msg;
+            }
+        }
+        return "";
+    }
+
+    public static BaseCode getRc(Integer code) {
+        for (BaseCode re : BaseCode.values()) {
+            if (re.code.intValue() == code.intValue()) {
+                return re;
+            }
+        }
+        return null;
+    }
+}
