@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    所有服务共享的 log4j2 配置。
+    服务名取自容器环境变量 OTEL_SERVICE_NAME（docker-compose 已为每个服务设置），
+    本地 IDE 未设置时回落到 ticketflow；profile 取自 SPRING_PROFILES_ACTIVE。
+-->
+<Configuration status="WARN" monitorInterval="600">
+
+    <Properties>
+        <Property name="LOG_HOME">.</Property>
+        <Property name="PROJECT_NAME">${env:OTEL_SERVICE_NAME:-ticketflow}</Property>
+        <Property name="ENV">${env:SPRING_PROFILES_ACTIVE:-local}</Property>
+        <Property name="FILE_NAME">log</Property>
+        <Property name="PATTERN">[${PROJECT_NAME}] [%X{trace_id}] [%X{span_id}] %d{yyyy-MM-dd HH:mm:ss} %5p %c{1}:%L - %m%n</Property>
+        <Property name="ENCODING">UTF-8</Property>
+    </Properties>
+
+    <Appenders>
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${PATTERN}"/>
+            <ThresholdFilter level="INFO"/>
+        </Console>
+
+        <RollingFile name="RollingFile" fileName="${LOG_HOME}/logs/${PROJECT_NAME}/${FILE_NAME}.log"
+                     filePattern="${LOG_HOME}/logs/${PROJECT_NAME}/$${date:yyyy-MM}/${FILE_NAME}-%d{yyyy-MM-dd}-%i.log.gz">
+            <ThresholdFilter level="INFO"/>
+            <PatternLayout charset="${ENCODING}" pattern="${PATTERN}"/>
+            <Policies>
+                <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
+                <SizeBasedTriggeringPolicy size="100 MB"/>
+            </Policies>
+            <DefaultRolloverStrategy max="30"/>
+        </RollingFile>
+
+        <RollingFile name="RollingFileError" fileName="${LOG_HOME}/logs/${PROJECT_NAME}/${FILE_NAME}-error.log"
+                     filePattern="${LOG_HOME}/logs/${PROJECT_NAME}/$${date:yyyy-MM}/${FILE_NAME}-error-%d{yyyy-MM-dd}-%i.log.gz">
+            <ThresholdFilter level="ERROR"/>
+            <PatternLayout charset="${ENCODING}" pattern="${PATTERN}"/>
+            <Policies>
+                <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
+                <SizeBasedTriggeringPolicy size="100 MB"/>
+            </Policies>
+            <DefaultRolloverStrategy max="30"/>
+        </RollingFile>
+    </Appenders>
+
+    <Loggers>
+        <logger name="org.springframework" level="INFO" additivity="true"/>
+        <logger name="org.mybatis" level="INFO" additivity="true"/>
+        <root level="INFO">
+            <appender-ref ref="Console"/>
+            <appender-ref ref="RollingFile"/>
+            <appender-ref ref="RollingFileError"/>
+        </root>
+    </Loggers>
+</Configuration>

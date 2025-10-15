@@ -1,0 +1,79 @@
+# 各微服务共享的基础配置。
+# 通过 spring.config.import 引入；服务自身的 application.yml 优先级更高，可覆盖任意键。
+server:
+  # 优雅停机：SIGTERM 后先停止接新请求并排空在途请求
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    # 与 server.shutdown=graceful 配套：等在途请求/消费者收敛的上限，超时才强制关闭
+    timeout-per-shutdown-phase: 30s
+  main:
+    # 关闭：同名 Bean 定义互相覆盖会让「哪个生效」取决于扫描顺序，
+    # 且配置类与业务类撞名时静默丢掉其中一个。需要替换 Bean 请用 @Primary 或 @ConditionalOnMissingBean。
+    allow-bean-definition-overriding: false
+  data:
+    redis:
+      database: 0
+      host: ${REDIS_HOST:127.0.0.1}
+      port: 6379
+      # 统一命令超时：所有服务共用一套值，排障时不必再确认哪套生效。
+      # 5000 覆盖了 Redis 抖动下的正常排队，又不至于让下单线程长挂。
+      timeout: 5000
+  cloud:
+    nacos:
+      discovery:
+        # 容器内由 entrypoint.sh 取自身 IP 注入（NACOS_DISCOVERY_IP），本机直跑则回落到 127.0.0.1
+        ip: ${NACOS_DISCOVERY_IP:127.0.0.1}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        # Nacos 开启认证后客户端需登录；默认账号仍是 nacos/nacos，首次部署后必须改密并同步 .env
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+
+feign:
+  httpclient:
+    enabled: false
+  okhttp:
+    enabled: true
+  client:
+    config:
+      # 全局兜底超时。不配的话 Feign 默认 read-timeout 是 60s，一次下游卡死就会把
+      # 调用方线程占满 60 秒（下单链路尤其致命）。各服务只在确有差异时按 contextId 覆盖。
+      default:
+        connect-timeout: 3000
+        read-timeout: 5000
+  compression:
+    request:
+      enabled: true
+      mime-types: text/xml,application/xml,application/json
+      min-request-size: 512
+    response:
+      enabled: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+  endpoints:
+    web:
+      exposure:
+        # 下游服务不对外发布端口，但 /actuator 路径不校验 internalToken，
+        # 暴露 env/beans/heapdump/threaddump/configprops 会泄露环境变量与 JVM 内部信息。
+        include: health,info,prometheus
+  health:
+    elasticsearch:
+      enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+ticketflow:
+  internal:
+    # 网关转发与 Feign 调用都会带 internalToken 头；缺失或不一致时 InternalTokenFilter 直接 403（fail closed）。
+    # 即使服务端口被直接暴露（compose / NodePort / 内网横向），也无法绕过网关调用内部接口。
+    token: ${INTERNAL_TOKEN:ticketflow-dev-internal-token}
+  session:
+    # 登录会话值（Redis user_login_{code}_{userId}）外层带 HMAC 签名，网关校验通过才认为已登录：
+    # 仅有 Redis 写权限也无法伪造会话。网关与 user-service 必须一致，生产用强随机值注入。
+    sign-secret: ${SESSION_SIGN_SECRET:ticketflow-dev-session-secret}
