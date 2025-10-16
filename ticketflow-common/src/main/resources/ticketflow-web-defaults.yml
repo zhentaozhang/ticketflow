@@ -1,0 +1,82 @@
+# 6 个 Servlet 微服务共享的 Web / 文档配置。
+# Gateway 是 WebFlux，不引入本文件。
+
+# ── Tomcat 池模型 ────────────────────────────────────────────────────────────
+# 这里是**基线档**，另外三个服务在自己的 application.yml 里按负载覆盖（section 级覆盖优先）。
+# 分档依据只有一条：请求线程会不会被下游阻塞。
+#
+#   档位        服务                       threads.max  min-spare  max-conn  accept
+#   基线(本文件) base-data / customize / pay     100          20      2000     100
+#   中档         program                      200          50      2000     100
+#   高档         user                         300          40      6000     150
+#   最高档       order                        500          80     10000     300
+#
+# 两个不变式，改数字前先看这两条：
+#   1. max-connections ≈ 20 × threads.max —— 连接排队不占工作线程，比例压到 10 以下
+#      会变成"连接先被拒"而不是"线程先打满"，排查时会指向错误的方向（program 目前是 10，
+#      因为它的入口几乎全是 Redis/Lua 的短请求，不做长等待）。
+#   2. accept-count ≈ 0.5 × threads.max —— 队列比线程池还大等于把超时推迟到客户端，
+#      直接暴露 5xx 比排队 30 秒后失败更容易定位。
+# 新增服务要么落在这四档之一，要么把偏离理由写在自己 yml 里，不要造第五套。
+server:
+  tomcat:
+    threads:
+      max: 100
+      min-spare: 20
+    max-connections: 2000
+    accept-count: 100
+
+spring:
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+    servlet:
+      load-on-startup: 1
+    jackson:
+      time-zone: GMT+8
+      date-format: yyyy-MM-dd HH:mm:ss
+      generator:
+        WRITE_NUMBERS_AS_STRINGS: true
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    # 一级缓存作用域收到 statement：默认是 SESSION，同一 SqlSession 内重复查同一条件会
+    # 返回缓存对象（多表联查时可能拿到已过期的行）。本项目每个查询都是独立语句语义，
+    # 统计/对账类查询尤其不能吃这个缓存。
+    local-cache-scope: statement
+  global-config:
+    db-config:
+      logic-delete-field: status
+      logic-delete-value: 0
+      logic-not-delete-value: 1
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${API_DOCS_ENABLED:false}
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+    # 默认关闭：接口文档会把全部端点（含运维接口）暴露给任何能访问网关的人
+    enabled: ${API_DOCS_ENABLED:false}
+  group-configs:
+    - group: 'default'
+      paths-to-match: '/**'
+      # 生成文档所需的扫包路径，一般为启动类目录
+      packages-to-scan: com.ticketflow.controller
+
+#knife4j配置
+knife4j:
+  #是否启用增强设置（默认关闭，随 API_DOCS_ENABLED 一起打开）
+  enable: ${API_DOCS_ENABLED:false}
+  #开启生产环境屏蔽
+  production: ${KNIFE4J_PRODUCTION:true}
+  #是否启用登录认证
+  basic:
+    enable: false
+  setting:
+    language: zh_cn
+    enable-version: true
+    enable-swagger-models: true
