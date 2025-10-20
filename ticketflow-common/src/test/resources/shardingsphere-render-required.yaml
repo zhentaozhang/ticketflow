@@ -1,0 +1,6 @@
+dataSources:
+  ds_0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    jdbcUrl: "jdbc:mysql://${TF_TEST_REQUIRED_DB_HOST}/ticketflow_0"
+    username: "${TF_TEST_REQUIRED_DB_USER}"
+    password: "${TF_TEST_REQUIRED_DB_PASSWORD}"
