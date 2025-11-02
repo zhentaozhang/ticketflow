@@ -1,0 +1,6 @@
+com.ticketflow.swagger.SwaggerConfiguration
+com.ticketflow.mybatisplus.MybatisPlusAutoConfiguration
+com.ticketflow.composite.CompositeAutoConfiguration
+com.ticketflow.feign.ExtraFeignAutoConfiguration
+com.ticketflow.filter.FilterAutoConfiguration
+com.ticketflow.observability.ObservabilityAutoConfiguration
