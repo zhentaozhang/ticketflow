@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>ticketflow-redis-tool-framework</artifactId>
+    <name>ticketflow-redis-tool-framework</name>
+    <description>redis工具组件（连接、缓存、Stream）</description>
+
+    <dependencies>
+        <!-- 本模块只做 Redis 访问（StringRedisTemplate / RedisScript / Stream 监听器），不含任何 Web 类型；
+             网关等 WebFlux 模块因此可以直接依赖它而不必再排 starter-web -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        
+        <exclusions>
+            <!-- 统一用 log4j2：排除 starter 带进来的 logback，避免与 log4j-slf4j2-impl 争 SLF4J provider -->
+            <exclusion>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-logging</artifactId>
+            </exclusion>
+        </exclusions>
+    </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-logging</artifactId>
+                </exclusion>
+            </exclusions>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>
