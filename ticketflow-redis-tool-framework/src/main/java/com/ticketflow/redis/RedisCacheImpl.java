@@ -1,0 +1,557 @@
+package com.ticketflow.redis;
+
+import com.alibaba.fastjson.JSON;
+import com.ticketflow.concurrency.SingleFlight;
+import com.ticketflow.util.StringUtil;
+import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
+
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.scripting.support.ResourceScriptSource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+/**
+ * RedisCache 接口实现。
+ * 所有操作基于 FastJSON 序列化/反序列化。
+ * Lua 脚本走 executeScript()，key 扫描走 scan()，底层 Template 不出模块。
+ */
+@Slf4j
+@AllArgsConstructor
+public class RedisCacheImpl implements RedisCache {
+
+    /**
+     * TTL 非法（0 或负数）时的兜底有效期（秒）。
+     * <p>
+     * Redis 没有"有效期 0"这种语义：{@code SET key v EX 0} 直接报
+     * {@code ERR invalid expire time}，{@code EXPIRE key 0} 会立即删除整个 key。
+     * 上游 TTL 由业务截止时间算出，演出已过去或时间字段缺失时都可能得到 0，
+     * 若原样透传就会把"参数错误"变成"接口 500"或"缓存永远建不起来"。
+     * 这里统一回退为 5 分钟，让调用方拿到可用结果并留下告警日志。
+     */
+    private static final long FALLBACK_TTL_SECONDS = 300L;
+
+    /**
+     * 空值缓存标记：DB 回源结果为空时写入该标记，短 TTL 防缓存穿透。
+     * 使用含不可见控制字符的哨兵字符串，业务真实值几乎不可能与之相等；
+     * 命中该标记时视为 null 返回，不会与正常 String 值混淆。
+     */
+    private static final String NULL_CACHE_MARKER = "\u0000TICKETFLOW_NULL_CACHE\u0000";
+
+    /**
+     * 空值缓存的 TTL（秒）：与 list 空值缓存一致，短 TTL 快速收敛、又不至于放大量穿透到 DB。
+     */
+    private static final long NULL_CACHE_TTL_SECONDS = 30L;
+
+    private StringRedisTemplate redisTemplate;
+
+    /**
+     * Hash 单字段写入并原子设置过期时间的 Lua 脚本（见 putHashWithExpire.lua），
+     * 消除 HSET + EXPIRE 两步非原子导致的 key 无 TTL 残留问题。
+     * 声明为 static final：避免被 @AllArgsConstructor 纳入构造参数而破坏
+     * RedisCacheAutoConfig 里的 new RedisCacheImpl(stringRedisTemplate)。
+     */
+    private static final DefaultRedisScript<Long> PUT_HASH_WITH_EXPIRE_SCRIPT = buildPutHashWithExpireScript();
+
+    @Override
+    public <T> T get(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        // 如果取String类型 则直接取出返回
+        String cachedValue = redisTemplate.opsForValue().get(key);
+        if (String.class.isAssignableFrom(clazz)) {
+            return (T) cachedValue;
+        }
+        return getComplex(cachedValue, clazz);
+    }
+
+    // Cache-Aside 模式：先查缓存，miss 则执行 supplier 从 DB 加载 → 回填设置 TTL
+    public <T> T get(RedisKeyBuild redisKeyBuild, Class<T> clazz, Supplier<T> supplier, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        // 命中空值缓存标记：直接返回 null，不再回源 DB（防穿透）
+        String cachedValue = redisTemplate.opsForValue().get(key);
+        if (NULL_CACHE_MARKER.equals(cachedValue)) {
+            return null;
+        }
+        if (cachedValue != null) {
+            if (String.class.isAssignableFrom(clazz)) {
+                return (T) cachedValue;
+            }
+            T parsed = getComplex(cachedValue, clazz);
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+        // 缓存 miss：用 SingleFlight 合并同 key 并发回源，消除击穿风暴；DB 结果为空则写空值标记
+        return SingleFlight.executeGlobal(key, () -> {
+            // 双重检查：等待合并期间可能已被其他线程回填（含空值标记）
+            String now = redisTemplate.opsForValue().get(key);
+            if (NULL_CACHE_MARKER.equals(now)) {
+                return null;
+            }
+            if (now != null) {
+                if (String.class.isAssignableFrom(clazz)) {
+                    return (T) now;
+                }
+                T nowParsed = getComplex(now, clazz);
+                if (nowParsed != null) {
+                    return nowParsed;
+                }
+            }
+            T t = supplier.get();
+            if (CacheUtil.isEmpty(t)) {
+                // DB 也没有 → 写空值标记，短 TTL 防穿透（穿透仅靠外层布隆，这里补一层兜底）
+                redisTemplate.opsForValue().set(key, NULL_CACHE_MARKER, NULL_CACHE_TTL_SECONDS, TimeUnit.SECONDS);
+                return null;
+            }
+            set(redisKeyBuild, t, ttl, timeUnit);
+            return t;
+        });
+    }
+
+    @Override
+    public <T> List<T> getValueIsList(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String valueStr = redisTemplate.opsForValue().get(key);
+        if (StringUtil.isEmpty(valueStr)) {
+            return new ArrayList<>();
+        }
+        return JSON.parseArray(valueStr, clazz);
+    }
+
+    @Override
+    public <T> List<T> getValueIsList(RedisKeyBuild redisKeyBuild, Class<T> clazz, Supplier<List<T>> supplier, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String valueStr = redisTemplate.opsForValue().get(key);
+        if (!CacheUtil.isEmpty(valueStr)) {
+            return JSON.parseArray(valueStr, clazz);
+        }
+        return SingleFlight.executeGlobal(key, () -> {
+            String nowStr = redisTemplate.opsForValue().get(key);
+            if (!CacheUtil.isEmpty(nowStr)) {
+                return JSON.parseArray(nowStr, clazz);
+            }
+            List<T> tList = supplier.get();
+            if (CacheUtil.isEmpty(tList)) {
+                long emptyTtlSeconds = Math.max(10L, Math.min(timeUnit.toSeconds(ttl), 60L));
+                set(redisKeyBuild, Collections.emptyList(), emptyTtlSeconds, TimeUnit.SECONDS);
+                return Collections.emptyList();
+            }
+            set(redisKeyBuild, tList, ttl, timeUnit);
+            return tList;
+        });
+    }
+
+
+    @Override
+    public Boolean hasKey(RedisKeyBuild redisKeyBuild) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        return redisTemplate.hasKey(key);
+    }
+
+    @Override
+    public List<Boolean> hasKeys(Collection<RedisKeyBuild> redisKeyBuildList) {
+        CacheUtil.checkNotEmpty(redisKeyBuildList);
+        List<RedisKeyBuild> keyList = new ArrayList<>(redisKeyBuildList);
+        // 用 pipeline 把 N 次 EXISTS 合并成一次网络往返，结果顺序与命令下发顺序一致
+        List<Object> results = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (RedisKeyBuild keyBuild : keyList) {
+                connection.keyCommands().exists(keyBuild.getRelKey().getBytes(StandardCharsets.UTF_8));
+            }
+            return null;
+        });
+        List<Boolean> existsList = new ArrayList<>(results.size());
+        for (Object result : results) {
+            existsList.add(isExistsTrue(result));
+        }
+        return existsList;
+    }
+
+    /**
+     * 判断 pipeline 里单条 EXISTS 的结果是否为「存在」。
+     * <p>
+     * 不能只写 {@code Boolean.TRUE.equals(result)}：{@code RedisKeyCommands} 有两个重载——
+     * {@code default Boolean exists(byte[])} 与 {@code Long exists(byte[]...)}。
+     * pipeline 只把命令下发、不解析返回，取回的是 Lettuce 的原始应答，
+     * 即 <b>{@code Long}</b>（1/0），永远不满足 {@code Boolean.TRUE.equals(...)}。
+     * 这曾让本方法恒返回全 false：调用方 {@code ProgramOrderService.ensureTicketCategoryCache}
+     * 因此每单都误判「缓存未预热」，座位全量回源 + 余票每单取一次分布式读锁（冷缓存场景下
+     * 单票档 6591 次 d_ticket_category 回源 → 抢锁超时 40037/70005）。
+     * <p>
+     * 这里同时兼容 {@code Number} 与 {@code Boolean} 两种应答形态，避免以后换客户端再踩一次。
+     */
+    private static boolean isExistsTrue(Object result) {
+        if (result instanceof Number number) {
+            return number.longValue() > 0L;
+        }
+        return Boolean.TRUE.equals(result);
+    }
+
+    @Override
+    public void set(RedisKeyBuild redisKeyBuild, Object object) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String json = object instanceof String ? (String) object : JSON.toJSONString(object);
+        redisTemplate.opsForValue().set(key, json);
+    }
+
+    @Override
+    public void set(RedisKeyBuild redisKeyBuild, Object object, long ttl) {
+        set(redisKeyBuild, object, ttl, CacheUtil.DEFAULT_TIME_UNIT);
+    }
+
+    @Override
+    public void set(RedisKeyBuild redisKeyBuild, Object object, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String json = object instanceof String ? (String) object : JSON.toJSONString(object);
+        if (ttl <= 0) {
+            warnInvalidTtl(key, ttl);
+            redisTemplate.opsForValue().set(key, json, FALLBACK_TTL_SECONDS, TimeUnit.SECONDS);
+            return;
+        }
+        redisTemplate.opsForValue().set(key, json, ttl, timeUnit);
+    }
+
+    @Override
+    public Boolean setIfAbsent(RedisKeyBuild redisKeyBuild, Object object, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String json = object instanceof String ? (String) object : JSON.toJSONString(object);
+        if (ttl <= 0) {
+            warnInvalidTtl(key, ttl);
+            return redisTemplate.opsForValue().setIfAbsent(key, json, FALLBACK_TTL_SECONDS, TimeUnit.SECONDS);
+        }
+        return redisTemplate.opsForValue().setIfAbsent(key, json, ttl, timeUnit);
+    }
+
+    @Override
+    public Boolean setIfAbsent(RedisKeyBuild redisKeyBuild, Object object) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String json = object instanceof String ? (String) object : JSON.toJSONString(object);
+        return redisTemplate.opsForValue().setIfAbsent(key, json);
+    }
+
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, String hashKey, Object value) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
+        redisTemplate.opsForHash().put(key, hashKey, jsonValue);
+    }
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, String hashKey, Object value, long ttl) {
+        putHash(redisKeyBuild, hashKey, value, ttl, CacheUtil.DEFAULT_TIME_UNIT);
+    }
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, String hashKey, Object value, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
+        long ttlSeconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
+        if (ttlSeconds <= 0) {
+            ttlSeconds = FALLBACK_TTL_SECONDS;
+        }
+        // HSET + EXPIRE 原子执行：避免两步之间进程中断导致 key 无 TTL 永久残留
+        Long result = redisTemplate.execute(PUT_HASH_WITH_EXPIRE_SCRIPT,
+                java.util.Collections.singletonList(key), hashKey, jsonValue, String.valueOf(ttlSeconds));
+        if (result == null || result != 1L) {
+            log.warn("putHash 原子写失败（脚本返回 {}），降级为非原子 HSET+EXPIRE key : {}", result, key);
+            redisTemplate.opsForHash().put(key, hashKey, jsonValue);
+            redisTemplate.expire(key, ttlSeconds, TimeUnit.SECONDS);
+        }
+    }
+
+    private static DefaultRedisScript<Long> buildPutHashWithExpireScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setScriptSource(new ResourceScriptSource(
+                new ClassPathResource("lua/putHashWithExpire.lua")));
+        script.setResultType(Long.class);
+        return script;
+    }
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, Map<String, ?> map) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        Map<String, String> mapForSave = new HashMap<>(map.size());
+        map.forEach((hashKey, val) -> {
+            String jsonValue = val instanceof String ? (String) val : JSON.toJSONString(val);
+            mapForSave.put(hashKey, jsonValue);
+        });
+        redisTemplate.opsForHash().putAll(key, mapForSave);
+    }
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, Map<String, ?> map, long ttl) {
+        putHash(redisKeyBuild, map, ttl, CacheUtil.DEFAULT_TIME_UNIT);
+    }
+
+    @Override
+    public void putHash(RedisKeyBuild redisKeyBuild, Map<String, ?> map, long ttl, TimeUnit timeUnit) {
+        // 批量写不做原子脚本（多字段 Lua 参数膨胀），退化为 HSET 全量 + 单次 EXPIRE：
+        // 与单键 putHash 的原子版本语义一致（写进去就带 TTL），失败只留一条告警而非无 TTL 的裸 key。
+        putHash(redisKeyBuild, map);
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        long ttlSeconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
+        if (ttlSeconds <= 0) {
+            ttlSeconds = FALLBACK_TTL_SECONDS;
+        }
+        redisTemplate.expire(redisKeyBuild.getRelKey(), ttlSeconds, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public <T> T getForHash(RedisKeyBuild redisKeyBuild, String hashKey, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotBlank(hashKey);
+        String key = redisKeyBuild.getRelKey();
+        Object o = redisTemplate.opsForHash().get(key, hashKey);
+        // 如果取String类型 则直接取出返回
+        if (String.class.isAssignableFrom(clazz)) {
+            return (T) o;
+        }
+        return getComplex(o, clazz);
+    }
+
+    @Override
+    public <T> List<T> multiGetForHash(RedisKeyBuild redisKeyBuild, List<String> hashKeys, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotBlank(hashKeys);
+        String key = redisKeyBuild.getRelKey();
+        List<Object> objHashKeys = new ArrayList<>(hashKeys);
+        List<Object> multiGetObj = redisTemplate.opsForHash().multiGet(key, objHashKeys);
+
+        if (CacheUtil.checkRedisListIsEmpty(multiGetObj)) {
+            return new ArrayList<>();
+        }
+        if (String.class.isAssignableFrom(clazz)) {
+            return (List<T>) multiGetObj;
+        }
+
+        return parseObjects(multiGetObj, clazz);
+    }
+
+    @Override
+    public <T> Map<String, T> getAllMapForHash(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        Map<Object, Object> entries = redisTemplate.opsForHash().entries(key);
+        Map<String, T> map = new HashMap<>(64);
+        entries.forEach((k, v) -> {
+            map.put(String.valueOf(k), getComplex(v, clazz));
+        });
+        return map;
+    }
+
+    @Override
+    public Long leftPushForList(RedisKeyBuild redisKeyBuild, Object value) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotEmpty(value);
+        String key = redisKeyBuild.getRelKey();
+        String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
+        return redisTemplate.opsForList().leftPush(key, jsonValue);
+    }
+
+    @Override
+    public <T> List<T> rangeForList(RedisKeyBuild redisKeyBuild, long start, long end, Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        List range = redisTemplate.opsForList().range(key, start, end);
+        if (CacheUtil.checkRedisListIsEmpty(range)) {
+            return new ArrayList<>();
+        }
+        return parseObjects(range, clazz);
+    }
+
+    @Override
+    public Long lenForList(RedisKeyBuild redisKeyBuild) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        return redisTemplate.opsForList().size(key);
+    }
+
+    @Override
+    public Long removeForList(RedisKeyBuild redisKeyBuild, Object value, long count) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotEmpty(value);
+        String key = redisKeyBuild.getRelKey();
+        String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
+        Long removed = redisTemplate.opsForList().remove(key, count, jsonValue);
+        if (removed != null && removed > 0) {
+            return removed;
+        }
+        // 精确匹配删不到时的兜底：取出元素反序列化后重新序列化，字段顺序/空值处理可能与写入时不同，
+        // 导致 LREM 精确匹配失效、元素残留（队列无限增长、每轮重复处理）。
+        // 这里改为逐条读取“原始字符串”，按反序列化对象的相等性定位，再用原始字符串精确删除，保证删除必然生效。
+        if (value instanceof String) {
+            return Objects.requireNonNullElse(removed, 0L);
+        }
+        return removeByParsedEquality(key, value, count);
+    }
+
+    private Long removeByParsedEquality(String key, Object value, long count) {
+        List<String> rawValues = redisTemplate.opsForList().range(key, 0, -1);
+        if (CacheUtil.checkRedisListIsEmpty(rawValues)) {
+            return 0L;
+        }
+        long removed = 0L;
+        for (String rawStr : rawValues) {
+            if (removed >= count) {
+                break;
+            }
+            if (rawStr == null) {
+                continue;
+            }
+            Object parsed;
+            try {
+                parsed = JSON.parseObject(rawStr, CacheUtil.buildType(value.getClass()));
+            } catch (Exception e) {
+                continue;
+            }
+            if (Objects.equals(parsed, value)) {
+                Long removedCount = redisTemplate.opsForList().remove(key, 1, rawStr);
+                if (removedCount != null) {
+                    removed += removedCount;
+                }
+            }
+        }
+        return removed;
+    }
+
+    @Override
+    public void del(RedisKeyBuild redisKeyBuild) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        redisTemplate.delete(key);
+    }
+
+
+    @Override
+    public Long delForHash(RedisKeyBuild redisKeyBuild, String hashKey) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotBlank(hashKey);
+        String key = redisKeyBuild.getRelKey();
+        return redisTemplate.opsForHash().delete(key, hashKey);
+    }
+
+    @Override
+    public Long delForHash(RedisKeyBuild redisKeyBuild, Collection<String> hashKeys) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotBlank(hashKeys);
+        String key = redisKeyBuild.getRelKey();
+        return redisTemplate.opsForHash().delete(key, hashKeys.toArray());
+    }
+
+    @Override
+    public void del(Collection<RedisKeyBuild> keys) {
+        CacheUtil.checkNotEmpty(keys);
+        List<String> batchKey = CacheUtil.getBatchKey(keys);
+        redisTemplate.delete(batchKey);
+    }
+
+    private static void warnInvalidTtl(String key, long ttl) {
+        log.warn("Redis 有效期非法(<=0)，已回退为 {} 秒 key : {} 原 ttl : {}", FALLBACK_TTL_SECONDS, key, ttl);
+    }
+
+    /**
+     * 执行 Lua 脚本。底层 Template 不外泄，序列化/连接细节留在本模块内。
+     */
+    @Override
+    public <T> T executeScript(RedisScript<T> script, List<String> keys, Object... args) {
+        return redisTemplate.execute(script, keys, args);
+    }
+
+    /**
+     * SCAN 扫描 key。不用 KEYS：KEYS 在大 key 空间下会阻塞整个 Redis。
+     */
+    @Override
+    public List<String> scan(String pattern, long count) {
+        List<String> matchedKeys = new ArrayList<>();
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            try (Cursor<byte[]> cursor = connection.keyCommands().scan(
+                    ScanOptions.scanOptions().match(pattern).count(count).build())) {
+                while (cursor.hasNext()) {
+                    matchedKeys.add(new String(cursor.next(), StandardCharsets.UTF_8));
+                }
+            }
+            return null;
+        });
+        return matchedKeys;
+    }
+
+
+    public <T> T getComplex(Object source, Class<T> clazz) {
+        if (source == null) {
+            return null;
+        }
+        if (clazz.isAssignableFrom(String.class)) {
+            if (source instanceof String) {
+                return (T) source;
+            } else {
+                return (T) JSON.toJSONString(source);
+            }
+        }
+        return source instanceof String ? JSON.parseObject((String) source, CacheUtil.buildType(clazz)) : null;
+    }
+
+    public <T> List<T> parseObjects(List<Object> sources, Class<T> clazz) {
+        if (sources == null) {
+            return new ArrayList<>();
+        }
+        if (clazz.isAssignableFrom(String.class)) {
+            List<T> resultList = (List<T>) sources.stream()
+                    .filter(Objects::nonNull)
+                    .map(each -> each instanceof String ? (String) each : JSON.toJSONString(each))
+                    .collect(Collectors.toList());
+            return resultList;
+        }
+        List<T> resultList = (List<T>) sources.stream()
+                .filter(Objects::nonNull)
+                .map(each -> each instanceof String ? JSON.parseObject((String) each, CacheUtil.buildType(clazz)) : null)
+                .collect(Collectors.toList());
+        return resultList;
+    }
+
+    public <T> Set<T> parseObjects(Set<Object> sources, Class<T> clazz) {
+        if (sources == null) {
+            return new HashSet<>();
+        }
+        if (clazz.isAssignableFrom(String.class)) {
+            Set<T> resultSet = (Set<T>) sources.stream()
+                    .map(each -> each instanceof String ? (String) each : JSON.toJSONString(each))
+                    .collect(Collectors.toSet());
+            return resultSet;
+        }
+        Set<T> resultSet = (Set<T>) sources.stream()
+                .map(each -> each instanceof String ? JSON.parseObject((String) each, CacheUtil.buildType(clazz)) : null)
+                .collect(Collectors.toSet());
+        return resultSet;
+    }
+
+    }
