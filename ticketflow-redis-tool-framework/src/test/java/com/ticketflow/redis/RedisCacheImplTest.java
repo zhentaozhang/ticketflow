@@ -1,0 +1,172 @@
+package com.ticketflow.redis;
+
+import com.ticketflow.core.RedisKeyManage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.ListOperations;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * RedisCacheImpl 测试。针对框架层 Bug 修复的回归覆盖：
+ * A1 getValueIsList(5参) 缓存命中返回 null
+ * A2 leftPushForList 的 pivot/队列参数错位
+ */
+class RedisCacheImplTest {
+
+    private StringRedisTemplate redisTemplate;
+    private ValueOperations<String, String> valueOperations;
+    private ListOperations<String, String> listOperations;
+    private RedisCacheImpl redisCache;
+    private static final String TEST_KEY = "ticketflow-d_mai_area_province_list";
+
+    @BeforeEach
+    void setUp() {
+        redisTemplate = mock(StringRedisTemplate.class);
+        valueOperations = mock(ValueOperations.class);
+        listOperations = mock(ListOperations.class);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(redisTemplate.opsForList()).thenReturn(listOperations);
+        redisCache = new RedisCacheImpl(redisTemplate);
+    }
+
+    @Test
+    void getValueIsList_hit_returnsParsedCacheAndSkipsSupplier() {
+        when(valueOperations.get(TEST_KEY)).thenReturn("[{\"id\":1},{\"id\":2}]");
+
+        List<TestCacheDto> result = redisCache.getValueIsList(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.AREA_PROVINCE_LIST),
+                TestCacheDto.class,
+                () -> Collections.singletonList(new TestCacheDto(99L)),
+                10L, TimeUnit.SECONDS);
+
+        assertEquals(2, result.size());
+        assertEquals(1L, result.get(0).getId());
+        assertEquals(2L, result.get(1).getId());
+        verify(valueOperations, never()).set(any(String.class), any(String.class), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void getValueIsList_miss_executesSupplierAndBackfillsCache() {
+        when(valueOperations.get(TEST_KEY)).thenReturn(null);
+        TestCacheDto dto = new TestCacheDto(1L);
+
+        List<TestCacheDto> result = redisCache.getValueIsList(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.AREA_PROVINCE_LIST),
+                TestCacheDto.class,
+                () -> Collections.singletonList(dto),
+                10L, TimeUnit.SECONDS);
+
+        assertEquals(1, result.size());
+        assertEquals(1L, result.get(0).getId());
+        verify(valueOperations).set(TEST_KEY, "[{\"id\":1}]", 10L, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void getValueIsList_supplierReturnsEmpty_returnsEmptyListAndCachesAntiPenetration() {
+        when(valueOperations.get(TEST_KEY)).thenReturn(null);
+
+        List<TestCacheDto> result = redisCache.getValueIsList(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.AREA_PROVINCE_LIST),
+                TestCacheDto.class,
+                ArrayList::new,
+                10L, TimeUnit.SECONDS);
+
+        assertNotNull(result);
+        assertTrue(result.isEmpty());
+        verify(valueOperations).set(TEST_KEY, "[]", 10L, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void removeForList_stringValue_passedThroughWithCount() {
+        RedisKeyBuild keyBuild = RedisKeyBuild.createRedisKey(RedisKeyManage.AREA_PROVINCE_LIST);
+        when(listOperations.remove(TEST_KEY, 1L, "value")).thenReturn(1L);
+
+        Long result = redisCache.removeForList(keyBuild, "value", 1L);
+
+        assertEquals(1L, result);
+        verify(listOperations).remove(TEST_KEY, 1L, "value");
+    }
+
+    @Test
+    void removeForList_objectValue_serializedToJson() {
+        RedisKeyBuild keyBuild = RedisKeyBuild.createRedisKey(RedisKeyManage.AREA_PROVINCE_LIST);
+        TestCacheDto value = new TestCacheDto(2L);
+        when(listOperations.remove(eq(TEST_KEY), eq(0L), any(String.class))).thenReturn(1L);
+
+        Long result = redisCache.removeForList(keyBuild, value, 0L);
+
+        assertEquals(1L, result);
+        verify(listOperations).remove(TEST_KEY, 0L, "{\"id\":2}");
+    }
+
+    /**
+     * pipeline 里 EXISTS 的应答是 Lettuce 的原始 Long（1/0），不是 Boolean。
+     * 用 {@code Boolean.TRUE.equals(result)} 对这种应答恒为 false，
+     * 让 hasKeys 永远报「全部不存在」——调用方（下单前的缓存就绪探测）因此每单都走
+     * 全量座位回源 + 余票分布式读锁，冷缓存时直接把锁抢成 40037/70005。
+     */
+    @Test
+    void hasKeys_pipelineReturnsLong_treatsPositiveAsExists() {
+        when(redisTemplate.executePipelined(any(RedisCallback.class)))
+                .thenReturn(List.of(1L, 0L, 2L));
+
+        List<Boolean> result = redisCache.hasKeys(List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, 1L, 2L)));
+
+        assertEquals(List.of(true, false, true), result);
+    }
+
+    /**
+     * 同时兼容 Boolean 应答：换 Redis 客户端或非 pipeline 降级实现时仍能判对。
+     */
+    @Test
+    void hasKeys_pipelineReturnsBoolean_stillHonoursIt() {
+        when(redisTemplate.executePipelined(any(RedisCallback.class)))
+                .thenReturn(List.of(Boolean.TRUE, Boolean.FALSE));
+
+        List<Boolean> result = redisCache.hasKeys(List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, 1L, 2L)));
+
+        assertEquals(List.of(true, false), result);
+    }
+
+    static class TestCacheDto {
+        private Long id;
+
+        public TestCacheDto() {
+        }
+
+        public TestCacheDto(Long id) {
+            this.id = id;
+        }
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
+    }
+}

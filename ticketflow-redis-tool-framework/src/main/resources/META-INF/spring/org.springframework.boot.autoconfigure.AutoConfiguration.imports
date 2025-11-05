@@ -1,0 +1,3 @@
+com.ticketflow.redis.config.RedisFrameWorkAutoConfig
+com.ticketflow.redis.config.RedisCacheAutoConfig
+com.ticketflow.redis.config.RedisStreamAutoConfig
