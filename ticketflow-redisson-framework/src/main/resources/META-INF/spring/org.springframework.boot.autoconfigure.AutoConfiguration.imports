@@ -1,0 +1,5 @@
+com.ticketflow.redisson.config.RedissonCommonAutoConfiguration
+com.ticketflow.redisson.config.ServiceLockAutoConfiguration
+com.ticketflow.redisson.config.RepeatExecuteLimitAutoConfiguration
+com.ticketflow.redisson.config.BloomFilterAutoConfiguration
+com.ticketflow.redisson.config.DelayQueueAutoConfig
