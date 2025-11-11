@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+
+    <artifactId>ticketflow-elasticsearch-framework</artifactId>
+
+    <name>ticketflow-elasticsearch-framework</name>
+    <description>elasticsearch封装</description>
+    
+
+    <dependencies>
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+        </dependency>
+
+        <!-- 只用 @ConditionalOnProperty/@ConfigurationProperties/@Bean 与 RestClient，
+             不承载任何 HTTP 端点，因此不引入 starter-web -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        
+        <exclusions>
+            <!-- 统一用 log4j2：排除 starter 带进来的 logback，避免与 log4j-slf4j2-impl 争 SLF4J provider -->
+            <exclusion>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-logging</artifactId>
+            </exclusion>
+        </exclusions>
+    </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-common</artifactId>
+        </dependency>
+        <!--
+          ES 低层 REST 客户端（8.x，与容器内 ES 8.11 对齐）。
+          仅使用 org.elasticsearch.client.*（RestClient/Request/Response），
+          不再依赖已停更的 spring-data-elasticsearch 4.0.9 与 org.elasticsearch:elasticsearch 核心制品，
+          查询 DSL 由 fastjson 直接构造 JSON（见 BusinessEsHandle / ProgramEs）。
+        -->
+        <dependency>
+            <groupId>org.elasticsearch.client</groupId>
+            <artifactId>elasticsearch-rest-client</artifactId>
+        </dependency>
+    </dependencies>
+
+</project>
