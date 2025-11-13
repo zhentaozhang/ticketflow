@@ -1,0 +1,61 @@
+/*
+ *Copyright © 2018 anji-plus
+ *安吉加加信息技术有限公司
+ *http://www.anji-plus.com
+ *All rights reserved.
+ */
+package com.ticketflow.captcha.model.common;
+
+import java.text.MessageFormat;
+
+
+/**
+ * 滑块验证码应答码枚举——定义验证码服务的返回码和提示信息。
+ *
+ * 涵盖成功、参数错误、验证失败、数据异常、非法请求等场景
+ */
+public enum RepCodeEnum {
+
+    /** 0001 - 0099 网关应答码 */
+    SUCCESS("0000", "成功"),
+    ERROR("0001", "操作失败"),
+
+    NULL_ERROR("0011", "{0}不能为空"),
+
+    API_CAPTCHA_INVALID("6110", "验证码已失效，请重新获取"),
+    API_CAPTCHA_COORDINATE_ERROR("6111", "验证失败"),
+    API_CAPTCHA_ERROR("6112", "获取验证码失败,请联系管理员"),
+    API_CAPTCHA_BASEMAP_NULL("6113", "底图未初始化成功，请检查路径"),
+    ;
+    private String code;
+    private String desc;
+
+    RepCodeEnum(String code, String desc) {
+        this.code = code;
+        this.desc = desc;
+    }
+    public String getCode() {
+        return code;
+    }
+    public String getDesc() {
+        return desc;
+    }
+    public String getName(){
+        return this.name();
+    }
+
+    /** 将入参fieldNames与this.desc组合成错误信息
+     *  {fieldName}不能为空
+     * @param fieldNames
+     * @return
+     */
+    public ResponseModel parseError(Object... fieldNames) {
+        ResponseModel errorMessage=new ResponseModel();
+        String newDesc = MessageFormat.format(this.desc, fieldNames);
+
+        errorMessage.setRepCode(this.code);
+        errorMessage.setRepMsg(newDesc);
+        return errorMessage;
+    }
+
+}
