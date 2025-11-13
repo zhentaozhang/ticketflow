@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>ticketflow-captcha-manage-framework</artifactId>
+    <name>ticketflow-captcha-manage-framework</name>
+    <description>滑块验证码（底图、缓存、Spring 自动配置）</description>
+
+    <dependencies>
+        <!-- 全部源码只用 @Configuration/@Bean/@ConfigurationProperties/@Component 与 StringRedisTemplate，
+             没有任何 Web 类型（servlet/web/reactor），因此不引入 starter-web，避免把 tomcat 带进登录链路 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        
+        <exclusions>
+            <!-- 统一用 log4j2：排除 starter 带进来的 logback，避免与 log4j-slf4j2-impl 争 SLF4J provider -->
+            <exclusion>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-logging</artifactId>
+            </exclusion>
+        </exclusions>
+    </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-common</artifactId>
+        </dependency>
+
+        <!-- 本模块此前 16 个源文件零测试：验证码是登录链路的守门人，校验逻辑错一次就是全站可绕过 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-logging</artifactId>
+                </exclusion>
+            </exclusions>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>
