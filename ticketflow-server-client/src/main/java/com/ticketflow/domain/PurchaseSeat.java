@@ -1,0 +1,49 @@
+package com.ticketflow.domain;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.math.BigDecimal;
+
+/**
+ * 购票座位。记录用户下单时选择的座位信息。
+ */
+@Data
+@Schema(description = "座位")
+public class PurchaseSeat implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Schema(description = "座位id")
+    private Long id;
+
+    @Schema(description = "节目表id")
+    private Long programId;
+
+    @Schema(description = "节目票档id")
+    private Long ticketCategoryId;
+
+    @Schema(description = "购票人id")
+    private Long ticketUserId;
+
+    @Schema(description = "排号")
+    private Integer rowCode;
+
+    @Schema(description = "列号")
+    private Integer colCode;
+
+    @Schema(description = "座位类型")
+    private Integer seatType;
+
+    @Schema(description = "座位类型名")
+    private String seatTypeName;
+
+    @Schema(description = "座位价格")
+    private BigDecimal price;
+
+    @Schema(description = "1未售卖 2锁定 3已售卖")
+    private Integer sellStatus;
+}
