@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow-server</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>ticketflow-service-parent</artifactId>
+    <packaging>pom</packaging>
+
+    <name>service-parent</name>
+    <description>业务服务公共依赖（Gateway 为 WebFlux，不复用本父 POM）</description>
+
+    <dependencies>
+        <!-- 必须声明在第一位：兼容 shim（org.yaml.snakeyaml.representer.Representer）
+             需要排在 snakeyaml-2.4 之前，否则 ShardingSphere 5.3.2 启动即 NoSuchMethodError。 -->
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-spring-cloud-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-server-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+        <!-- 注册发现：只有「对外提供服务」的模块需要；框架库源码零 nacos 引用，因此不放在
+             ticketflow-spring-cloud-framework 里强制所有下游继承 -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <!-- @FeignClient 走服务名而不是 URL 时必须有它：nacos-discovery 只提供注册表，
+             负载均衡实现（ReactorServiceInstanceLoadBalancer / LoadBalancerInterceptor）在 loadbalancer 里，
+             缺了会在创建 Feign 代理时抛 "No Feign Client for loadBalancing defined"。 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!-- 测试基线：本工程用 log4j2，starter-test 默认拖进 logback 会与 log4j2 争 SLF4J provider。
+             统一在这里声明一次，各服务不再各写一份（此前 4 个服务抄了 4 遍、2 个服务手写 4 个 jar）。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-logging</artifactId>
+                </exclusion>
+            </exclusions>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
