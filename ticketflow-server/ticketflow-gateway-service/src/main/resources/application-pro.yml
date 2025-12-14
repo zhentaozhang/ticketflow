@@ -1,0 +1,60 @@
+spring:
+  cloud:
+    gateway:
+      enabled: true
+      discovery:
+        locator:
+          # 关闭按服务名自动路由，避免绕过下面显式配置的 StripPrefix 路由把全部服务暴露出去
+          enabled: false
+      routes:
+        - id: ${prefix.distinction.name:ticketflow}-base-data-service
+          uri: lb://${prefix.distinction.name:ticketflow}-base-data-service
+          predicates:
+            - Path=/ticketflow/basedata/**
+          filters:
+            - StripPrefix=2
+          metadata:
+            title: 基础数据服务
+
+        - id: ${prefix.distinction.name:ticketflow}-customize-service
+          uri: lb://${prefix.distinction.name:ticketflow}-customize-service
+          predicates:
+            - Path=/ticketflow/customize/**
+          filters:
+            - StripPrefix=2
+          metadata:
+            title: 定制化服务
+
+        - id: ${prefix.distinction.name:ticketflow}-order-service
+          uri: lb://${prefix.distinction.name:ticketflow}-order-service
+          predicates:
+            - Path=/ticketflow/order/**
+          filters:
+            - StripPrefix=2
+          metadata:
+            title: 订单服务
+
+        # 支付服务不配置对外路由：
+        # 1) 它没有合法的网关调用方。支付/退款/对账全部由 order-service 经 PayClient（Feign 直连容器）发起，
+        #    渠道回调直接打 order-service 的 /order/alipay/notify、/order/wx/notify，再转调 pay-service。
+        # 2) 它的端点本身没有身份校验（除内部令牌外无其他鉴权），一旦暴露到网关，
+        #    任何人凭一个订单号就能发起退款、读取账单。
+        # 因此 pay-service 保持内部服务定位，只允许服务间 Feign 调用。
+
+        - id: ${prefix.distinction.name:ticketflow}-program-service
+          uri: lb://${prefix.distinction.name:ticketflow}-program-service
+          predicates:
+            - Path=/ticketflow/program/**
+          filters:
+            - StripPrefix=2
+          metadata:
+            title: 节目服务
+
+        - id: ${prefix.distinction.name:ticketflow}-user-service
+          uri: lb://${prefix.distinction.name:ticketflow}-user-service
+          predicates:
+            - Path=/ticketflow/user/**
+          filters:
+            - StripPrefix=2
+          metadata:
+            title: 用户服务

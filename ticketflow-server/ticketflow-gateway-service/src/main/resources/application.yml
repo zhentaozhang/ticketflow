@@ -1,0 +1,66 @@
+server:
+  port: 6085
+  http2:
+    enabled: false
+
+spring:
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-gateway-service
+  main:
+    # 网关是 WebFlux 应用，但 knife4j-gateway-starter 会传递 spring-webmvc，
+    # Spring Boot 检测到 DispatcherServlet 就把应用判定成 Servlet 类型并起 Tomcat，
+    # 结果 WebFlux 的 ServerCodecConfigurer 等 Bean 全部缺失、启动失败。
+    # 显式声明 reactive，不依赖 classpath 推断。
+    web-application-type: reactive
+  config:
+    import: classpath:ticketflow-common-defaults.yml
+  data:
+    redis:
+      lettuce:
+        pool:
+          max-active: 300               # 最大活跃连接数
+          max-idle: 60                  # 最大空闲连接数
+          min-idle: 10                  # 最小空闲连接数
+          max-wait: 3000                # 最大等待时间(3秒)
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+      # 下游 HTTP 超时兜底：避免下游挂起时请求线程/连接无限占用（默认无 response-timeout）
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 10s
+
+# 单机 Semaphore 限的是"在途并发数"而非 QPS，多副本下全局上限 = permits × 副本数，
+# 副本扩容时必须依赖下面的 Redis 令牌桶，否则保护阈值会跟着副本数一起放大。
+rate:
+  switch: true
+  permits: 200
+  # Redis 令牌桶：全局稳态 QPS 与突发上限不随副本数放大（修掉 Semaphore 的缺陷）。
+  # 与 Semaphore 同时生效；Redis 故障时本层 fail-open，由 Semaphore 兜底。qps/burst 按压测校准。
+  distributed:
+    enabled: true
+    qps: 1000
+    burst: 2000
+    key: ticketflow:gateway:distributed-rate-limit
+
+# Feign 超时走 ticketflow-common-defaults.yml 的 feign.client.config.default（网关也 import 了它）
+
+management:
+  metrics:
+    tags:
+      application: gateway-service
+
+# knife4j 网关聚合
+knife4j:
+  gateway:
+    # 默认关闭聚合：聚合页一旦可达即可枚举全部后端子服务文档
+    enabled: ${API_DOCS_ENABLED:false}
+    # 指定服务发现的模式聚合微服务文档，并且是默认 default 分组
+    strategy: discover
+    discover:
+      # OpenAPI 3.0 规范
+      version: openapi3
+      enabled: true
