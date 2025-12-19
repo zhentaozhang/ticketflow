@@ -1,0 +1,20 @@
+server:
+  port: 6083
+
+spring:
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-base-data-service
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+  # 不覆盖 spring.data.redis：地址/端口/密码/超时都来自 ticketflow-common-defaults.yml。
+  # 也不配 lettuce.pool——本模块没有 commons-pool2 依赖，Lettuce 池化需要它，
+  # 写了是静默失效的哑配置；这里的 Redis 用量是单条命令级，默认共享连接够用。
+
+management:
+  metrics:
+    tags:
+      application: base-data-service
