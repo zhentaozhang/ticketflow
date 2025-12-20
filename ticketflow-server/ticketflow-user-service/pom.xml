@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.ticketflow</groupId>
+        <artifactId>ticketflow-service-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../ticketflow-service-parent/pom.xml</relativePath>
+    </parent>
+
+    <artifactId>ticketflow-user-service</artifactId>
+
+    <name>user-service</name>
+    <description>用户服务</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+        </dependency>
+
+        <!-- 必须声明在第一位：ticketflow-spring-cloud-framework 里的兼容 shim
+             （org.yaml.snakeyaml.representer.Representer 无参构造器）靠 classpath 顺序压过
+             snakeyaml-2.4，否则 ShardingSphere 5.3.2 启动即 NoSuchMethodError。
+             父 POM 也声明了本依赖，但父 POM 的依赖会排在模块自身依赖之后，顺序语义继承不过来。 -->
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-spring-cloud-framework</artifactId>
+        </dependency>
+        <!-- @EnableFeignClients + ticketflow-server-client 的 FeignClient 契约 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-openfeign</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.openfeign</groupId>
+            <artifactId>feign-okhttp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-captcha-manage-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-thread-pool-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-redis-tool-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-redisson-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-id-generator-framework</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <!-- logback 排除继承自根 POM 的 dependencyManagement，此处不再重复声明 -->
+            <artifactId>shardingsphere-jdbc-core</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
+                <configuration>
+                    <mainClass>com.ticketflow.UserApplication</mainClass>
+                    <!-- 如果以jar包启动需要将此配置去掉 -->
+                    <!--<skip>true</skip>-->
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>repackage</id>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
