@@ -1,0 +1,53 @@
+server:
+  port: 6082
+  tomcat:
+    threads:
+      max: 300                    # 最大工作线程数
+      min-spare: 40               # 最小空闲线程数
+    max-connections: 6000         # 最大连接数
+    accept-count: 150             # 等待队列长度
+    connection-timeout: 30000     # 连接超时时间(30秒)
+    # 请求头上限走 Boot 默认（server.max-http-request-header-size = 8KB）
+
+spring:
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-user-service
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:shardingsphere-user-pro.yaml
+  data:
+    redis:
+      lettuce:
+        pool:
+          max-active: 400               # 最大活跃连接数
+          max-idle: 80                  # 最大空闲连接数
+          min-idle: 15                  # 最小空闲连接数
+          max-wait: 3000                # 最大等待时间(3秒)
+
+bloom-filter:
+  name: user-register-bloom-filter-v2
+  expected-insertions: 1000000
+  false-probability: 0.01
+aj:
+  captcha:
+    type: blockPuzzle
+    water-mark: "我的水印"
+    slip-offset: 5
+    aes-status: true
+    interference-options: 2
+
+management:
+  metrics:
+    tags:
+      application: user-service
+
+# 1 = 永远要求验证码；0 = 由 RequestCounter 按 QPS 阈值决定。联调时用 ALWAYS_VERIFY_CAPTCHA=0 覆盖。
+ticketflow:
+  captcha:
+    always-verify: ${ALWAYS_VERIFY_CAPTCHA:1}
