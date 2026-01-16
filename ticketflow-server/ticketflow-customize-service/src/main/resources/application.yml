@@ -1,0 +1,26 @@
+server:
+  port: 6084
+
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 3
+      thread-name-prefix: tf-sched-
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-customize-service
+  main:
+    # 5 个 Bean 之间无环（消息记录 → 处理器 → Mapper 单向）；真出现环宁可启动失败
+    allow-circular-references: false
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+
+management:
+  metrics:
+    tags:
+      application: customize-service
+
