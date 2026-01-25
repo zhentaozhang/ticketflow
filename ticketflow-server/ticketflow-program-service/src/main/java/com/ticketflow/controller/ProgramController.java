@@ -1,0 +1,64 @@
+package com.ticketflow.controller;
+
+import com.ticketflow.common.ApiResponse;
+import lombok.RequiredArgsConstructor;
+import com.ticketflow.dto.ProgramGetDto;
+import com.ticketflow.dto.ProgramListDto;
+import com.ticketflow.dto.ProgramPageListDto;
+import com.ticketflow.dto.ProgramRecommendListDto;
+import com.ticketflow.dto.ProgramSearchDto;
+import com.ticketflow.page.PageVo;
+import com.ticketflow.service.ProgramService;
+import com.ticketflow.vo.ProgramHomeVo;
+import com.ticketflow.vo.ProgramListVo;
+import com.ticketflow.vo.ProgramVo;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * 节目 API——节目详情/列表搜索/推荐查询
+ */
+@RestController
+@RequestMapping("/program")
+@Tag(name = "program", description = "节目")
+@RequiredArgsConstructor
+public class ProgramController {
+
+    private final ProgramService programService;
+    @Operation(summary = "搜索")
+    @PostMapping(value = "/search")
+    public ApiResponse<PageVo<ProgramListVo>> search(@Valid @RequestBody ProgramSearchDto programSearchDto) {
+        return ApiResponse.ok(programService.search(programSearchDto));
+    }
+
+    @Operation(summary = "查询主页列表")
+    @PostMapping(value = "/home/list")
+    public ApiResponse<List<ProgramHomeVo>> selectHomeList(@Valid @RequestBody ProgramListDto programListDto) {
+        return ApiResponse.ok(programService.selectHomeList(programListDto));
+    }
+
+    @Operation(summary = "查询分页列表")
+    @PostMapping(value = "/page")
+    public ApiResponse<PageVo<ProgramListVo>> selectPage(@Valid @RequestBody ProgramPageListDto programPageListDto) {
+        return ApiResponse.ok(programService.selectPage(programPageListDto));
+    }
+
+    @Operation(summary = "查询推荐列表")
+    @PostMapping(value = "/recommend/list")
+    public ApiResponse<List<ProgramListVo>> recommendList(@Valid @RequestBody ProgramRecommendListDto programRecommendListDto) {
+        return ApiResponse.ok(programService.recommendList(programRecommendListDto));
+    }
+
+    @Operation(summary = "查询详情(根据id)")
+    @PostMapping(value = "/detail")
+    public ApiResponse<ProgramVo> getDetail(@Valid @RequestBody ProgramGetDto programGetDto) {
+        return ApiResponse.ok(programService.detail(programGetDto));
+    }
+}
