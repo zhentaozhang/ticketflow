@@ -1,0 +1,108 @@
+#服务端口
+server:
+  port: 6086
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+  tomcat:
+    # 3000 并发脉冲下，200 线程 / 2000 连接会把超出的请求拒在连接层（返回空响应）。
+    # 线程数只决定并行度，连接数决定能接住多少排队请求：连接放大、线程适度放大，
+    # 让尖峰排队而不是被 reset。
+    threads:
+      max: 400                    # 800→200→400
+      min-spare: 50
+    max-connections: 6000         # 12000→2000→6000
+    accept-count: 1000            # 500→100→1000
+    connection-timeout: 20000     # 连接超时时间(缩短至20秒)
+    # 请求头上限走 Boot 默认（8KB）；swallow-size / form-post-size 保持默认 2MB——
+    # 本模块零 MultipartFile，设为 -1 等于关掉请求体上限，超长请求会先把堆吃满。
+
+spring:
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-program-service
+  main:
+    # 不放开环检测：唯一的自注入 ProgramCategoryService#programCategoryService 是 @Lazy
+    # 代理自调用（为了走 @ServiceLock 代理）；真出现环宁可启动失败。
+    allow-circular-references: false
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+  # 异步任务统一走静态 BusinessThreadPool（ticketflow-thread-pool-framework），
+  # 不经过 Spring 的 task executor，因此只配置 @Scheduled 用的 scheduling 线程池。
+  task:
+    scheduling:
+      pool:
+        size: 20                    # 定时任务线程池大小
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:shardingsphere-program-pro.yaml
+    # 连接池在 shardingsphere-program-*.yaml 的 dataSources 下配置；
+    # hikari.* 对 ShardingSphereDriver 不生效，配在这里会被静默忽略。
+  data:
+    redis:
+      lettuce:
+        pool:
+          max-active: 500               # 最大活跃连接数
+          max-idle: 100                 # 最大空闲连接数
+          min-idle: 20                  # 最小空闲连接数
+          max-wait: 3000                # 最大等待时间(3秒)
+      stream:
+        stream-name: invalid_program
+        consumer-type: broadcast
+  cloud:
+    nacos:
+      eager: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      retries: 3
+      # 可靠投递：acks=all + 幂等 producer，保证 Kafka 发送失败可重试且不重复
+      acks: all
+      batch-size: 32768
+      linger-ms: 5
+      compression-type: snappy
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+    topic: create_order
+
+bloom-filter:
+  name: program-detail-bloom-filter-v2
+  expected-insertions: 100000
+  false-probability: 0.01
+
+feign:
+  client:
+    config:
+      # 3s/5s 默认值来自 ticketflow-common-defaults.yml 的 default；
+      # orderClient 是下单核心链路，read 10s 容忍高并发排队
+      orderClient:
+        connect-timeout: 3000
+        read-timeout: 10000
+
+management:
+  metrics:
+    tags:
+      application: program-service
+
+elasticsearch:
+  es-switch: true                    # ES 功能开关；无 ES 环境部署时改为 false，所有查询自动走 DB 兜底
+  ip: ${ES_ADDR:127.0.0.1:9200}
+  user-name: ${ES_USERNAME:default}  # 等于 default 时不启用认证
+  pass-word: ${ES_PASSWORD:default}
+
+delay:
+  queue:
+    # 每分区 1 个阻塞 take 线程 + 执行池，并发上限 = core-pool-size × isolation-region-count。
+    # 8×8=64 对"节目数据落库"（单条一次 DB 更新）过量，降到 2×8=16 常驻、4×8=32 上限。
+    core-pool-size: 2                  # 核心线程数(每分区)
+    maximum-pool-size: 4               # 最大线程数(每分区)
+    isolation-region-count: 8          # 隔离区域数量：与生产方 order-service 必须一致，不能单独改
+  order:
+    cancel: true

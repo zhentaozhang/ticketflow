@@ -1,0 +1,109 @@
+package com.ticketflow.validation.impl;
+
+import cn.hutool.core.collection.CollectionUtil;
+import com.alibaba.fastjson.JSON;
+import com.ticketflow.client.UserClient;
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.dto.ProgramOrderCreateDto;
+import com.ticketflow.dto.TicketUserListDto;
+import com.ticketflow.enums.BaseCode;
+import com.ticketflow.exception.TicketFlowFrameException;
+import com.ticketflow.redis.RedisCache;
+import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.validation.AbstractProgramCheckHandler;
+import com.ticketflow.vo.TicketUserVo;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+/**
+ * 用户有效性校验（Composite 第二层校验节点）。
+ * 校验顺序：executeTier=2, executeOrder=2。
+ * 通过 UserClient Feign 调用 user-service 验证购票人存在性 + 状态，
+ * 同时缓存 userId → ticketUserList 防止短时间内重复 RPC。
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ProgramUserExistCheckHandler extends AbstractProgramCheckHandler {
+    
+    private final UserClient userClient;
+    private final RedisCache redisCache;
+    @Value("${token.expire.time:40}")
+    private Long tokenExpireTime = 40L;
+    
+    /**
+     * 验证购票人有效性：先查本地缓存，未命中则通过 UserClient RPC 获取；
+     * 再校验每个 ticketUserId 是否属于当前用户；最后确认节目存在。
+     *
+     * @param programOrderCreateDto 订单创建参数
+     */
+    @Override
+    protected void execute(ProgramOrderCreateDto programOrderCreateDto) {
+        List<TicketUserVo> ticketUserVoList = redisCache.getValueIsList(RedisKeyBuild.createRedisKey(
+                RedisKeyManage.TICKET_USER_LIST, programOrderCreateDto.getUserId()), TicketUserVo.class);
+        if (CollectionUtil.isEmpty(ticketUserVoList)) {
+            TicketUserListDto ticketUserListDto = new TicketUserListDto();
+            ticketUserListDto.setUserId(programOrderCreateDto.getUserId());
+            ApiResponse<List<TicketUserVo>> apiResponse = userClient.list(ticketUserListDto);
+            if (Objects.equals(apiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
+                ticketUserVoList = apiResponse.getData();
+                //RPC 结果写回缓存（TTL 与登录态对齐），避免非高热节目每单一次同步 RPC；
+                //只写非空结果，避免缓存"无购票人"导致新增购票人后 TTL 内校验失败
+                List<TicketUserVo> finalTicketUserVoList = ticketUserVoList;
+                if (CollectionUtil.isNotEmpty(finalTicketUserVoList)) {
+                    try {
+                        redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.TICKET_USER_LIST,
+                                        programOrderCreateDto.getUserId()), finalTicketUserVoList,
+                                tokenExpireTime + 1, TimeUnit.MINUTES);
+                    } catch (Exception e) {
+                        log.error("购票人列表写回缓存失败 userId : {}", programOrderCreateDto.getUserId(), e);
+                    }
+                }
+            }else {
+                log.error("user client rpc getUserAndTicketUserList select response : {}", JSON.toJSONString(apiResponse));
+                throw new TicketFlowFrameException(apiResponse);
+            }
+        }
+        if (CollectionUtil.isEmpty(ticketUserVoList)) {
+            throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
+        }
+        Map<Long, TicketUserVo> ticketUserVoMap = ticketUserVoList.stream()
+                .collect(Collectors.toMap(TicketUserVo::getId, ticketUserVo -> ticketUserVo, (v1, v2) -> v2));
+        for (Long ticketUserId : programOrderCreateDto.getTicketUserIdList()) {
+            if (Objects.isNull(ticketUserVoMap.get(ticketUserId))) {
+                throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
+            }
+        }
+        // 节目存在性由 BloomFilter + ProgramDetailCheckHandler.detailV2 校验，
+        // 此处不再重复调用 detailV2（每单节省一次多级缓存查询 + RBloomFilter，缓解锁竞争）。
+    }
+    /**
+     * 执行层级（第 2 层，参数校验之后执行）。
+     *
+     * @return 2
+     */
+    @Override
+    public Integer executeTier() {
+        return 2;
+    }
+
+    /**
+     * 同层级中的执行顺序（第 2 个）。
+     *
+     * @return 2
+     */
+    @Override
+    public Integer executeOrder() {
+        return 2;
+    }
+}
