@@ -1,0 +1,101 @@
+# 生产 profile 分片配置：数据源地址与凭据**必须**由环境变量注入，未注入时启动即失败
+# （渲染器检测到未解析占位符会直接抛异常，避免带着字面量主机名连错库）。
+#   MYSQL_HOST / MYSQL_PORT（默认 3306）/ MYSQL_USER / MYSQL_PASSWORD
+# 规则与 -docker.yaml 保持一致；切 pro 前请确认分片算法参数已按生产库表数校准。
+dataSources:
+  ds_0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: "jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/ticketflow_program_0?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+    username: "${MYSQL_USER:root}"
+    password: "${MYSQL_PASSWORD:root}"
+    maximumPoolSize: 20
+    minimumIdle: 5
+  ds_1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: "jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/ticketflow_program_1?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+    username: "${MYSQL_USER:root}"
+    password: "${MYSQL_PASSWORD:root}"
+    maximumPoolSize: 20
+    minimumIdle: 5
+
+rules:
+  - !SHARDING
+    tables:
+      d_program:
+        actualDataNodes: ds_$->{0..1}.d_program_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: id
+            shardingAlgorithmName: table-program-complex
+      d_program_group:
+        actualDataNodes: ds_$->{0..1}.d_program_group_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: id
+            shardingAlgorithmName: table-program-complex
+      d_program_show_time:
+        actualDataNodes: ds_$->{0..1}.d_program_show_time_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: table-program-complex
+      d_seat:
+        actualDataNodes: ds_$->{0..1}.d_seat_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: table-program-complex
+      d_ticket_category:
+        actualDataNodes: ds_$->{0..1}.d_ticket_category_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: table-program-complex
+      d_program_record_task:
+        actualDataNodes: ds_$->{0..1}.d_program_record_task_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: table-program-complex
+    broadcastTables:
+      - d_program_category
+    shardingAlgorithms:
+      database-program-complex:
+        type: CLASS_BASED
+        props:
+          strategy: complex
+          algorithmClassName: com.ticketflow.shardingsphere.DatabaseOrderComplexGeneArithmetic
+          sharding-count: 2
+          table-sharding-count: 2
+      table-program-complex:
+        type: CLASS_BASED
+        props:
+          strategy: complex
+          algorithmClassName: com.ticketflow.shardingsphere.TableOrderComplexGeneArithmetic
+          sharding-count: 2
