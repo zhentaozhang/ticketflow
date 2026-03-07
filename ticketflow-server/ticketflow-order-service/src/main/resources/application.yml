@@ -1,0 +1,90 @@
+server:
+  port: 8081
+  tomcat:
+    threads:
+      max: 500                    # 最大工作线程数(订单服务负载更高)
+      min-spare: 80               # 最小空闲线程数
+    max-connections: 10000        # 最大连接数
+    accept-count: 300             # 等待队列长度
+    connection-timeout: 30000     # 连接超时时间(30秒)
+    # 请求头上限走 Boot 默认（server.max-http-request-header-size = 8KB）
+
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
+      thread-name-prefix: tf-sched-
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-order-service
+  main:
+    # 不放开环检测：唯一的自注入 OrderService#orderService 是 @Lazy 代理自调用，
+    # Spring 对 self-reference 有专门处理；真出现环宁可启动失败。
+    allow-circular-references: false
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:shardingsphere-order-pro.yaml
+    # 连接池在 shardingsphere-order-*.yaml 的 dataSources 下配置；
+    # 此处不配 hikari.*：它对 ShardingSphereDriver 不生效，写了也是误配。
+  data:
+    redis:
+      lettuce:
+        pool:
+          max-active: 600               # 最大活跃连接数(订单服务负载高)
+          max-idle: 120                 # 最大空闲连接数
+          min-idle: 30                  # 最小空闲连接数
+          max-wait: 3000                # 最大等待时间(3秒)
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    consumer:
+      group-id: create_order_data
+      # 关自动提交：一批处理成功后再提交 offset（见 listener.ack-mode）；
+      # 消费失败由 DefaultErrorHandler 退避重试，穷尽后写 DISCARD_ORDER 交对账
+      enable-auto-commit: false
+      # 交易类核心链路必须用 earliest：位点被清理或新消费组接入时，不能跳过已扣库存的待建单消息
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      topic: create_order
+      concurrency: 48
+      # 默认 500 配合 ack-mode: batch 时，重试退避把这些消息拖老会造成整批重投，
+      # 实测单轮丢弃 800+ 条、延迟取消死信 3800+；压到 50 只影响一批 50 条。
+      max-poll-records: 50
+    listener:
+      # 一批消费记录全部处理成功后才提交 offset（至少一次语义），配合错误处理器实现退避重试
+      ack-mode: batch
+
+feign:
+  client:
+    config:
+      # 3s/5s 默认值来自 ticketflow-common-defaults.yml 的 default；
+      # programClient 是锁座/扣余量/释放每单必调，read 10s 容忍高并发排队
+      programClient:
+        connect-timeout: 3000
+        read-timeout: 10000
+
+management:
+  metrics:
+    tags:
+      application: order-service
+
+delay:
+  queue:
+    # 每分区 1 个阻塞 take 线程 + 执行池，线程数 = core-pool-size × isolation-region-count
+    # （4×8=32 常驻、8×8=64 上限）。容器限额 cpus 2.0 / memory 1280m，再大只增加上下文切换。
+    maximum-pool-size: 8               # 最大线程数(每分区)
+    isolation-region-count: 8          # 隔离区域数量：与生产方 program-service 必须一致，不能单独改
+
+ticketflow:
+  # 兜底定时任务单轮批量上限。积压时可调大 cancel-task，但每笔关单都要走锁与库存回补；
+  # payment-reconcile-task 逐单查渠道，调大前先确认渠道查询配额。
+  cancel-task:
+    batch-size: ${TICKETFLOW_CANCEL_BATCH_SIZE:50}
+  payment-reconcile-task:
+    batch-size: ${TICKETFLOW_RECONCILE_BATCH_SIZE:50}
