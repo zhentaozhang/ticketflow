@@ -1,0 +1,34 @@
+server:
+  port: 6087
+
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 3
+      thread-name-prefix: tf-sched-
+  profiles:
+    active: pro
+  application:
+    name: ${prefix.distinction.name:ticketflow}-pay-service
+  config:
+    import:
+      - classpath:ticketflow-common-defaults.yml
+      - classpath:ticketflow-web-defaults.yml
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:shardingsphere-pay-pro.yaml
+  # 本模块只用 Redisson（RLock），没有任何 RedisTemplate / RedisCache 调用，
+  # 因此不配 lettuce.pool 与 timeout：那两项只作用于 Spring Data Redis 自动配置，写了不会被使用。
+
+management:
+  metrics:
+    tags:
+      application: pay-service
+
+alipay:
+  appId: ${ALIPAY_APP_ID}
+  sellerId: ${ALIPAY_SELLER_ID}
+  gatewayUrl: https://openapi-sandbox.dl.alipaydev.com/gateway.do
+  merchantPrivateKey: ${ALIPAY_MERCHANT_PRIVATE_KEY}
+  alipayPublicKey: ${ALIPAY_PUBLIC_KEY}
