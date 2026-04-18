@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 44" fill="none">
+  <rect x="2" y="6" width="32" height="32" rx="9" fill="#D42A13"/>
+  <path d="M10.5 16.5C10.5 15.6716 11.1716 15 12 15H24C24.8284 15 25.5 15.6716 25.5 16.5V19.2C24.4 19.5 23.6 20.5 23.6 21.7C23.6 22.9 24.4 23.9 25.5 24.2V27C25.5 27.8284 24.8284 28.5 24 28.5H12C11.1716 28.5 10.5 27.8284 10.5 27V24.2C11.6 23.9 12.4 22.9 12.4 21.7C12.4 20.5 11.6 19.5 10.5 19.2V16.5Z" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M16 18.5V25" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="1.8 2.4"/>
+  <text x="44" y="28.5" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" font-weight="800" letter-spacing="-0.4" fill="currentColor">TicketFlow</text>
+</svg>
