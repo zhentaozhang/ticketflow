@@ -1,0 +1,362 @@
+@use './reset.scss';
+
+:root {
+  /* 2026 Core Color Palette (Light Default) */
+  --tf-primary:        #D42A13;    /* 主色：白底 5.07:1 / 浅底 4.58:1，均达 AA */
+  --tf-primary-strong: #D42A13;    /* 承载白字的按钮底色（5.07:1） */
+  --tf-primary-text:   #C92712;    /* 浅底上的主色小字（#FFF0EE 上 5.01:1） */
+  --tf-primary-hover:  #C92712;    /* 主按钮 hover，再深一档 */
+  --tf-primary-light:  #FFF0EE;    /* 主色浅色背景 */
+  --tf-success:       #10B981;     /* 成功：支付完成/有票 */
+  --tf-warning:       #F59E0B;     /* 警告：库存紧张/预售 */
+  --tf-danger:        #EF4444;     /* 错误/强提醒 */
+  
+  --tf-text-primary:  #0F172A;     /* 主要文本 (Slate 900) */
+  --tf-text-secondary:#64748B;     /* 次要文本 (Slate 500) */
+  --tf-text-muted:    #64748B;     /* 辅助文本：原 #94A3B8 仅 2.56:1，现 4.76:1 */
+
+  --tf-bg:            #F8FAFC;     /* 页面大背景 (Slate 50) */
+  --tf-surface:       #FFFFFF;     /* 卡片/表面背景 */
+  --tf-border:        #E2E8F0;     /* 边框/分隔线 (Slate 200) */
+  --tf-border-strong: #CBD5E1;     /* 需要被看见的边框 (Slate 300) */
+  
+  /* 语义化辅助色
+     原先这些色值（#F8FAFC / #F1F5F9 / #FFFFFF …）被直接写进各组件样式，
+     深色主题只能靠下面那份「类名白名单」用 !important 硬覆盖——
+     新增组件一旦忘了加进白名单，在暗色下就是白底黑字。
+     现改为语义令牌，组件只引用令牌，主题切换自动生效。 */
+  --tf-surface-sunken: #F1F5F9;    /* 次级面板/列表底 */
+  --tf-surface-hover:  #FAFAFA;    /* hover 态浅底 */
+  --tf-on-primary:     #FFFFFF;    /* 主色上的文字 */
+
+  --tf-success-soft:   #ECFDF5;    /* 成功徽标底 */
+  /* 成功徽标字：#059669 在 #ECFDF5 上只有 3.58:1，12px 粗体仍属「小字」，
+     达不到 WCAG AA 的 4.5:1；#047857 是 5.21:1。 */
+  --tf-success-text:   #047857;
+  --tf-warning-soft:   #FFF7ED;    /* 警示横幅底 */
+  --tf-warning-border: #FFEDD5;    /* 警示横幅边框 */
+  --tf-warning-text:   #C2410C;    /* 警示主文字 */
+  --tf-warning-strong: #9A3412;    /* 警示正文 */
+  --tf-neutral-soft:   #F1F5F9;    /* 中性徽标底 */
+  --tf-neutral-text:   #475569;    /* 中性徽标字 */
+
+  --tf-seat-sold:      #E8E8E8;    /* 座位「已售」 */
+
+  /* 顶部导航：毛玻璃背景 + 投影。写成令牌是因为 .tf-header 的
+     rgba(255,255,255,.95) 一旦写死，暗色下会变成一条白条 ——
+     原实现靠被删掉的那份类名白名单用 !important 硬盖，白名单一删就露了。 */
+  --tf-header-bg:      rgba(255, 255, 255, 0.95);
+  --tf-header-shadow:  0 2px 12px rgba(0, 0, 0, 0.05);
+
+  /* 分类图标圈底色：5 档轮换，原先写死在 index.vue 里且暗色下不跟随 */
+  --tf-tint-blue:   #EFF6FF;
+  --tf-tint-red:    #FEF2F2;
+  --tf-tint-green:  #F0FDF4;
+  --tf-tint-amber:  #FFF7ED;
+  --tf-tint-violet: #F5F3FF;
+
+  /* 向下兼容历史变量 */
+  --brand-color: var(--tf-primary);
+  --brand-color-rgb: 212, 42, 19;
+
+  /* 字体栈 */
+  --tf-font-body:    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* 字号阶梯 */
+  --tf-text-xs:   12px;
+  --tf-text-sm:   13px;
+  --tf-text-base: 14px;
+  --tf-text-md:   16px;
+  --tf-text-lg:   18px;
+  --tf-text-xl:   20px;
+  --tf-text-2xl:  24px;
+
+  /* 动效：统一 120/180ms，避免各组件自己写 .2s/.3s */
+  --tf-duration-fast: 120ms;
+  --tf-duration:      180ms;
+  --tf-ease:          cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* 边框圆角：3 档梯度统一控件与容器 */
+  --tf-radius-sm:      6px;
+  --tf-radius-control: 8px;
+  --tf-radius-md:      10px;
+  --tf-radius-lg:      16px;
+  --tf-radius-full:    9999px;
+
+  /* 软阴影系统（克制：以 hairline 边框为主，极浅阴影辅助） */
+  --tf-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --tf-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --tf-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
+  --tf-shadow-lg: 0 12px 24px -4px rgba(15, 23, 42, 0.12);
+
+  /* Element Plus 全局圆角与尺寸对齐 */
+  --el-border-radius-base: var(--tf-radius-control);
+  --el-border-radius-small: var(--tf-radius-sm);
+  --el-border-radius-round: var(--tf-radius-full);
+  --el-component-size-large: 42px;
+
+  /* 布局控制 */
+  --tf-max-width: 1200px;
+  --tf-header-height: 64px;
+
+  /*
+   * Element Plus 主色对齐品牌色
+   *
+   * 改造前只覆盖了 `.el-button--primary` 等少数类名的背景色，EP 自己的
+   * `--el-color-primary` 仍是出厂蓝 #409eff，于是所有「不是按钮」的主色元素
+   * 都是蓝的：el-tabs 的滑动下划线（登录页「密码登录」下面那条）、
+   * el-checkbox 勾选、el-radio 圆点、el-switch 开启态、el-input-number 加减按钮…
+   * 与旁边的红色 CTA 放一起像是两套设计语言。
+   *
+   * 直接改 EP 的令牌，比逐个类名打 !important 覆盖更彻底：EP 组件内部
+   * 所有派生色（hover/active/浅色档）都从这里算出来。
+   * light-N 的取值遵循 EP 自己的算法（往白色混 N/10），
+   * 暗色块里再用 color-mix 反过来往背景深色重算。
+   */
+  --el-color-primary: #FF371D;
+  --el-color-primary-light-3: #FF7361;
+  --el-color-primary-light-5: #FF9B8E;
+  --el-color-primary-light-7: #FFC3BB;
+  --el-color-primary-light-8: #FFD7D2;
+  --el-color-primary-light-9: #FFEBE8;
+  --el-color-primary-dark-2: #CC2C17;
+  /*
+   * EP 的 base.css 还导出了 `--el-color-primary-rgb`（出厂 64, 158, 255），
+   * 给 `rgba(var(--el-color-primary-rgb), .x)` 这类半透明用法当分量值。
+   * 改了主色却不改它，任何按分量取色的地方（自定义样式、EP 后续版本新增
+   * 的组件）都会继续拿到出厂蓝。这里同步成 #FF371D 的 RGB 分量。
+   */
+  --el-color-primary-rgb: 255, 55, 29;
+}
+
+/* 2026 Cyber-Aurora 暗黑夜间主题 (Dark Mode) Tokens */
+html[data-theme="dark"] {
+  --tf-primary:       #FF371D;
+  --tf-primary-strong: #E02B13;
+  --tf-primary-text:   #FF806F;
+  --tf-primary-hover: #D42A13;
+  --tf-primary-light: rgba(255, 55, 29, 0.18);
+  --tf-success:       #10B981;
+  --tf-warning:       #F59E0B;
+  --tf-danger:        #EF4444;
+
+  --tf-text-primary:  #F8FAFC;     /* Slate 50 高对比文本 */
+  --tf-text-secondary:#94A3B8;     /* Slate 400 柔和文本 */
+  --tf-text-muted:    #8A99AD;     /* 辅助文本：#64748B 在深底只有 3.56:1 */
+
+  --tf-bg:            #0B0F19;     /* 深空极夜黑背景 */
+  --tf-surface:       #151D2A;     /* 卡片面板 (Slate 900 沉浸) */
+  --tf-border:        #243044;     /* 暗黑精细边框 */
+  --tf-border-strong: #334155;
+
+  --tf-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --tf-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --tf-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  /* 语义化辅助色（暗色） */
+  --tf-surface-sunken: #1A2436;
+  --tf-surface-hover:  #1A2436;
+  --tf-on-primary:     #FFFFFF;
+
+  --tf-success-soft:   rgba(16, 185, 129, 0.14);
+  --tf-success-text:   #34D399;
+  --tf-warning-soft:   rgba(245, 158, 11, 0.14);
+  --tf-warning-border: rgba(245, 158, 11, 0.32);
+  --tf-warning-text:   #FBBF24;
+  --tf-warning-strong: #FCD34D;
+  --tf-neutral-soft:   #1E293B;
+  --tf-neutral-text:   #CBD5E1;
+
+  --tf-seat-sold:      #334155;
+
+  --tf-header-bg:      rgba(21, 29, 42, 0.92);
+  --tf-header-shadow:  0 2px 12px rgba(0, 0, 0, 0.4);
+
+  /* 分类图标圈底色（暗色）：统一压成低饱和深色，避免亮色块刺眼 */
+  --tf-tint-blue:   rgba(59, 130, 246, 0.16);
+  --tf-tint-red:    rgba(239, 68, 68, 0.16);
+  --tf-tint-green:  rgba(16, 185, 129, 0.16);
+  --tf-tint-amber:  rgba(245, 158, 11, 0.16);
+  --tf-tint-violet: rgba(139, 92, 246, 0.16);
+
+  /* Element Plus 暗黑组件变量
+     变量覆盖本身就能生效（Element Plus 组件读同名 CSS 变量），
+     不需要 !important —— 加上 !important 反而会盖掉组件自身的状态色。
+     原先这里给 11 个变量都写了 !important，属于防御性冗余。 */
+  --el-bg-color: #151D2A;
+  --el-bg-color-overlay: #1A2436;
+  --el-text-color-primary: #F8FAFC;
+  --el-text-color-regular: #CBD5E1;
+  --el-text-color-secondary: #94A3B8;
+  --el-border-color: #243044;
+  --el-border-color-light: #243044;
+  --el-border-color-lighter: #1E293B;
+  --el-fill-color-blank: #151D2A;
+  --el-fill-color-light: #1A2436;
+  --el-fill-color-lighter: #1A2436;
+  --el-mask-color: rgba(0, 0, 0, 0.7);
+
+  /*
+   * Element Plus 的 --el-color-{type}-light-{n} 是「往白色混 n/10」得到的浅色，
+   * 在亮色下用作 tag 底色/边框正合适，但暗色下会亮得刺眼：
+   * 例如 el-tag type="info" effect="plain" 的边框取 --el-color-info-light-5 = #c8c9cc，
+   * 在 #151D2A 的卡片上是一条接近纯白的描边。
+   *
+   * 暗色语境下反过来「往背景色混合」，得到的是一组低亮度同色相，
+   * 与上面的 --tf-*-soft 设计令牌语义一致。
+   */
+  @each $type in primary, success, warning, danger, info {
+    @each $level in 3, 5, 7, 8, 9 {
+      --el-color-#{$type}-light-#{$level}: color-mix(
+        in srgb,
+        var(--el-color-#{$type}) #{100 - $level * 9}%,
+        #0B1220
+      );
+    }
+  }
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-family: var(--tf-font-body);
+  color: var(--tf-text-primary);
+  background-color: var(--tf-bg);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html,
+#app {
+  height: 100%;
+}
+
+*,
+*:before,
+*:after {
+  box-sizing: border-box;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--tf-primary-strong);
+  }
+}
+
+/* Element Plus 全局 2026 规范覆盖 */
+.el-button--primary {
+  --el-button-bg-color: var(--tf-primary-strong) !important;
+  --el-button-border-color: var(--tf-primary-strong) !important;
+  --el-button-hover-bg-color: var(--tf-primary-hover) !important;
+  --el-button-hover-border-color: var(--tf-primary-hover) !important;
+  --el-button-active-bg-color: var(--tf-primary-hover) !important;
+  --el-button-active-border-color: var(--tf-primary-hover) !important;
+}
+
+.el-button--primary.is-plain {
+  --el-button-text-color: var(--tf-primary-text) !important;
+  --el-button-bg-color: var(--tf-primary-light) !important;
+  --el-button-border-color: var(--tf-primary) !important;
+}
+
+/* 禁用态的主色按钮：EP 默认是 light-5 底 + 白字，实测只有 2.03:1，
+   连「不可点」都看不出来写的是什么。改成中性底 + 中性字（亮色 6.92:1、
+   暗色 9.85:1），既保住禁用暗示，又让文字仍然可读。 */
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover,
+.el-button--primary.is-disabled:focus,
+.el-button--primary.is-disabled:active {
+  --el-button-disabled-bg-color: var(--tf-neutral-soft) !important;
+  --el-button-disabled-border-color: var(--tf-border) !important;
+  --el-button-disabled-text-color: var(--tf-neutral-text) !important;
+}
+
+.el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--tf-primary) inset !important;
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--tf-primary-strong) !important;
+}
+
+.el-dialog {
+  border-radius: var(--tf-radius-lg) !important;
+  overflow: hidden;
+}
+/*
+ * Element Plus 标签在亮色下的文字对比度不足
+ *
+ * EP 的 tag 默认把 --el-tag-text-color 直接指到 --el-color-{type}（那一档的
+ * 500 号色），底色却是同色系的 light-9。实测订单状态标签：
+ *   warning #E6A23C on #FDF6EC = 2.04:1
+ *   success #67C23A on #F0F9EB = 2.08:1
+ * 都低于 WCAG AA 正文要求的 4.5:1，小字号下几乎糊成一片。
+ *
+ * 这里只动亮色：暗色块已用 color-mix 把 light-9 换成低亮度同色相，
+ * 文字沿用 500 号色反而有 4.4~6.2:1，不需要再调（调了会变成深底深字）。
+ * 改写后各档对比度：primary 5.17 / success 4.65 / warning 4.68 /
+ * danger 5.83 / info 6.63，均达到 AA。
+ */
+html:not([data-theme='dark']) {
+  .el-tag--primary {
+    --el-tag-text-color: #C0270F;
+  }
+
+  .el-tag--success {
+    --el-tag-text-color: #15803D;
+  }
+
+  .el-tag--warning {
+    --el-tag-text-color: #B45309;
+  }
+
+  .el-tag--danger,
+  .el-tag--error {
+    --el-tag-text-color: #B91C1C;
+  }
+
+  .el-tag--info {
+    --el-tag-text-color: #52575E;
+  }
+}
+
+/* 等宽数字：价格、订单号、座位数对齐 */
+.tf-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 浮层 / 下拉面板轻量入场动画 */
+.tf-pop-enter-active,
+.tf-pop-leave-active {
+  transition: opacity 160ms var(--tf-ease), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top left;
+}
+.tf-pop-enter-from,
+.tf-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+}
+
+/* 统一 Toast 轻提示外观（配合 utils/toast.ts） */
+.el-message.tf-toast {
+  border-radius: var(--tf-radius-md);
+  border: 1px solid var(--tf-border);
+  box-shadow: var(--tf-shadow-md);
+  backdrop-filter: blur(12px);
+}
+
+/* 系统偏好「减少动态效果」时，关闭所有非必要过渡与动画 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
