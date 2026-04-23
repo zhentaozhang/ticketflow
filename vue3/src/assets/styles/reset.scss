@@ -1,0 +1,52 @@
+/**
+ * 全局 reset + Element Plus 局部修正
+ *
+ * 这里只保留仍在使用的规则。原文件是 vue-element-admin 模板遗留的
+ * 290 行工具类集合：pt5/mt10/mb20、text-primary/text-navy、pull-right、
+ * list-group、tree-border、img-circle、avatar-upload-preview、el-button--cyan
+ * 等 40 个类全量扫描后零引用，且大量硬编码旧色值（#6379bb、#1ab394、#42b983）
+ * 在暗色主题下不会跟随，已全部删除。
+ *
+ * 以后新增通用工具类前先确认：是否真的跨 3 个以上组件复用。
+ */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.1;
+  color: inherit;
+}
+
+.el-form .el-form-item__label {
+  font-weight: 700;
+}
+
+.el-dialog:not(.is-fullscreen) {
+  margin-top: 6vh !important;
+}
+
+.el-dialog.scrollbar .el-dialog__body {
+  overflow: auto;
+  overflow-x: hidden;
+  max-height: 70vh;
+  padding: 10px 20px 0;
+}
+
+/* 滚动条：颜色跟随主题令牌，暗色下不再是一条浅灰轨道 */
+::-webkit-scrollbar-track-piece {
+  background: var(--tf-surface-sunken);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tf-border-strong);
+  border-radius: var(--tf-radius-full);
+}
