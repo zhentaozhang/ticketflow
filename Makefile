@@ -18,7 +18,7 @@ ARGS ?= --help
 
 help:
 	@echo "TicketFlow make 目标："
-	@echo "  pay-env        生成 docker/app/pay.env（不存在时，从 .example 复制）"
+	@echo "  pay-env        生成 docker/app/pay.env（不存在时，由 scripts/gen-pay-env.sh 生成自签密钥）"
 	@echo "  up             打包 + 构建镜像 + 启动整套系统"
 	@echo "  images         只打包 + 构建镜像，不启动容器"
 	@echo "  down / ps      停止 / 查看容器状态"
@@ -41,8 +41,7 @@ help:
 
 pay-env:
 	@if [ ! -f docker/app/pay.env ]; then \
-		cp docker/app/pay.env.example docker/app/pay.env; \
-		echo "已生成 docker/app/pay.env（本地占位密钥，已 gitignore）"; \
+		bash scripts/gen-pay-env.sh; \
 	fi
 
 up: pay-env
