@@ -1,0 +1,55 @@
+# =============================================================================
+# TicketFlow MySQL 8 单机部署参数（compose 通过 ./mysql/server.cnf 挂载到
+# /etc/mysql/conf.d/zz-ticketflow.cnf，命令行不再重复声明这些值）
+#
+# 为什么需要这个文件：
+#   MySQL 8 默认 innodb_buffer_pool_size=128M、wait_timeout=28800、慢日志关闭、
+#   binlog 永久保留。放到一台长期运行的单机上，会出现
+#     - 缓冲池过小 → 订单查询大量物理 IO；
+#     - 空闲连接挂 8 小时不释放 → 连接数被占满（网关侧峰值可达数百连接）；
+#     - 慢 SQL 无记录 → 容量问题只能靠猜；
+#     - binlog 无限增长 → 磁盘写满导致 MySQL 宕机。
+#
+# 容量假设：单机 ≥ 8GB 内存、SSD 磁盘。按需改 innodb_buffer_pool_size。
+# 注意：innodb_redo_log_capacity 需要 MySQL ≥ 8.0.30（本仓库镜像为 8.0.x）。
+# =============================================================================
+
+[mysqld]
+# ---- 连接数：订单 2 库 × 50 + 外层 64，乘 HPA 副本数后仍有余量 ----
+max_connections          = 2000
+max_connect_errors       = 1000000
+# 空闲连接 10 分钟回收，避免客户端异常退出后连接长期占用
+wait_timeout             = 600
+interactive_timeout      = 600
+# 关闭反向 DNS 解析：容器网络里 PTR 查询只会拖慢建连
+skip_name_resolve        = 1
+# 大字段（节目详情、座位 JSON）写入留余量
+max_allowed_packet       = 64M
+
+# ---- InnoDB：单机内存的主要去处 ----
+innodb_buffer_pool_size  = 1G
+innodb_redo_log_capacity = 512M
+innodb_flush_log_at_trx_commit = 1
+innodb_flush_method      = O_DIRECT
+innodb_file_per_table    = 1
+innodb_io_capacity       = 1000
+
+# ---- 表缓存 / 元数据 ----
+table_open_cache         = 4000
+table_definition_cache   = 2000
+# 600+ 连接下 performance_schema 自身内存开销可观，单机部署关闭
+performance_schema       = OFF
+
+# ---- 慢查询与错误日志 ----
+slow_query_log           = 1
+slow_query_log_file      = /var/lib/mysql/slow.log
+long_query_time          = 1
+log_error_verbosity      = 2
+
+# ---- binlog：保留 7 天，单文件 512M，避免磁盘被写满 ----
+binlog_expire_logs_seconds = 604800
+max_binlog_size          = 512M
+
+# ---- 字符集：全库 utf8mb4，避免 emoji / 生僻字写入失败 ----
+character-set-server     = utf8mb4
+collation-server         = utf8mb4_general_ci
