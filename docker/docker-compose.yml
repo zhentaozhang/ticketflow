@@ -1,0 +1,646 @@
+# =============================================================================
+# TicketFlow 统一 Docker Compose（本地开发环境）
+#
+# 一键启动：docker compose -f docker/docker-compose.yml up -d --build
+# 停止：    docker compose -f docker/docker-compose.yml down
+#          （数据卷默认保留；如需彻底清库加 -v，注意会删除 MySQL/Redis/Kafka 数据）
+#
+# 组成：
+#   基础设施  mysql / redis / kafka / nacos
+#   可观测性  elasticsearch / prometheus / alertmanager / grafana / jaeger /
+#            loki / promtail（默认关闭，启动时加 --profile ops）
+#   应用服务  gateway / user / base-data / customize / program / order / pay
+#
+# 可观测性约定：
+#   * 应用镜像内检测到 docker/otel/opentelemetry-javaagent.jar（volume 挂载到 /otel）即自动挂载
+#     OpenTelemetry Java Agent，链路数据经 OTLP 上报 jaeger（http://jaeger:4318）；
+#     未放置 agent 时应用照常启动（仅无 Trace）。agent 下载见 docker/otel/download-agent.sh。
+#   * Metrics 仍由各服务 /actuator/prometheus 暴露给 Prometheus/Grafana，
+#     agent 仅承担 Trace（OTEL_METRICS_EXPORTER/OTEL_LOGS_EXPORTER=none）。
+#
+# 关键约定：
+#   * 所有容器处于同一默认网络，应用通过“服务名”访问基础设施
+#     （如 mysql:3306、redis:6379、kafka:9092、nacos:8848、es:9200）。
+#   * 各 Spring Boot 应用的可变配置全部由环境变量注入，见服务 environment。
+#   * 应用注册到 Nacos 的 IP 由 entrypoint.sh 自动取容器自身 IP（NACOS_DISCOVERY_IP）。
+#   * ShardingSphere 分片 YAML 中 127.0.0.1:3306 -> mysql:3306 在镜像构建阶段完成。
+# =============================================================================
+
+name: docker
+
+# ------------------------------- 公共锚点 ----------------------------------
+x-infra-common: &infra-common
+  restart: unless-stopped
+  # 单机部署必须限制容器日志体积：默认 json-file 不轮转，
+  # 长期运行会把宿主机磁盘写满（MySQL/Kafka 日志量尤其大）。
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "3"
+
+# 应用服务公共环境变量（默认值与裸机本地一致，容器内通过覆盖实现服务名互通）
+x-app-env: &app-env
+  TZ: Asia/Shanghai
+  # 接口文档默认关闭：/v3/api-docs、/doc.html、/knife4j 在 InternalTokenFilter 的放行名单里，
+  # 经网关 StripPrefix=2 可被匿名访问，等于对外公布全部端点（含运维接口）。需要时显式置 true。
+  API_DOCS_ENABLED: "${API_DOCS_ENABLED:-false}"
+  KNIFE4J_PRODUCTION: "${KNIFE4J_PRODUCTION:-true}"
+  # 以下地址指向 compose 服务名（覆盖各 application.yml 中的 127.0.0.1 默认值）
+  NACOS_SERVER_ADDR: nacos:8848
+  # Nacos 开启认证后客户端必须登录；默认账号 nacos/nacos，首启后请改密并同步 docker/.env
+  NACOS_USERNAME: "${NACOS_USERNAME:-nacos}"
+  NACOS_PASSWORD: "${NACOS_PASSWORD:-nacos}"
+  NACOS_DISCOVERY_IP: ""                  # 空 -> entrypoint 自动取容器 IP 注册 Nacos
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  # Redis 认证口令（Spring Boot 自动绑定 spring.data.redis.password，Lettuce 与 Redisson 均生效）
+  SPRING_DATA_REDIS_PASSWORD: "${REDIS_PASSWORD:-ticketflow}"
+  # 登录会话 HMAC 签名密钥：网关与 user-service 必须一致，生产用强随机值覆盖
+  SESSION_SIGN_SECRET: "${SESSION_SIGN_SECRET:-ticketflow-dev-session-secret}"
+  # 内部接口令牌：保护 base-data 的 /channel/data/getSecretByCode(+add/approve)，
+  # 网关 / user-service / base-data 必须一致；未配置时 base-data 拒绝所有内部调用
+  INTERNAL_TOKEN: "${INTERNAL_TOKEN:-ticketflow-dev-internal-token}"
+  # 登录/注册是否强制图形验证码，只有 user-service 读。默认 1（永远验证），
+  # 联调与压测时置 0 由 QPS 阈值决定是否弹码，无需改文件。
+  ALWAYS_VERIFY_CAPTCHA: "${ALWAYS_VERIFY_CAPTCHA:-1}"
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  MYSQL_HOST: mysql
+  MYSQL_PORT: "3306"
+  # 与 mysql 服务保持同一套凭据（首次初始化即固定，改这里不会改库内用户）
+  MYSQL_USER: "${MYSQL_USER:-root}"
+  MYSQL_PASSWORD: "${MYSQL_PASSWORD:-root}"
+  # ---- OpenTelemetry 链路追踪（Trace）公共配置 ----
+  ENABLE_OTEL: "${ENABLE_OTEL:-false}"              # 入口脚本开关：未开启 ops profile 时默认不挂载，避免缺少 Jaeger 导致日志报错
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318   # OTLP HTTP 直推 Jaeger
+  OTEL_TRACES_EXPORTER: otlp
+  OTEL_METRICS_EXPORTER: "none"      # Metrics 继续走 /actuator/prometheus，避免双上报
+  OTEL_LOGS_EXPORTER: "none"         # 日志继续落本地文件/JSON
+  # 声明式配置：DROP /actuator/* 的 SERVER span（消除 Prometheus 抓取/健康检查噪音），见 /otel/otel-agent-config.yaml
+  OTEL_CONFIG_FILE: /otel/otel-agent-config.yaml
+  # 默认关闭（安全默认）：它会抹掉已售座位与真实售票数据，只有纯演示环境才该打开。
+
+# 应用服务默认资源限额（本地开发留足 JVM 堆外/元空间余量）。
+# container_name 一律不写：避免固定容器名导致无法 --scale 扩缩。
+x-app-deploy: &app-deploy
+  restart: unless-stopped
+  # 必须大于 server.shutdown=graceful 配的 spring.lifecycle.timeout-per-shutdown-phase（30s）。
+  # Docker 默认 SIGTERM 后 10s 就 SIGKILL，30s 的优雅停机窗口永远走不完：
+  # 在途下单请求与 Kafka/延迟队列消费者会被硬切，滚动发布时表现为"偶发丢单"。
+  # docker/app/entrypoint.sh 用 exec 启动 java，java 是 PID 1，能直接收到 SIGTERM。
+  stop_grace_period: 40s
+  logging:
+    driver: json-file
+    options:
+      max-size: "50m"
+      max-file: "3"
+  deploy:
+    resources:
+      limits:
+        cpus: "2.0"
+        memory: 1280m
+      reservations:
+        memory: 384m
+
+# ---------------------------------------------------------------------------
+# 基础设施
+# ---------------------------------------------------------------------------
+services:
+
+  mysql:
+    <<: *infra-common
+    image: mysql:8.0
+    # 内存硬上限：buffer_pool 1G + 连接/排序缓冲，超限由内核 OOMKill 而不是拖垮宿主机
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    container_name: ticketflow-mysql
+    ports:
+      # 只绑回环：基础设施端口不对局域网暴露，避免绕过网关直连 DB/缓存
+      - "127.0.0.1:3306:3306"
+    volumes:
+      # 数据持久化（首次启动为空时自动初始化，非空则跳过 init 脚本）
+      - mysql-data:/var/lib/mysql
+      # 首次启动初始化：建库 + 建表 + 种子数据（docker/mysql/init.d/01-init-schemas.sh 按序执行 ../sql/cloud）
+      - ./mysql/init.d:/docker-entrypoint-initdb.d:ro
+      - ../sql/cloud:/sql:ro
+      - ./mysql/client.cnf:/etc/mysql/conf.d/client.cnf:ro
+      # 单机调优参数（连接数/缓冲池/慢日志/binlog 保留期），见文件内注释
+      - ./mysql/server.cnf:/etc/mysql/conf.d/zz-ticketflow.cnf:ro
+    environment:
+      # 首次初始化时生效（数据卷非空后改这里不会改库内口令）。
+      # 生产部署用 scripts/gen-env.sh 生成强口令，并保持 MYSQL_PASSWORD 与之一致。
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root}"
+      MYSQL_ROOT_HOST: "%"
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    <<: *infra-common
+    image: redis:7
+    # maxmemory 1G + 复制/AOF 缓冲余量；noeviction 下写满会报错，容器本身不应再吃掉宿主机内存
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    container_name: ticketflow-redis
+    ports:
+      # 只绑回环：Redis 已有 requirepass，再收口到本机
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    environment:
+      # Redis 认证口令：本地默认 ticketflow，生产部署必须用强随机值覆盖（REDIS_PASSWORD）
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-ticketflow}"
+    # requirepass 让匿名连接无法读写；同时禁用 FLUSHALL/FLUSHDB/CONFIG，
+    # 避免拿到一个连接就能清空数据或改写服务端配置。
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:-ticketflow}"
+      # 内存上限：不设上限时 Redis 会吃满宿主机内存后被 OOM Killer 杀掉。
+      # 策略用 noeviction 而不是 allkeys-lru：座位/余票缓存被静默淘汰会让下单
+      # 直接报「缓存未就绪」，宁可写失败告警也不要静默丢数据。
+      - --maxmemory
+      - "${REDIS_MAXMEMORY:-1gb}"
+      - --maxmemory-policy
+      - "noeviction"
+      - --rename-command
+      - FLUSHALL
+      - ""
+      - --rename-command
+      - FLUSHDB
+      - ""
+      - --rename-command
+      - CONFIG
+      - ""
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep -q PONG" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Kafka 3.6 KRaft 单节点（bitnami）
+  # 双监听器：INTERNAL(kafka:9092) 供 compose 网络内应用使用；
+  #          EXTERNAL(localhost:19092) 供宿主机命令行工具使用。
+  kafka:
+    <<: *infra-common
+    image: bitnami/kafka:3.6
+    # JVM 512m 堆 + page cache 余量；单机 KRaft 不需要更多
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    container_name: ticketflow-kafka
+    ports:
+      - "127.0.0.1:19092:19092"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    environment:
+      KAFKA_CFG_NODE_ID: "1"
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:19092
+      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_NUM_PARTITIONS: "48"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+      KAFKA_KRAFT_CLUSTER_ID: abcDEFghijKLmnopQRStuv
+    healthcheck:
+      test: [ "CMD-SHELL", "kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  nacos:
+    <<: *infra-common
+    image: nacos/nacos-server:v2.4.0
+    # JVM 512m 堆 + 本地缓存余量
+    deploy:
+      resources:
+        limits:
+          memory: 1024m
+    container_name: ticketflow-nacos
+    ports:
+      - "127.0.0.1:8848:8848"
+      - "127.0.0.1:9848:9848"
+    volumes:
+      - nacos-data:/home/nacos/data
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      # 认证默认关闭：nacos-server:v2.4.0 的 standalone(内嵌 derby) 模式**不会预置 nacos/nacos 账号**
+      # （users 表为空，登录返回 "User nacos not found"），此时打开认证会让整个注册中心不可用。
+      # 实际控制手段是：端口只绑 127.0.0.1（见上面 ports），容器之间用服务名访问。
+      # 需要开启认证时：先建好可用账号（见 README「Nacos 认证的坑」），再置 NACOS_AUTH_ENABLE=true
+      # 并提供 NACOS_AUTH_TOKEN（base64，解码后 >=32 字节）与 NACOS_AUTH_IDENTITY_VALUE。
+      NACOS_AUTH_ENABLE: "${NACOS_AUTH_ENABLE:-false}"
+      NACOS_AUTH_TOKEN: "${NACOS_AUTH_TOKEN:-}"
+      NACOS_AUTH_IDENTITY_KEY: "${NACOS_AUTH_IDENTITY_KEY:-ticketflow-server-identity}"
+      NACOS_AUTH_IDENTITY_VALUE: "${NACOS_AUTH_IDENTITY_VALUE:-}"
+      NACOS_AUTH_TOKEN_EXPIRE_SECONDS: "18000"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      TIME_ZONE: Asia/Shanghai
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null 2>&1 || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  elasticsearch:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: ticketflow-es
+    ports:
+      - "127.0.0.1:9200:9200"
+      - "127.0.0.1:9300:9300"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      TZ: Asia/Shanghai
+
+  prometheus:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: prom/prometheus:v2.53.0
+    container_name: ticketflow-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - prometheus-data:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+
+  grafana:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: grafana/grafana:11.0.0
+    container_name: ticketflow-grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      # provisioning：datasource/dashboard 以代码形式纳管（observability-as-code）
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ticketflow-overview.json
+      TZ: Asia/Shanghai
+
+  # OpenTelemetry Trace 演示后端（Jaeger all-in-one，原生 OTLP 接收）
+  jaeger:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: ticketflow-jaeger
+    ports:
+      - "127.0.0.1:16686:16686"   # Jaeger UI（http://localhost:16686）
+      - "127.0.0.1:4317:4317"     # OTLP gRPC
+      - "127.0.0.1:4318:4318"     # OTLP HTTP（各服务上报入口）
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      TZ: Asia/Shanghai
+
+  # 告警出口：接收 Prometheus 规则触发，做分组/抑制后投递到接收端。
+  # 接收端配置见 docker/alertmanager/alertmanager.yml（本地默认指向 scripts/alert-sink.py）。
+  alertmanager:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: prom/alertmanager:v0.27.0
+    container_name: ticketflow-alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"   # Alertmanager UI（http://localhost:9093）
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    environment:
+      TZ: Asia/Shanghai
+
+  # 日志聚合：Loki 存储 + Promtail 采集宿主机挂载的应用日志（./logs/container）
+  loki:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: grafana/loki:2.9.8
+    container_name: ticketflow-loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+
+  promtail:
+    <<: *infra-common
+    profiles: ["ops"]
+    image: grafana/promtail:2.9.8
+    container_name: ticketflow-promtail
+    volumes:
+      - ./promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+      - ../logs/container:/var/log/ticketflow:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+
+  # ---------------------------------------------------------------------------
+  # 应用服务
+  # ---------------------------------------------------------------------------
+
+  gateway:
+    image: ticketflow/gateway:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: gateway
+        PORT: "6085"
+    # 唯一对外发布的应用端口：其余服务只在 compose 网络内可达，
+    # 且下游都装有 InternalTokenFilter——即使端口被误映射出去，直连也调不通业务接口。
+    ports:
+      - "6085:6085"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: gateway
+      JAVA_OPTS: "-Xms192m -Xmx384m -XX:MaxMetaspaceSize=256m"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6085/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  user:
+    image: ticketflow/user:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: user
+        PORT: "6082"
+    # 不发布端口：只有网关是可对外入口；直连本服务会被 InternalTokenFilter 拒绝（见下方 gateway 注释）
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: user
+      JAVA_OPTS: "-Xms192m -Xmx384m -XX:MaxMetaspaceSize=256m"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6082/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  base-data:
+    image: ticketflow/base-data:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: base-data
+        PORT: "6083"
+    # 不发布端口：私钥类接口只能经网关/内部 Feign 携带 internalToken 调用
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: base-data
+      JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6083/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  customize:
+    image: ticketflow/customize:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: customize
+        PORT: "6084"
+    # 不发布端口：只有网关是可对外入口
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: customize
+      JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6084/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  program:
+    image: ticketflow/program:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: program
+        PORT: "6086"
+    # 不发布端口：/program/interior/** 与 /program/record/task/** 不允许外部直连
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: program
+      JAVA_OPTS: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=300m"
+      ES_ADDR: elasticsearch:9200
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6086/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  order:
+    image: ticketflow/order:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: order
+        PORT: "8081"
+    # 不发布端口：只有网关是可对外入口
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: order
+      # pro profile 把回调地址换成环境变量注入（local 里是 ngrok 占位地址，真实服务器上回调必丢）
+      JAVA_OPTS: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=300m"
+      # 支付渠道回调必须能被公网访问：上线时把 PUBLIC_BASE_URL 设成 https://你的域名
+      ORDER_PAY_NOTIFY_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:6085}/ticketflow/order/order/alipay/notify"
+      # 支付完成后的前端跳转地址（默认指向 web 容器的 8080）
+      ORDER_PAY_RETURN_URL: "${PUBLIC_WEB_URL:-http://127.0.0.1:8080}/order/paySuccess"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:8081/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  pay:
+    image: ticketflow/pay:0.0.1-SNAPSHOT
+    <<: *app-deploy
+    build:
+      context: ..
+      dockerfile: docker/app/Dockerfile
+      args:
+        SVC: pay
+        PORT: "6087"
+    # 不发布端口：支付回调等敏感入口只经网关/渠道校验
+    # 支付宝密钥属敏感信息，不写入 compose：
+    # 由 docker/app/pay.env 注入（首次由 Makefile 从 pay.env.example 生成，该文件已 gitignore）。
+    env_file:
+      - path: app/pay.env
+        required: false
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: pay
+      JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
+    volumes:
+      - ../logs/container:/app/logs
+      - ./otel:/otel:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nacos: { condition: service_healthy }
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6087/actuator/health >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+# ---------------------------------------------------------------------------
+# 前端静态站点 + 反向代理（单机部署的对外入口）
+# 用 profile web 隔离：默认不启动，避免没有 vue3/dist 时 build 失败。
+#   1) scripts/build-web.sh            构建 dist
+#   2) scripts/deploy-one-server.sh --with-web
+# ---------------------------------------------------------------------------
+  web:
+    image: ticketflow/web:0.0.1-SNAPSHOT
+    profiles: ["web"]
+    build:
+      # 只把 nginx 目录当上下文：dist 由 scripts/build-web.sh 预先导出，
+      # 避免把整个仓库（含 node_modules）送进构建上下文。
+      context: ./nginx
+      dockerfile: Dockerfile
+    # 浏览器访问入口：8080=HTTP（本地联调直连），8443=HTTPS（TLS 终止在 nginx）
+    # 正式上线把 WEB_PORT 映射到 80、WEB_TLS_PORT 映射到 443，并开启 TLS_FORCE_REDIRECT
+    ports:
+      - "${WEB_PORT:-8080}:80"
+      - "${WEB_TLS_PORT:-8443}:443"
+    environment:
+      TZ: Asia/Shanghai
+      # 证书目录为空时，10-tls-bootstrap.sh 会生成自签证书兜底并打警告
+      TLS_COMMON_NAME: "${TLS_COMMON_NAME:-localhost}"
+      TLS_PORT: "${WEB_TLS_PORT:-8443}"
+      TLS_FORCE_REDIRECT: "${TLS_FORCE_REDIRECT:-false}"
+    volumes:
+      # 正式证书（fullchain.pem + privkey.pem）放这里；目录不存在时 docker 会自动建空目录
+      - ./nginx/certs:/etc/nginx/certs
+    depends_on:
+      gateway: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options:
+        max-size: 50m
+        max-file: "3"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1" ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+# ---------------------------------------------------------------------------
+# 数据卷（与旧 external 卷同名，保留本机既有数据；全新机器首次 up 自动初始化）
+# ---------------------------------------------------------------------------
+volumes:
+  mysql-data:
+  redis-data:
+  kafka-data:
+  nacos-data:
+  es-data:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:
+  loki-data:
