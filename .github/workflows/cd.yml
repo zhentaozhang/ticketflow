@@ -1,0 +1,78 @@
+name: CD
+
+# 持续交付：测试门禁 → 构建镜像 → 漏洞扫描 → 推送镜像仓库。
+#
+# 单机部署见 scripts/deploy-one-server.sh。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 目标环境
+        required: true
+        default: staging
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    name: Test gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Unit tests
+        run: mvn -B test
+
+  images:
+    name: Build / scan / push images
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b /usr/local/bin
+
+      - name: Build images
+        run: bash ./docker/build.sh images
+
+      # 阻断门禁：命中 HIGH/CRITICAL 即失败（已评估的残留豁免见 .trivyignore）
+      - name: Scan images (Trivy, HIGH/CRITICAL)
+        env:
+          IMAGE_TAG: 0.0.1-SNAPSHOT
+          SBOM_DIR: sbom
+        run: bash scripts/scan-images.sh
+
+      - name: Upload SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/
+          if-no-files-found: ignore
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Push images (tag = short commit SHA)
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+        # tag 用短 commit SHA，便于追溯镜像来源
+        run: GIT_SHA="${GITHUB_SHA::8}" bash scripts/push-images.sh

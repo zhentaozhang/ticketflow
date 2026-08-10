@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TicketFlow SpotBugs 排除过滤器（缺陷基线）
+
+  规则：能改代码根治的一律改代码；只有下面两类情况才豁免，且必须附理由。
+  1. 构造器注入容器单例服务/配置 Bean —— EI_EXPOSE_REP2 恒为误报。
+  2. 框架内部不可变上下文对象的逐层传递（同一对象被 3 个类持有）。
+-->
+<FindBugsFilter>
+    <!--
+      UserSessionStore 是手动 new 出来的会话读写器（由 RedisCacheAutoConfig 装配），
+      构造器注入的 RedisCache 是容器里共享的单例服务，不是调用方拥有的可变数据。
+    -->
+    <Match>
+        <Class name="com.ticketflow.redis.session.UserSessionStore"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!--
+      延迟队列的上下文对象族：DelayQueueBasePart 由 DelayQueueAutoConfig 建一次，
+      内部持有的是 Spring 单例 RedissonClient 与 @ConfigurationProperties 绑定的
+      DelayQueueProperties —— 两者都是容器管理的共享对象，不是调用方传入的可变数据。
+      DelayQueueContext / DelayQueueInitHandler 只是把这个上下文
+      往下传一层，拆开任何一个都会让「三处各自持有 redissonClient + 配置」重新散开，
+      反而变浅。因此这一族统一豁免 EI_EXPOSE_REP2。
+    -->
+    <Match>
+        <Class name="com.ticketflow.redisson.context.DelayQueueBasePart"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.ticketflow.redisson.context.DelayQueueContext"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.ticketflow.redisson.event.DelayQueueInitHandler"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!--
+      WorkAndDataCenterIdHandler 由 IdGeneratorAutoConfig 手动 new，注入的 StringRedisTemplate
+      是 Spring 单例连接模板，不是调用方拥有的可变数据。它必须是 Spring 的 Template 类型
+      （要执行 Lua 脚本），换成框架自研接口反而多一层无收益的包装。
+    -->
+    <Match>
+        <Class name="com.ticketflow.toolkit.WorkAndDataCenterIdHandler"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!--
+      验证码缓存实现由 CaptchaAutoConfig 手动 new 并显式传入 Spring 单例 StringRedisTemplate
+      （它要存的是验证码坐标，必须走项目统一的 Redis 连接）。
+      构造器注入容器单例在这里是唯一正确写法，EI_EXPOSE_REP2 恒为误报。
+    -->
+    <Match>
+        <Class name="com.ticketflow.captcha.service.impl.CaptchaCacheServiceRedisImpl"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!--
+      DiscardOrder / PendingOrder 是 Redis 列表的载体对象：构造出来立刻被 FastJSON
+      序列化入 Redis（建单失败补偿队列 / 待确认队列），不跨线程共享、不被长期持有。
+      在构造器里对 OrderCreateMq 做防御性拷贝，只会让队列里每个元素的内存翻倍，
+      换不来任何隔离——真正需要防的是「序列化之后又被改写」，而那一步已经是深拷贝。
+    -->
+    <Match>
+        <Class name="com.ticketflow.domain.DiscardOrder"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.ticketflow.domain.PendingOrder"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!--
+      网关的三个容器单例：DistributedRateLimitFilter 注入 RedisCache、
+      GatewayMetricsFilter 与 RateLimiter 注入 MeterRegistry。
+      三者都是 Spring 管理的共享单例服务（连接/指标注册表），构造器注入是唯一正确写法；
+      对它们做防御性拷贝既不可能（没有拷贝语义）也没有意义。EI_EXPOSE_REP2 恒为误报。
+    -->
+    <Match>
+        <Class name="com.ticketflow.filter.DistributedRateLimitFilter"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.ticketflow.filter.GatewayMetricsFilter"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.ticketflow.ratelimit.RateLimiter"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
+      DelayConsumerQueue 是延迟队列的消费端，构造时接收 DelayQueueContext 建好的
+      DelayQueueBasePart，并靠它取死信监听器、重试上限与工作线程池参数。
+      这个上下文对象本来就是「一处建、多处持有」的容器单例载体（DelayQueueBasePart/C
+      ontext/InitHandler 已按同一理由豁免），在这里拆成参数列表只会让 8 个配置项
+      全部摊到构造器上，换不来隔离。EI_EXPOSE_REP2 恒为误报。
+    -->
+    <Match>
+        <Class name="com.ticketflow.redisson.core.DelayConsumerQueue"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
+      CreateOrderConsumer 原先用 Lombok @AllArgsConstructor 生成构造器，SpotBugs 不扫生成代码；
+      为了让「丢弃闸时长」可配置（新增 @Value 字段），改成了显式四参构造器，于是同一批
+      容器单例（OrderService / MeterRegistry / CreateOrderDiscardRecorder /
+      OrderConsumerBackpressureController）开始被判 EI_EXPOSE_REP2。
+      这是第 1 类误报：四个依赖都是 Spring 管理的共享单例，不是调用方拥有的可变数据。
+    -->
+    <Match>
+        <Class name="com.ticketflow.messaging.inbound.kafka.CreateOrderConsumer"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!--
+      RequestValidationFilter 原先用 Lombok @RequiredArgsConstructor，SpotBugs 不扫生成代码；
+      为了在构造器参数上给 ChannelDataService 加 @Lazy（断开 filter → ChannelDataService →
+      Feign BaseDataClient → filteringWebHandler 的循环），改成了显式构造器，于是
+      ChannelDataService / GatewayProperty / RateLimiterProperty 被判 EI_EXPOSE_REP2。
+      三者都是容器管理的共享单例（服务 Bean 与 @ConfigurationProperties），属第 1 类误报。
+    -->
+    <Match>
+        <Class name="com.ticketflow.filter.RequestValidationFilter"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

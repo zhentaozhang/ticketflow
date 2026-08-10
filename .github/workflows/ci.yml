@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-gate:
+    name: Backend gate (checkstyle + unit tests + spotbugs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # 三步合一个 job：原本 test / checkstyle / spotbugs 各起一个 job，各 checkout 一次、
+      # 各预热一次 Maven 缓存、各自全量编译一遍（约 3 倍编译时间）。
+      # 现在一次编译 + 一次测试，任何一步失败 job 即红。
+      # 强制门禁：checkstyle 覆盖测试源码，spotbugs Medium 阈值基线 0，豁免见 config/spotbugs/exclude.xml
+      - name: Gate
+        run: mvn -B checkstyle:check test spotbugs:check
+
+  integration-tests:
+    name: Integration tests (Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Run integration tests
+        run: mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
+
+  docker-images:
+    name: Build application images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # 只构建镜像、不启动容器；顺带验证 Dockerfile / build.sh / fat-jar 容器化链路可跑通
+      - name: Build image only (no up)
+        run: bash ./docker/build.sh images
+
+  frontend-vue3:
+    name: Frontend build (vue3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.10.0
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: vue3/pnpm-lock.yaml
+
+      # typecheck 与 build 分开：vite build 不做类型检查，模板/类型错误会被直接打包上线
+      - name: Install
+        working-directory: vue3
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: vue3
+        run: pnpm run typecheck
+
+      - name: Build
+        working-directory: vue3
+        run: pnpm run build
