@@ -37,11 +37,24 @@ vue3/components.d.ts
 .playwright-mcp/
 .opencode/
 .archify/
+.agents/
+.claude/
+.hermes/
+skills-lock.json
+loadtest/
 
 ### Docs / Markdown ###
 # 项目约定：Markdown 一律不入库（README、设计文档、学习笔记都留在本地）。
 docs/
 *.md
+
+### Local data (不入库) ###
+# sql/local/ 放本地演示数据：演出、座位、订单样本，以及从第三方站点整理的文案。
+# 仓库只带 DDL 和 sql/cloud/seed/ 下的最小字典数据。
+sql/local/
+# 备份与导出属于本地产物
+sql/backup/
+sql/dump/
 
 ### Python 编译缓存 ###
 __pycache__/
