@@ -106,3 +106,8 @@ delay:
     isolation-region-count: 8          # 隔离区域数量：与生产方 order-service 必须一致，不能单独改
   order:
     cancel: true
+ticketflow:
+  order:
+    v1:
+      # V1 同步下单默认不注册：网关已封禁入口，策略 Bean 只在运维显式开启时加载（手工降级用）
+      enabled: ${TICKETFLOW_ORDER_V1_ENABLED:false}

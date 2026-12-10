@@ -21,8 +21,6 @@ public class ProgramOrderConstant {
 
     public static final TimeUnit DELAY_ORDER_CANCEL_TIME_UNIT = TimeUnit.MINUTES;
 
-    public static final String DELAY_OPERATE_PROGRAM_DATA_TOPIC = "d_delay_operate_program_data_topic";
-
     /**
      * 超时未支付订单兜底关单任务相对于 {@link #DELAY_ORDER_CANCEL_TIME} 的额外容差（分钟）。
      * <p>

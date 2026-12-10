@@ -264,17 +264,6 @@ public final class Metrics {
     /** 指标标签名：延迟队列主题（含分区后缀） */
     public static final String TAG_TOPIC = "topic";
 
-    /* ==================== 支付后节目数据延迟消息（order-service） ==================== */
-
-    /**
-     * V1 订单支付成功后投递「节目服务 DB 收敛」延迟消息的结果总数，tags：{@link #RESULT}。
-     * <p>
-     * 投递失败不能只打一行日志、也不能不在消息对账范围内：消息没进队列，节目服务 DB
-     * 就永远停在「座位未售、余票没减」，而订单侧已经是已支付——两侧永久分叉且没有补偿入口。
-     * {@link #RESULT_FAIL} 非零就是这类裂缝，必须人工核对节目数据。
-     */
-    public static final String ORDER_PROGRAM_DATA_SEND_TOTAL = "ticketflow_order_program_data_send_total";
-
     /* ==================== 消息对账重投（customize-service，每分钟） ==================== */
 
     /**

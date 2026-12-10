@@ -10,6 +10,7 @@ import com.ticketflow.redisson.repeatexecutelimit.annotion.RepeatExecuteLimit;
 import com.ticketflow.service.ProgramOrderService;
 import com.ticketflow.strategy.ProgramOrderStrategy;
 import com.ticketflow.redisson.servicelock.annotion.ServiceLock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_V1;
@@ -26,6 +27,7 @@ import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_
  **/
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "ticketflow.order.v1.enabled", havingValue = "true", matchIfMissing = false)
 public class ProgramOrderV1Strategy implements ProgramOrderStrategy {
     
     private final ProgramOrderService programOrderService;
