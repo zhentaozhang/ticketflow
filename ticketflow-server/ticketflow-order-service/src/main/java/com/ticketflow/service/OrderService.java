@@ -172,6 +172,9 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
     private OrderTicketUserRecordService orderTicketUserRecordService;
 
     @Autowired
+    private TicketService ticketService;
+
+    @Autowired
     private RedisCache redisCache;
 
     @Autowired
@@ -825,6 +828,10 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         if (updateTicketUserOrderResult <= 0) {
             throw new TicketFlowFrameException(BaseCode.ORDER_CANCEL_ERROR);
         }
+        if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
+            // 支付成功率 = PAY_SUCCESS / 受理量：只统计真正把订单推进到已支付的成功回调
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_SUCCESS_TOTAL);
+        }
 
         // 6. 构建状态变更流水，同时记录订单对应的座位信息。
         List<SeatIdAndTicketUserIdDomain> seatIdAndTicketUserIdDomainList = new ArrayList<>();
@@ -916,6 +923,15 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
                 // 失败只会留下一行待重试记录，不会影响已完成的支付/取消。
                 if (Objects.nonNull(programSyncPayload)) {
                     orderProgramSyncService.flushAfterCommit(programSyncPayload);
+                }
+
+                // 支付成功即出票：失败只记日志，不影响已完成的支付；缺票可由票据查询/补偿任务重建
+                if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
+                    try {
+                        ticketService.issueForPaidOrder(order, orderTicketUserList);
+                    } catch (Exception e) {
+                        log.error("支付成功后出票失败 orderNumber : {}", orderNumber, e);
+                    }
                 }
 
             } catch (Exception e) {

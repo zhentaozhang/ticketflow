@@ -13,6 +13,12 @@ public enum OrderStatus {
     CANCEL(2, "已取消"),
     PAY(3, "已支付"),
     REFUND(4, "已退单"),
+    /**
+     * 退款中：已审核通过、已向渠道发起退款，但尚未确认到账。
+     * 新增而非复用 PAY：退款在途必须有独立状态，否则"发起退款"和"还没退"无法区分，
+     * 重复申请与重复退款都拦不住。
+     */
+    REFUNDING(5, "退款中"),
     ;
 
     private final Integer code;

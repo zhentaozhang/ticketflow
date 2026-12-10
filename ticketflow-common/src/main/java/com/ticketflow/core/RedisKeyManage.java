@@ -63,7 +63,11 @@ public enum RedisKeyManage {
 
     AREA_PROVINCE_LIST("d_mai_area_province_list", "省地区集合", "省地区集合数据", "k"),
 
-    PROGRAM_ORDER_LOCK_RECORD("d_mai_program_order_lock_record_%s_%s", "节目订单锁定DB记录_节目id_订单号", "标记该订单已完成DB锁座", "k");
+    PROGRAM_ORDER_LOCK_RECORD("d_mai_program_order_lock_record_%s_%s", "节目订单锁定DB记录_节目id_订单号", "标记该订单已完成DB锁座", "k"),
+
+    IDEMPOTENT_KEY("d_mai_idempotent_%s_%s", "幂等执行键_场景_业务键", "同一业务键在 TTL 内只执行一次", "k"),
+
+    TICKET_VERIFY_LOCK("d_mai_ticket_verify_lock_%s", "票核销锁_票号", "票核销并发互斥，防止一票多核", "k");
 
     private final String key;
 

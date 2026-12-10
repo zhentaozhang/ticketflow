@@ -104,6 +104,16 @@ public class DistributedLockConstants {
     public static final String UNPAID_ORDER_CANCEL_TASK_LOCK = "d_unpaid_order_cancel_task_lock";
 
     /**
+     * 数据治理任务（清理对账/流水、归档终态订单）。多实例互斥，避免同一批数据被两个实例同时删。
+     */
+    public static final String DATA_RETENTION_TASK_LOCK = "d_data_retention_task_lock";
+
+    /**
+     * 节目对账记录清理任务。与订单库的数据治理任务分开加锁：两者数据源不同，可并行。
+     */
+    public static final String PROGRAM_RECORD_TASK_CLEAN_LOCK = "d_program_record_task_clean_lock";
+
+    /**
      * 节目数据同步任务（事务外 outbox 重试，多实例互斥）
      */
     public static final String ORDER_PROGRAM_SYNC_TASK_LOCK = "d_order_program_sync_task_lock";

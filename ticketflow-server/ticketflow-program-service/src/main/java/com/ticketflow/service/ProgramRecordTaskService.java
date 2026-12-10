@@ -36,6 +36,9 @@ public class ProgramRecordTaskService {
     /** 状态更新按主键分批：IN 列表过长会让分片广播 SQL 解析/网络包变大。 */
     private static final int UPDATE_BATCH_SIZE = 200;
 
+    /** handle_status=2（已处理），与 order-service 的 HandleStatus.YES_HANDLE 对齐。 */
+    private static final int HANDLE_STATUS_YES = 2;
+
     private final ProgramRecordTaskMapper programRecordTaskMapper;
     
     /**
@@ -71,6 +74,32 @@ public class ProgramRecordTaskService {
      * @param programRecordTaskUpdateDto 对账记录更新参数
      * @return 受影响行数
      */
+    /**
+     * 清理已处理且早于 cutoff 的对账记录（数据治理任务调用）。
+     * 只删 handle_status=2 的记录：未处理的必须留给对账任务，不能因为过期一起删掉。
+     *
+     * @return 实际删除行数
+     */
+    public int purgeHandledBefore(java.util.Date cutoff, int batchSize) {
+        int size = Math.max(1, batchSize);
+        int deleted = 0;
+        while (true) {
+            List<ProgramRecordTask> batch = programRecordTaskMapper.selectList(
+                    Wrappers.lambdaQuery(ProgramRecordTask.class)
+                            .eq(ProgramRecordTask::getHandleStatus, HANDLE_STATUS_YES)
+                            .lt(ProgramRecordTask::getCreateTime, cutoff)
+                            .last("limit " + size));
+            if (CollectionUtil.isEmpty(batch)) {
+                return deleted;
+            }
+            programRecordTaskMapper.deleteBatchIds(batch.stream().map(ProgramRecordTask::getId).toList());
+            deleted += batch.size();
+            if (batch.size() < size) {
+                return deleted;
+            }
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Integer updateByCreateTime(ProgramRecordTaskUpdateDto programRecordTaskUpdateDto){
         Set<Long> idSet = programRecordTaskUpdateDto.getIdSet();

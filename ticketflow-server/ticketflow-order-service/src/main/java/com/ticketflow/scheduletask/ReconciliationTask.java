@@ -88,6 +88,7 @@ public class ReconciliationTask {
     }
 
     private void reconcile() {
+        long startMillis = System.currentTimeMillis();
         try {
             log.info("对账任务执行");
             ProgramRecordTaskListDto programRecordTaskListDto = new ProgramRecordTaskListDto();
@@ -152,6 +153,10 @@ public class ReconciliationTask {
             BusinessMetrics.increment(meterRegistry, Metrics.RECONCILIATION_TASK_TOTAL,
                     Metrics.RESULT, Metrics.RESULT_ERROR);
             log.error("reconciliation task error", e);
+        } finally {
+            // 对账收敛耗时的 P99 是"现在是否健康"的直接答案：持续抬升说明积压或下游变慢
+            BusinessMetrics.recordSeconds(meterRegistry, Metrics.RECONCILE_DURATION_SECONDS,
+                    (System.currentTimeMillis() - startMillis) / 1000.0d);
         }
     }
 

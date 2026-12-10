@@ -259,7 +259,8 @@ CREATE TABLE `d_order_ticket_user_0` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -303,7 +304,8 @@ CREATE TABLE `d_order_ticket_user_1` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -347,7 +349,8 @@ CREATE TABLE `d_order_ticket_user_2` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -391,7 +394,8 @@ CREATE TABLE `d_order_ticket_user_3` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -434,7 +438,8 @@ CREATE TABLE `d_order_ticket_user_record_0` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -477,7 +482,8 @@ CREATE TABLE `d_order_ticket_user_record_1` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -520,7 +526,8 @@ CREATE TABLE `d_order_ticket_user_record_2` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -563,7 +570,8 @@ CREATE TABLE `d_order_ticket_user_record_3` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -638,3 +646,65 @@ CREATE TABLE `d_order_program_1` (
  KEY `order_program_order_number_idx` (`order_number`) USING BTREE,
  KEY `order_program_identifier_id_idx` (`identifier_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目订单表';
+
+DROP TABLE IF EXISTS `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_0` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `apply_no` bigint NOT NULL COMMENT '申请单号',
+  `order_number` bigint NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `refund_amount` decimal(10,2) NOT NULL COMMENT '退款金额',
+  `apply_status` int(3) NOT NULL DEFAULT '1' COMMENT '1待审核 2退款中 3已退款 4已拒绝 5退款失败',
+  `reason` varchar(256) DEFAULT NULL COMMENT '退款原因',
+  `audit_remark` varchar(256) DEFAULT NULL COMMENT '审核备注',
+  `audit_time` datetime DEFAULT NULL COMMENT '审核时间',
+  `refund_time` datetime DEFAULT NULL COMMENT '退款到账时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_refund_apply_no` (`apply_no`),
+  KEY `idx_refund_apply_order` (`order_number`),
+  KEY `idx_refund_apply_user` (`user_id`,`apply_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退票申请单';
+
+CREATE TABLE `d_order_refund_apply_1` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_2` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_3` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_4` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_5` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_6` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_7` LIKE `d_order_refund_apply_0`;
+
+DROP TABLE IF EXISTS `d_ticket_0`;
+CREATE TABLE `d_ticket_0` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `ticket_no` bigint NOT NULL COMMENT '票号',
+  `order_number` bigint NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_user_id` bigint NOT NULL COMMENT '购票人id',
+  `seat_id` bigint NOT NULL COMMENT '座位id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
+  `qr_code` varchar(512) NOT NULL COMMENT '票面二维码内容',
+  `verify_status` int(3) NOT NULL DEFAULT '1' COMMENT '1未核销 2已核销 3已作废',
+  `verify_time` datetime DEFAULT NULL COMMENT '核销时间',
+  `verify_by` varchar(64) DEFAULT NULL COMMENT '核销人',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_no` (`ticket_no`),
+  UNIQUE KEY `uk_ticket_order_seat` (`order_number`,`seat_id`),
+  KEY `idx_ticket_order` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电子票';
+
+CREATE TABLE `d_ticket_1` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_2` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_3` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_4` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_5` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_6` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_7` LIKE `d_ticket_0`;

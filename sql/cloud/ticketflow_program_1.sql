@@ -216,7 +216,8 @@ CREATE TABLE `d_program_record_task_0` (
                                            `edit_time` datetime NOT NULL COMMENT '编辑时间',
                                            `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
                                            PRIMARY KEY (`id`),
-                                           KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE
+                                           KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE,
+  KEY `idx_program_record_task_status_time` (`handle_status`,`create_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目对账记录任务表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -239,7 +240,8 @@ CREATE TABLE `d_program_record_task_1` (
                                            `edit_time` datetime NOT NULL COMMENT '编辑时间',
                                            `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
                                            PRIMARY KEY (`id`),
-                                           KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE
+                                           KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE,
+  KEY `idx_program_record_task_status_time` (`handle_status`,`create_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目对账记录任务表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -324,6 +326,7 @@ CREATE TABLE `d_seat_0` (
                             `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
                             PRIMARY KEY (`id`),
                             KEY `program_id_idx` (`program_id`) USING BTREE,
+  KEY `idx_seat_program_category_status` (`program_id`,`ticket_category_id`,`sell_status`) USING BTREE,
                             KEY `row_code_idx` (`row_code`) USING BTREE,
                             KEY `col_code_idx` (`col_code`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='座位表';
@@ -354,6 +357,7 @@ CREATE TABLE `d_seat_1` (
                             `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
                             PRIMARY KEY (`id`),
                             KEY `program_id_idx` (`program_id`) USING BTREE,
+  KEY `idx_seat_program_category_status` (`program_id`,`ticket_category_id`,`sell_status`) USING BTREE,
                             KEY `row_code_idx` (`row_code`) USING BTREE,
                             KEY `col_code_idx` (`col_code`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='座位表';

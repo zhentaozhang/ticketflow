@@ -64,3 +64,7 @@ knife4j:
       # OpenAPI 3.0 规范
       version: openapi3
       enabled: true
+ticketflow:
+  admin:
+    # 管理端最小 RBAC 令牌：为空时 /program/admin/** 与 /order/refund/audit 全部 404（fail-closed）
+    token: ${TICKETFLOW_ADMIN_TOKEN:}

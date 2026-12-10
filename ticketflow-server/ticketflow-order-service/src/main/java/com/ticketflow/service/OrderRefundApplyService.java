@@ -1,0 +1,331 @@
+package com.ticketflow.service;
+
+import cn.hutool.core.bean.BeanUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticketflow.client.PayClient;
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.dto.RefundApplyDto;
+import com.ticketflow.dto.RefundAuditDto;
+import com.ticketflow.dto.RefundDto;
+import com.ticketflow.dto.RefundStatusDto;
+import com.ticketflow.entity.Order;
+import com.ticketflow.entity.OrderRefundApply;
+import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.OrderStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.exception.TicketFlowFrameException;
+import com.ticketflow.mapper.OrderMapper;
+import com.ticketflow.mapper.OrderRefundApplyMapper;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
+import com.ticketflow.service.enums.RefundApplyStatus;
+import com.ticketflow.service.idempotent.IdempotentExecutor;
+import com.ticketflow.service.statemachine.OrderStateMachine;
+import com.ticketflow.threadlocal.RequestIdentity;
+import com.ticketflow.util.DateUtils;
+import com.ticketflow.vo.RefundApplyVo;
+import com.ticketflow.vo.RefundStatusVo;
+import io.micrometer.core.instrument.MeterRegistry;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * 用户主动退票闭环（T3-1）：申请 → 审核 → 渠道退款 → 订单/座位/限购收敛。
+ * <p>
+ * 资金顺序：先把订单推进到 {@link OrderStatus#REFUNDING}（本地可恢复的中间态），再向渠道发起退款；
+ * 只有渠道确认 {@code refundStatus=2} 才把订单置为已退单并释放座位。
+ * 查询未知时保持退款中，由 {@link com.ticketflow.scheduletask.RefundApplyConfirmTask} 继续确认，
+ * 不把"没查到"当成失败或成功。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrderRefundApplyService {
+
+    private static final String REFUND_REQUEST_PREFIX = "refund-apply:";
+
+    private final OrderMapper orderMapper;
+    private final OrderRefundApplyMapper orderRefundApplyMapper;
+    private final PayClient payClient;
+    private final PaidRefundSettleService paidRefundSettleService;
+    private final OrderStateMachine orderStateMachine;
+    private final TransactionTemplate transactionTemplate;
+    private final IdempotentExecutor idempotentExecutor;
+    private final MeterRegistry meterRegistry;
+    private final com.ticketflow.toolkit.UidGenerator uidGenerator;
+
+    /**
+     * 用户提交退票申请。仅已支付订单可申请，金额取订单实付金额（当前只支持整单退）。
+     */
+    public RefundApplyVo apply(RefundApplyDto refundApplyDto) {
+        Long userId = RequestIdentity.requireUserId();
+        Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getOrderNumber, refundApplyDto.getOrderNumber()));
+        if (Objects.isNull(order) || !Objects.equals(order.getUserId(), userId)) {
+            throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
+        }
+        OrderRefundApply existing = orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getOrderNumber, order.getOrderNumber())
+                .in(OrderRefundApply::getApplyStatus,
+                        RefundApplyStatus.PENDING.getCode(),
+                        RefundApplyStatus.REFUNDING.getCode(),
+                        RefundApplyStatus.SUCCESS.getCode())
+                .last("limit 1"));
+        if (Objects.nonNull(existing)) {
+            log.info("退票申请幂等命中 orderNumber : {} applyNo : {}", order.getOrderNumber(), existing.getApplyNo());
+            return toVo(existing);
+        }
+        orderStateMachine.assertCurrent(order.getOrderStatus(), OrderStatus.PAY);
+
+        Date now = DateUtils.now();
+        OrderRefundApply apply = new OrderRefundApply();
+        apply.setId(uidGenerator.getUid());
+        apply.setApplyNo(uidGenerator.getUid());
+        apply.setOrderNumber(order.getOrderNumber());
+        apply.setUserId(userId);
+        apply.setProgramId(order.getProgramId());
+        apply.setRefundAmount(order.getOrderPrice());
+        apply.setApplyStatus(RefundApplyStatus.PENDING.getCode());
+        apply.setReason(refundApplyDto.getReason());
+        apply.setCreateTime(now);
+        apply.setEditTime(now);
+        apply.setStatus(1);
+        orderRefundApplyMapper.insert(apply);
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_ACCEPTED);
+        log.info("退票申请已创建 orderNumber : {} applyNo : {}", order.getOrderNumber(), apply.getApplyNo());
+        return toVo(apply);
+    }
+
+    /**
+     * 审核退票申请。通过后先把订单推进到退款中，再调用渠道；拒绝只改申请单。
+     */
+    public RefundApplyVo audit(RefundAuditDto refundAuditDto) {
+        OrderRefundApply apply = orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getApplyNo, refundAuditDto.getApplyNo()));
+        if (Objects.isNull(apply)) {
+            throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_NOT_EXIST);
+        }
+        if (!Objects.equals(apply.getApplyStatus(), RefundApplyStatus.PENDING.getCode())) {
+            throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
+        }
+        Date now = DateUtils.now();
+        if (!Boolean.TRUE.equals(refundAuditDto.getApproved())) {
+            int rows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                    .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                    .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
+                    .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REJECTED.getCode())
+                    .set(OrderRefundApply::getAuditRemark, refundAuditDto.getRemark())
+                    .set(OrderRefundApply::getAuditTime, now)
+                    .set(OrderRefundApply::getEditTime, now));
+            if (rows <= 0) {
+                throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
+            }
+            BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_REJECTED);
+            return toVo(reload(apply.getApplyNo()));
+        }
+
+        Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getOrderNumber, apply.getOrderNumber()));
+        if (Objects.isNull(order)) {
+            throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
+        }
+        // 审核通过：订单 PAY → REFUNDING 与申请单状态同一本地事务，避免只推进一半；
+        // 渠道调用放在事务外，网络 IO 不占数据库连接。
+        transactionTemplate.executeWithoutResult(status -> {
+            int orderRows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
+                    .eq(Order::getOrderNumber, order.getOrderNumber())
+                    .eq(Order::getOrderStatus, OrderStatus.PAY.getCode())
+                    .set(Order::getOrderStatus, OrderStatus.REFUNDING.getCode())
+                    .set(Order::getEditTime, now));
+            if (orderRows <= 0) {
+                throw new TicketFlowFrameException(BaseCode.REFUND_ORDER_STATUS_NOT_PERMIT);
+            }
+            int applyRows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                    .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                    .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
+                    .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                    .set(OrderRefundApply::getAuditRemark, refundAuditDto.getRemark())
+                    .set(OrderRefundApply::getAuditTime, now)
+                    .set(OrderRefundApply::getEditTime, now));
+            if (applyRows <= 0) {
+                throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
+            }
+        });
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_APPROVED);
+        executeRefund(apply, order);
+        // 同步确认一次：渠道同步返回成功时立即收尾，未确认则留给定时任务
+        return confirm(apply.getApplyNo());
+    }
+
+    /**
+     * 对退款中的申请确认渠道结果。审批后立即调用一次，定时任务也会持续重试。
+     */
+    public RefundApplyVo confirm(Long applyNo) {
+        OrderRefundApply apply = reload(applyNo);
+        if (Objects.isNull(apply) || !Objects.equals(apply.getApplyStatus(), RefundApplyStatus.REFUNDING.getCode())) {
+            return Objects.isNull(apply) ? null : toVo(apply);
+        }
+        Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getOrderNumber, apply.getOrderNumber()));
+        if (Objects.isNull(order)) {
+            return toVo(apply);
+        }
+        if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
+            // 渠道明确失败后订单已回退到已支付；申请单同步置失败，允许重新申请
+            markApplyFailed(apply, "订单已回退到已支付");
+            return toVo(reload(applyNo));
+        }
+        if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
+            // 订单已退单但申请单状态没跟上（上次收尾在两步之间失败）：补齐申请单终态
+            markApplySuccess(apply);
+            return toVo(reload(applyNo));
+        }
+        if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
+            return toVo(apply);
+        }
+        int refundStatus = queryRefundStatus(order, apply);
+        if (refundStatus == -1) {
+            // 渠道侧没有退款单：上一次发起失败（网络/超时）。同一幂等键重新驱动，不会重复退款。
+            driveRefund(apply, order);
+        } else if (refundStatus == 2) {
+            if (paidRefundSettleService.settlePaidRefund(order)) {
+                markApplySuccess(apply);
+            }
+        } else if (refundStatus == 3) {
+            revertOrderToPay(order, apply);
+        }
+        return toVo(reload(applyNo));
+    }
+
+    /**
+     * 审核通过后发起退款。结果未知时只记录，不误判；未落渠道的由确认任务重新驱动。
+     */
+    private void executeRefund(OrderRefundApply apply, Order order) {
+        idempotentExecutor.runOnce("refund-apply-submit", String.valueOf(apply.getApplyNo()), 24 * 3600L,
+                () -> driveRefund(apply, order));
+    }
+
+    /**
+     * 调用渠道退款。outRefundNo 由申请单号推导，重复调用是幂等的。
+     */
+    private void driveRefund(OrderRefundApply apply, Order order) {
+        PayChannel channel = PayChannel.getRc(order.getPayOrderType());
+        if (Objects.isNull(channel)) {
+            log.error("退票渠道不存在 orderNumber : {} payOrderType : {}",
+                    order.getOrderNumber(), order.getPayOrderType());
+            return;
+        }
+        RefundDto refundDto = new RefundDto();
+        refundDto.setOrderNumber(String.valueOf(order.getOrderNumber()));
+        refundDto.setAmount(apply.getRefundAmount());
+        refundDto.setChannel(channel.getValue());
+        refundDto.setReason(apply.getReason());
+        refundDto.setRefundRequestId(REFUND_REQUEST_PREFIX + apply.getApplyNo());
+        ApiResponse<String> response = payClient.refund(refundDto);
+        if (!Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())) {
+            log.error("退票渠道调用未成功，保持退款中待确认 applyNo : {} response : {}",
+                    apply.getApplyNo(), response.getMessage());
+        }
+    }
+
+    private int queryRefundStatus(Order order, OrderRefundApply apply) {
+        RefundStatusDto refundStatusDto = new RefundStatusDto();
+        refundStatusDto.setOutOrderNo(String.valueOf(order.getOrderNumber()));
+        refundStatusDto.setOutRefundNo(REFUND_REQUEST_PREFIX + apply.getApplyNo());
+        try {
+            ApiResponse<RefundStatusVo> response = payClient.refundStatus(refundStatusDto);
+            if (!Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())
+                    || Objects.isNull(response.getData())) {
+                return 0;
+            }
+            // 退款单不存在：说明上一次发起根本没落库/没发出去，允许重新驱动渠道
+            return Objects.isNull(response.getData().getRefundStatus())
+                    ? -1 : response.getData().getRefundStatus();
+        } catch (Exception e) {
+            log.warn("退票状态查询异常，保持退款中 applyNo : {}", apply.getApplyNo(), e);
+            return 0;
+        }
+    }
+
+    /**
+     * 退款到账后的本地收尾：订单 REFUNDING → REFUND，子表同步，释放座位与限购额度。
+     * 座位释放走 outbox（与取消共用同一套 DB 收敛），避免"钱退了、座位没回来"。
+     */
+    private void revertOrderToPay(Order order, OrderRefundApply apply) {
+        Date now = DateUtils.now();
+        int rows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
+                .eq(Order::getOrderNumber, order.getOrderNumber())
+                .eq(Order::getOrderStatus, OrderStatus.REFUNDING.getCode())
+                .set(Order::getOrderStatus, OrderStatus.PAY.getCode())
+                .set(Order::getEditTime, now));
+        if (rows > 0) {
+            markApplyFailed(apply, "渠道退款失败");
+        }
+    }
+
+    private void markApplyFailed(OrderRefundApply apply, String remark) {
+        Date now = DateUtils.now();
+        orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.FAILED.getCode())
+                .set(OrderRefundApply::getAuditRemark, remark)
+                .set(OrderRefundApply::getEditTime, now));
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_FAIL);
+    }
+
+    private void markApplySuccess(OrderRefundApply apply) {
+        Date now = DateUtils.now();
+        orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.SUCCESS.getCode())
+                .set(OrderRefundApply::getRefundTime, now)
+                .set(OrderRefundApply::getEditTime, now));
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_SUCCESS);
+    }
+
+    /**
+     * 定时确认任务按状态扫描用。
+     */
+    /**
+     * 当前登录用户的退票申请列表（最近 50 条）。
+     */
+    public List<RefundApplyVo> listMine() {
+        Long userId = RequestIdentity.requireUserId();
+        return orderRefundApplyMapper.selectList(Wrappers.lambdaQuery(OrderRefundApply.class)
+                        .eq(OrderRefundApply::getUserId, userId)
+                        .orderByDesc(OrderRefundApply::getCreateTime)
+                        .last("limit 50"))
+                .stream().map(this::toVo).toList();
+    }
+
+    public List<OrderRefundApply> listRefunding(int limit) {
+        return orderRefundApplyMapper.selectList(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                .orderByAsc(OrderRefundApply::getEditTime)
+                .last("limit " + Math.max(1, limit)));
+    }
+
+    private OrderRefundApply reload(Long applyNo) {
+        return orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getApplyNo, applyNo));
+    }
+
+    private RefundApplyVo toVo(OrderRefundApply apply) {
+        RefundApplyVo vo = new RefundApplyVo();
+        BeanUtil.copyProperties(apply, vo);
+        return vo;
+    }
+}

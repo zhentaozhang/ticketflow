@@ -79,6 +79,36 @@ public final class Metrics {
      */
     public static final String RECONCILE_INVALID_KEY_TOTAL = "ticketflow_reconcile_invalid_key_total";
 
+    /* ==================== 数据治理（T2-2） ==================== */
+
+    /** 数据治理任务处理行数/批次，tags：{@link #RESULT}（success/dry_run/skipped/error） */
+    public static final String DATA_RETENTION_TOTAL = "ticketflow_data_retention_total";
+    /** dry-run 只统计不执行 */
+    public static final String RESULT_DRY_RUN = "dry_run";
+
+    /* ==================== 业务 SLO（T2-3） ==================== */
+
+    /** 下单受理量（program-service 扣减成功、进入建单流程），用于与落库量对比得到落库率 */
+    public static final String ORDER_ACCEPT_TOTAL = "ticketflow_order_accept_total";
+    /** 支付成功量（订单服务确认渠道已支付），与受理量对比得到支付转化率 */
+    public static final String PAY_SUCCESS_TOTAL = "ticketflow_pay_success_total";
+    /** 对账单轮耗时（秒），用于观察对账收敛 P99 */
+    public static final String RECONCILE_DURATION_SECONDS = "ticketflow_reconcile_duration_seconds";
+
+    /* ==================== 退票闭环（T3-1） ==================== */
+
+    /** 退票申请/审核/执行结果，tags：{@link #RESULT} */
+    public static final String ORDER_REFUND_APPLY_TOTAL = "ticketflow_order_refund_apply_total";
+    /** 审核通过 */
+    public static final String RESULT_APPROVED = "approved";
+    /** 审核拒绝 */
+    public static final String RESULT_REJECTED = "rejected";
+
+    /* ==================== 出票核销（T3-2） ==================== */
+
+    /** 出票/核销结果，tags：{@link #RESULT} */
+    public static final String TICKET_OPERATE_TOTAL = "ticketflow_ticket_operate_total";
+
     /* ==================== 支付对账（order-service，每 2 分钟） ==================== */
 
     /**

@@ -30,6 +30,9 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.mapper.ProgramRecordTaskMapper;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.util.CacheTtlUtil;
@@ -137,6 +140,7 @@ public class ProgramOrderService {
 
     private final OrderClient orderClient;
     private final UidGenerator uidGenerator;
+    private final MeterRegistry meterRegistry;
     private final ProgramCacheRollbackOperate programCacheRollbackOperate;
     private final ProgramCacheCreateOrderOperate programCacheCreateOrderOperate;
     private final DelayOrderCancelSend delayOrderCancelSend;
@@ -610,6 +614,8 @@ public class ProgramOrderService {
         // 旧实现只在 V2 的 MQ 上补 identifierId，V1 落库的订单 identifier_id 为 null，
         // 对账键退化成 reduce_null_<userId>，解析失败会把整轮对账打挂。
         orderCreateDto.setIdentifierId(identifierId);
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_ACCEPT_TOTAL,
+                Metrics.VERSION, String.valueOf(orderVersion));
 
         String orderNumber = createOrderByRpc(orderCreateDto, purchaseSeatList);
 
@@ -663,6 +669,8 @@ public class ProgramOrderService {
         OrderCreateMq orderCreateMq = new OrderCreateMq();
         BeanUtil.copyProperties(orderCreateDto, orderCreateMq);
         orderCreateMq.setIdentifierId(createOrderTemporaryData.getIdentifierId());
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_ACCEPT_TOTAL,
+                Metrics.VERSION, String.valueOf(orderVersion));
 
         // 第二阶段：异步写入节目对账记录。
         // Redis Lua 已经完成座位锁定和余票扣减，需要留下对应的变更记录，

@@ -242,6 +242,20 @@ public enum BaseCode {
 
     USER_ID_AND_ORDER_NUMBER_NOT_EXIST(60026, "用户id和订单编号不能同时不存在"),
 
+    REFUND_APPLY_NOT_EXIST(60027, "退款申请不存在"),
+
+    REFUND_APPLY_STATUS_NOT_PERMIT(60028, "退款申请状态不允许该操作"),
+
+    REFUND_ORDER_STATUS_NOT_PERMIT(60029, "订单状态不允许退款"),
+
+    TICKET_NOT_EXIST(60030, "票不存在"),
+
+    TICKET_ALREADY_VERIFIED(60031, "票已核销"),
+
+    TICKET_SIGNATURE_INVALID(60032, "票面签名无效"),
+
+    ADMIN_TOKEN_INVALID(60033, "管理端令牌无效"),
+
     // ===== 分片/基因/消息 (70000~) =====
 
     USER_EMAIL_NOT_EXIST(70002, "用户邮箱不存在"),

@@ -88,3 +88,21 @@ ticketflow:
     batch-size: ${TICKETFLOW_CANCEL_BATCH_SIZE:50}
   payment-reconcile-task:
     batch-size: ${TICKETFLOW_RECONCILE_BATCH_SIZE:50}
+  # 数据治理（默认关闭；先 dry-run 一周再打开 enabled）
+  #   reconcile-days 对账任务保留天数 / flow-days 流水保留天数 / order-days 订单归档天数
+  #   order-archive-enabled 必须先确认冷归档目录可写，再打开真实删除
+  retention:
+    enabled: ${TICKETFLOW_RETENTION_ENABLED:false}
+    dry-run: ${TICKETFLOW_RETENTION_DRY_RUN:true}
+    reconcile-days: 7
+    flow-days: 30
+    order-days: 365
+    batch-size: 200
+    order-archive-enabled: ${TICKETFLOW_ORDER_ARCHIVE_ENABLED:false}
+    archive-dir: ${TICKETFLOW_ARCHIVE_DIR:./data/archive}
+  # 电子票签名密钥：生产必须覆盖，否则票面可被伪造
+  ticket:
+    hmac-secret: ${TICKETFLOW_TICKET_HMAC_SECRET:ticketflow-dev-secret-change-me}
+  # 退票在途确认批量
+  refund-apply:
+    confirm-batch-size: 50

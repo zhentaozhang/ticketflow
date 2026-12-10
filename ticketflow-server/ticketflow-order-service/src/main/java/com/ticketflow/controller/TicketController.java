@@ -1,0 +1,57 @@
+package com.ticketflow.controller;
+
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.dto.TicketVerifyDto;
+import com.ticketflow.service.TicketService;
+import com.ticketflow.vo.TicketVo;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * 电子票 API：订单票据查询 / 闸机核销。
+ */
+@RestController
+@RequestMapping("/order/ticket")
+@Tag(name = "order-ticket", description = "电子票")
+@RequiredArgsConstructor
+public class TicketController {
+
+    private final TicketService ticketService;
+
+    @Operation(summary = "查询订单票据")
+    @PostMapping("/list")
+    public ApiResponse<List<TicketVo>> list(@RequestBody @Valid TicketListRequest request) {
+        return ApiResponse.ok(ticketService.listByOrder(request.getOrderNumber()));
+    }
+
+    @Operation(summary = "核销票据")
+    @PostMapping("/verify")
+    public ApiResponse<TicketVo> verify(@RequestBody @Valid TicketVerifyDto ticketVerifyDto) {
+        return ApiResponse.ok(ticketService.verify(ticketVerifyDto));
+    }
+
+    /**
+     * 查询请求体：单独建类只为一个字段，不如最小内联。
+     */
+    public static class TicketListRequest {
+        @NotNull
+        private Long orderNumber;
+
+        public Long getOrderNumber() {
+            return orderNumber;
+        }
+
+        public void setOrderNumber(Long orderNumber) {
+            this.orderNumber = orderNumber;
+        }
+    }
+}
