@@ -3,7 +3,6 @@ package com.ticketflow.controller;
 import com.ticketflow.constant.Constant;
 import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.strategy.ProgramOrderContext;
 import com.ticketflow.strategy.ProgramOrderStrategy;
@@ -69,33 +68,11 @@ class ProgramOrderControllerIdentityTest {
     }
 
     @Test
-    void allVersionsBindIdentity() {
-        for (String version : List.of(ProgramOrderVersion.V1_VERSION.getVersion(),
-                ProgramOrderVersion.V2_VERSION.getVersion())) {
-            ProgramOrderContext context = mock(ProgramOrderContext.class);
-            ProgramOrderStrategy strategyMock = mock(ProgramOrderStrategy.class);
-            when(context.get(version)).thenReturn(strategyMock);
-            when(strategyMock.createOrder(any())).thenReturn("no");
-            ProgramOrderController c = new ProgramOrderController(context);
-
-            ProgramOrderCreateDto dto = bodyWithUserId(1L);
-            switch (version) {
-                case "v1" -> c.createV1(dto);
-                default -> c.createV2(dto);
-            }
-
-            ArgumentCaptor<ProgramOrderCreateDto> captor = ArgumentCaptor.forClass(ProgramOrderCreateDto.class);
-            verify(strategyMock).createOrder(captor.capture());
-            assertEquals(10086L, captor.getValue().getUserId(), "version=" + version);
-        }
-    }
-
-    @Test
     void missingLoginIdentityIsRejected() {
         BaseParameterHolder.removeParameterMap();
         ProgramOrderCreateDto dto = bodyWithUserId(999999L);
 
-        TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class, () -> controller.createV1(dto));
+        TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class, () -> controller.createV2(dto));
         assertEquals(BaseCode.USER_NOT_LOGIN.getCode(), exception.getCode());
     }
 }

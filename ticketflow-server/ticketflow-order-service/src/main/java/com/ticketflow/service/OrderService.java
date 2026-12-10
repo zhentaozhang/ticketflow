@@ -20,7 +20,6 @@ import com.ticketflow.service.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.dto.AccountOrderCountDto;
 import com.ticketflow.dto.NotifyDto;
 import com.ticketflow.dto.OrderCancelDto;
-import com.ticketflow.dto.OrderCreateDto;
 import com.ticketflow.dto.OrderGetDto;
 import com.ticketflow.dto.OrderListDto;
 import com.ticketflow.dto.OrderPayCheckDto;
@@ -220,11 +219,6 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Transactional(rollbackFor = Exception.class)
-    public String create(OrderCreateDto orderCreateDto) {
-        return doCreate(orderCreateDto);
-    }
 
     @Transactional(rollbackFor = Exception.class)
     public String createByMq(OrderCreateMq orderCreateMq) {

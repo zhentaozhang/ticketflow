@@ -250,9 +250,9 @@ class OrderServiceTest {
     void create_成功落库不重复递增限购() {
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(null);
         when(uidGenerator.getUid()).thenReturn(1L, 2L, 3L);
-        OrderCreateDto dto = new OrderCreateDto();
-        BeanUtils.copyProperties(buildCreateDomain(), dto);
-        String orderNumber = orderService.create(dto);
+        OrderCreateMq mq = new OrderCreateMq();
+        BeanUtils.copyProperties(buildCreateDomain(), mq);
+        String orderNumber = orderService.createByMq(mq);
         assertEquals(String.valueOf(ORDER_NUMBER), orderNumber);
         verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
     }

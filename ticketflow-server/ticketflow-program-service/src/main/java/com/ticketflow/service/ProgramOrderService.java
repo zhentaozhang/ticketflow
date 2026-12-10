@@ -2,15 +2,12 @@ package com.ticketflow.service;
 
 import com.ticketflow.service.domain.CreateOrderTemporaryData;
 
-import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.ticketflow.toolkit.UidGenerator;
 import com.ticketflow.base.ThreadPoolFactory;
-import com.ticketflow.client.OrderClient;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.constant.AccountOrderCountScript;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.DiscardOrder;
@@ -18,7 +15,6 @@ import com.ticketflow.domain.OrderCreateMq;
 import com.ticketflow.domain.PendingOrder;
 import com.ticketflow.domain.PurchaseSeat;
 import com.ticketflow.dto.DelayOrderCancelDto;
-import com.ticketflow.dto.OrderCreateDto;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.dto.SeatDto;
@@ -138,7 +134,6 @@ public class ProgramOrderService {
             4, 16, 10000,
             new ThreadPoolExecutor.CallerRunsPolicy());
 
-    private final OrderClient orderClient;
     private final UidGenerator uidGenerator;
     private final MeterRegistry meterRegistry;
     private final ProgramCacheRollbackOperate programCacheRollbackOperate;
@@ -225,23 +220,6 @@ public class ProgramOrderService {
             }
         }
         return getTicketCategoryVoList;
-    }
-
-    /**
-     * 同步创建路径。
-     * Lua 原子扣减 Redis 余票与锁定座位，然后 RPC 调 order-service 创建订单。
-     *
-     * @param programOrderCreateDto 订单创建参数
-     * @param orderVersion          订单版本号
-     * @return 订单编号
-     */
-    public String createNew(ProgramOrderCreateDto programOrderCreateDto, Integer orderVersion) {
-        CreateOrderTemporaryData createOrderTemporaryData = prepareProgramCacheForCreate(programOrderCreateDto);
-        List<SeatVo> purchaseSeatList = createOrderTemporaryData.getPurchaseSeatList().stream()
-                .map(this::convertToSeatVo)
-                .collect(Collectors.toList());
-        return doCreate(programOrderCreateDto, purchaseSeatList, orderVersion,
-                createOrderTemporaryData.getIdentifierId());
     }
 
     private SeatVo convertToSeatVo(PurchaseSeat purchaseSeat) {
@@ -602,32 +580,6 @@ public class ProgramOrderService {
     }
 
     /**
-     * 同步创建订单并发送延迟取消消息。
-     * 构建订单参数 → RPC 调 order-service 建单 → 投递延迟队列（超时未支付自动取消）
-     */
-    private String doCreate(ProgramOrderCreateDto programOrderCreateDto, List<SeatVo> purchaseSeatList,
-                            Integer orderVersion, Long identifierId) {
-        OrderCreateDto orderCreateDto = buildCreateOrderParam(programOrderCreateDto.getProgramId(),
-                programOrderCreateDto.getUserId(), programOrderCreateDto.getTicketUserIdList().size(),
-                purchaseSeatList, orderVersion);
-        // V1 同步链路必须在 DTO 上带记录标识：对账靠它把订单与 Redis 流水对上。
-        // 旧实现只在 V2 的 MQ 上补 identifierId，V1 落库的订单 identifier_id 为 null，
-        // 对账键退化成 reduce_null_<userId>，解析失败会把整轮对账打挂。
-        orderCreateDto.setIdentifierId(identifierId);
-        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_ACCEPT_TOTAL,
-                Metrics.VERSION, String.valueOf(orderVersion));
-
-        String orderNumber = createOrderByRpc(orderCreateDto, purchaseSeatList);
-
-        DelayOrderCancelDto delayOrderCancelDto = new DelayOrderCancelDto();
-        delayOrderCancelDto.setProgramId(programOrderCreateDto.getProgramId());
-        delayOrderCancelDto.setOrderNumber(orderCreateDto.getOrderNumber());
-        delayOrderCancelSend.sendMessage(delayOrderCancelDto);
-
-        return orderNumber;
-    }
-
-    /**
      * 异步创建订单路径（V2 策略的锁外发送段）。
      * <p>
      * Lua 扣减已在调用方（锁内）完成，这里负责构建参数 + Kafka 发送建单消息 + 投递延迟取消队列，
@@ -649,9 +601,9 @@ public class ProgramOrderService {
         List<SeatVo> purchaseSeatList = createOrderTemporaryData.getPurchaseSeatList().stream()
                 .map(this::convertToSeatVo)
                 .collect(Collectors.toList());
-        OrderCreateDto orderCreateDto;
+        OrderCreateMq orderCreateMq;
         try {
-            orderCreateDto = buildCreateOrderParam(
+            orderCreateMq = buildCreateOrderParam(
                     programOrderCreateDto.getProgramId(),
                     programOrderCreateDto.getUserId(),
                     programOrderCreateDto.getTicketUserIdList().size(),
@@ -664,10 +616,7 @@ public class ProgramOrderService {
             throw e;
         }
 
-        // 将订单参数转换成 Kafka 建单消息，并补充本次 Redis 操作对应的唯一标识。
-        // identifierId 后续用于节目库存变更、消息记录以及对账定位。
-        OrderCreateMq orderCreateMq = new OrderCreateMq();
-        BeanUtil.copyProperties(orderCreateDto, orderCreateMq);
+        // 补充本次 Redis 操作对应的唯一标识：identifierId 后续用于节目库存变更、消息记录以及对账定位。
         orderCreateMq.setIdentifierId(createOrderTemporaryData.getIdentifierId());
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_ACCEPT_TOTAL,
                 Metrics.VERSION, String.valueOf(orderVersion));
@@ -697,8 +646,8 @@ public class ProgramOrderService {
         // 订单虽然已经进入异步创建流程，但此时用户还没有完成支付，
         // 因此需要同时设置超时取消机制，避免锁定的座位和余票长期占用。
         DelayOrderCancelDto delayOrderCancelDto = new DelayOrderCancelDto();
-        delayOrderCancelDto.setProgramId(orderCreateDto.getProgramId());
-        delayOrderCancelDto.setOrderNumber(orderCreateDto.getOrderNumber());
+        delayOrderCancelDto.setProgramId(orderCreateMq.getProgramId());
+        delayOrderCancelDto.setOrderNumber(orderCreateMq.getOrderNumber());
 
         // 到达指定延迟时间后，由延迟队列消费者触发订单取消，
         // 进一步执行座位释放、余票回补等操作。
@@ -753,7 +702,7 @@ public class ProgramOrderService {
      * 构建订单参数（V1 同步 / V2 异步共用）。
      * 从缓存获取节目信息，计算总价，逐购票人组装座位与票价信息。
      */
-    private OrderCreateDto buildCreateOrderParam(Long programId, Long userId, int ticketUserCount,
+    private OrderCreateMq buildCreateOrderParam(Long programId, Long userId, int ticketUserCount,
                                                  List<SeatVo> purchaseSeatList,
                                                  Integer orderVersion) {
         // 购票人数与锁定座位数必须一一对应，不一致按业务异常抛出（避免按索引取座位越界）
@@ -761,7 +710,7 @@ public class ProgramOrderService {
             throw new TicketFlowFrameException(BaseCode.SEAT_NOT_EXIST);
         }
         ProgramVo programVo = programService.getProgramAndShowLocalOnly(programId);
-        OrderCreateDto orderCreateDto = new OrderCreateDto();
+        OrderCreateMq orderCreateDto = new OrderCreateMq();
         orderCreateDto.setOrderNumber(uidGenerator.getOrderNumber(userId));
         orderCreateDto.setProgramId(programId);
         orderCreateDto.setProgramItemPicture((programVo.getItemPicture() == null || programVo.getItemPicture().trim().isEmpty()) ? "https://ticketflow.com/pic/default.jpg" : programVo.getItemPicture());
@@ -797,21 +746,6 @@ public class ProgramOrderService {
         orderCreateDto.setOrderTicketUserCreateDtoList(orderTicketUserCreateDtoList);
 
         return orderCreateDto;
-    }
-
-    /**
-     * 通过 RPC 调用 order-service 创建订单。
-     * 失败时自动回滚 Redis 缓存（释放已锁座位、恢复余票）。
-     */
-    private String createOrderByRpc(OrderCreateDto orderCreateDto, List<SeatVo> purchaseSeatList) {
-        ApiResponse<String> createOrderResponse = orderClient.create(orderCreateDto);
-        if (!Objects.equals(createOrderResponse.getCode(), BaseCode.SUCCESS.getCode())) {
-            log.error("创建订单失败 需人工处理 orderCreateDto : {}", JSON.toJSONString(orderCreateDto));
-            rollbackProgramCache(orderCreateDto.getProgramId(), purchaseSeatList, OrderStatus.CANCEL);
-            rollbackAccountLimit(orderCreateDto.getUserId(), orderCreateDto.getProgramId(), purchaseSeatList.size());
-            throw new TicketFlowFrameException(createOrderResponse);
-        }
-        return createOrderResponse.getData();
     }
 
     /**

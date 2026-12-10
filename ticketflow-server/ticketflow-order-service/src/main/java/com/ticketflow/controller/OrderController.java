@@ -4,7 +4,6 @@ import com.ticketflow.common.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.dto.AccountOrderCountDto;
 import com.ticketflow.dto.OrderCancelDto;
-import com.ticketflow.dto.OrderCreateDto;
 import com.ticketflow.dto.OrderGetDto;
 import com.ticketflow.dto.OrderListDto;
 import com.ticketflow.dto.OrderPayCheckDto;
@@ -36,12 +35,6 @@ public class OrderController {
     
     private final OrderService orderService;
     
-    
-    @Operation(summary  = "订单创建(不提供给前端调用，只允许内部program服务调用)")
-    @PostMapping(value = "/create")
-    public ApiResponse<String> create(@Valid @RequestBody OrderCreateDto orderCreateDto) {
-        return ApiResponse.ok(orderService.create(orderCreateDto));
-    }
     
     @Operation(summary  = "订单支付")
     @PostMapping(value = "/pay")

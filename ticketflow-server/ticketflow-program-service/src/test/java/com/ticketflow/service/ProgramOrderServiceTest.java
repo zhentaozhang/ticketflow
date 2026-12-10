@@ -6,15 +6,11 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.ticketflow.toolkit.UidGenerator;
-import com.ticketflow.client.OrderClient;
 import com.ticketflow.mq.callback.FailureCallback;
 import com.ticketflow.mq.callback.SuccessCallback;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.domain.PendingOrder;
 import com.ticketflow.domain.PurchaseSeat;
 import com.ticketflow.dto.DelayOrderCancelDto;
-import com.ticketflow.dto.OrderCreateDto;
-import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.dto.SeatDto;
 import com.ticketflow.entity.ProgramRecordTask;
@@ -99,7 +95,6 @@ class ProgramOrderServiceTest {
                 .thenReturn(java.util.List.of(false, false, false, false));
     }
 
-    @Mock private OrderClient orderClient;
     @Mock private UidGenerator uidGenerator;
     @Mock private ProgramCacheRollbackOperate programCacheRollbackOperate;
     @Mock private ProgramCacheCreateOrderOperate programCacheCreateOrderOperate;
@@ -624,49 +619,6 @@ class ProgramOrderServiceTest {
         }
     }
 
-    // ==================== P1: createNew (V1) ====================
-
-    @Nested
-    class CreateNew {
-
-        @Test
-        void success_WithSeatSelection() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(2);
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L, 12345L);
-
-            List<PurchaseSeat> purchaseSeats = Arrays.asList(
-                    createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
-                    createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID));
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.SUCCESS.getCode());
-            luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-
-            when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
-                    .thenReturn(createProgramVo());
-            when(orderClient.create(any(OrderCreateDto.class)))
-                    .thenReturn(ApiResponse.ok("2024001"));
-
-            String result = programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue());
-
-            assertNotNull(result);
-            assertEquals("2024001", result);
-            verify(delayOrderCancelSend).sendMessage(any(DelayOrderCancelDto.class));
-        }
-    }
-
     // ==================== P1: createNewAsyncAfterLock (V2) ====================
 
     @Nested
@@ -883,208 +835,6 @@ class ProgramOrderServiceTest {
             method.invoke(programOrderService, PROGRAM_ID, seats, OrderStatus.CANCEL);
 
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
-        }
-    }
-
-    // ==================== P1: create (V1 sync) ====================
-
-    @Nested
-    class Create {
-
-        @Test
-        void withSeatSelection_Success() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(2);
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-
-            SeatVo seatVo1 = createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID);
-            SeatVo seatVo2 = createSeatVo(51L, 1, 2, TICKET_CATEGORY_ID);
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(seatVo1, seatVo2));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L, 12345L);
-            when(uidGenerator.getOrderNumber(USER_ID)).thenReturn(20240999L);
-
-            List<PurchaseSeat> purchaseSeats = Arrays.asList(
-                    createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
-                    createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID));
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.SUCCESS.getCode());
-            luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-
-            when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
-                    .thenReturn(createProgramVo());
-            when(orderClient.create(any(OrderCreateDto.class)))
-                    .thenReturn(ApiResponse.ok("2024001"));
-
-            String result = programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue());
-
-            assertEquals("2024001", result);
-            verify(delayOrderCancelSend).sendMessage(any(DelayOrderCancelDto.class));
-
-            // 参数组装：主单字段、总价、逐购票人座位与票价信息
-            ArgumentCaptor<OrderCreateDto> orderCaptor = ArgumentCaptor.forClass(OrderCreateDto.class);
-            verify(orderClient).create(orderCaptor.capture());
-            OrderCreateDto captured = orderCaptor.getValue();
-            assertEquals(20240999L, captured.getOrderNumber());
-            assertEquals(PROGRAM_ID, captured.getProgramId());
-            assertEquals(USER_ID, captured.getUserId());
-            assertEquals("颜人中「MOMENT\u207F」演唱会-北京站", captured.getProgramTitle());
-            assertEquals("华熙LIVE", captured.getProgramPlace());
-            assertEquals("https://picsum.photos/seed/yanrenzhong/800/400", captured.getProgramItemPicture());
-            assertEquals(1, captured.getProgramPermitChooseSeat());
-            assertEquals(new BigDecimal("200"), captured.getOrderPrice());
-            assertEquals(ProgramOrderVersion.V1_VERSION.getValue(), captured.getOrderVersion());
-            assertEquals(2, captured.getOrderTicketUserCreateDtoList().size());
-
-            OrderTicketUserCreateDto firstTicketUser = captured.getOrderTicketUserCreateDtoList().get(0);
-            assertEquals(20240999L, firstTicketUser.getOrderNumber());
-            assertEquals(PROGRAM_ID, firstTicketUser.getProgramId());
-            assertEquals(USER_ID, firstTicketUser.getUserId());
-            assertEquals(2000L, firstTicketUser.getTicketUserId());
-            assertEquals(50L, firstTicketUser.getSeatId());
-            assertEquals("1排50列", firstTicketUser.getSeatInfo());
-            assertEquals(TICKET_CATEGORY_ID, firstTicketUser.getTicketCategoryId());
-            assertEquals(new BigDecimal("100"), firstTicketUser.getOrderPrice());
-
-            OrderTicketUserCreateDto secondTicketUser = captured.getOrderTicketUserCreateDtoList().get(1);
-            assertEquals(2001L, secondTicketUser.getTicketUserId());
-            assertEquals(51L, secondTicketUser.getSeatId());
-            assertEquals("1排51列", secondTicketUser.getSeatInfo());
-            assertEquals(TICKET_CATEGORY_ID, secondTicketUser.getTicketCategoryId());
-            assertEquals(new BigDecimal("100"), secondTicketUser.getOrderPrice());
-        }
-
-        @Test
-        void whenRemainNumberInsufficient_ThrowsException() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(2);
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-
-            SeatVo seatVo1 = createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID);
-            SeatVo seatVo2 = createSeatVo(51L, 1, 2, TICKET_CATEGORY_ID);
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(seatVo1, seatVo2));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 1L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L);
-
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-
-            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue()));
-            assertEquals(BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode(), ex.getCode());
-        }
-
-        @Test
-        void whenPriceMismatch_ThrowsException() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(1);
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-
-            SeatVo seatVo = createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID);
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(seatVo));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L);
-
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.PRICE_ERROR.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-
-            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue()));
-            assertEquals(BaseCode.PRICE_ERROR.getCode(), ex.getCode());
-        }
-
-        @Test
-        void whenOrderClientFails_RollsBackCache() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(1);
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-
-            SeatVo seatVo = createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID);
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(seatVo));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L, 12345L);
-
-            List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.SUCCESS.getCode());
-            luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-            when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
-                    .thenReturn(createProgramVo());
-            when(orderClient.create(any(OrderCreateDto.class)))
-                    .thenReturn(ApiResponse.error("创建订单失败"));
-
-            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue()));
-
-            // Lua 扣减成功后 RPC 失败，仅触发一次补偿回滚（无校验 Lua 回补 CANCEL）
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
-        }
-
-        @Test
-        void whenBuyerCountExceedsSeatCount_ThrowsSeatNotExist() {
-            ProgramOrderCreateDto dto = createDtoWithSeats(2);
-            // 购票人 2 个但 Lua 只返回 1 个座位：V1 按索引取座位应抛业务异常而非 IOOBE
-            dto.getTicketUserIdList().clear();
-            dto.getTicketUserIdList().addAll(List.of(2000L, 2001L));
-
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
-                    .thenReturn(createShowTime());
-            when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
-                    .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
-                    .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
-            Map<String, Long> remainMap = new HashMap<>();
-            remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
-            when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(remainMap);
-            when(uidGenerator.getUid()).thenReturn(888L, 12345L);
-
-            List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
-            ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
-            luaResult.setCode(BaseCode.SUCCESS.getCode());
-            luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(luaResult);
-
-            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.createNew(dto, ProgramOrderVersion.V1_VERSION.getValue()));
-            assertEquals(BaseCode.SEAT_NOT_EXIST.getCode(), ex.getCode());
         }
     }
 
