@@ -114,6 +114,11 @@ public class DistributedLockConstants {
     public static final String PROGRAM_RECORD_TASK_CLEAN_LOCK = "d_program_record_task_clean_lock";
 
     /**
+     * 退票在途确认任务：多实例同时确认同一申请会重复调用渠道查询，互斥后只让一个实例推进。
+     */
+    public static final String REFUND_APPLY_CONFIRM_LOCK = "d_refund_apply_confirm_lock";
+
+    /**
      * 节目数据同步任务（事务外 outbox 重试，多实例互斥）
      */
     public static final String ORDER_PROGRAM_SYNC_TASK_LOCK = "d_order_program_sync_task_lock";

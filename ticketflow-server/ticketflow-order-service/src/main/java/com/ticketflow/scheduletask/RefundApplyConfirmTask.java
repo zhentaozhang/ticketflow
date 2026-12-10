@@ -1,9 +1,13 @@
 package com.ticketflow.scheduletask;
 
+import com.ticketflow.core.DistributedLockConstants;
 import com.ticketflow.entity.OrderRefundApply;
+import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.service.OrderRefundApplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -22,23 +26,37 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RefundApplyConfirmTask {
 
+    private static final String[] LOCK_KEYS = {"all"};
+
     private final OrderRefundApplyService orderRefundApplyService;
+    private final ServiceLockTool serviceLockTool;
 
     @Value("${ticketflow.refund-apply.confirm-batch-size:50}")
     private int batchSize;
 
     @Scheduled(cron = "50 0/2 * * * ?")
     public void confirmRefunding() {
-        List<OrderRefundApply> applyList = orderRefundApplyService.listRefunding(batchSize);
-        if (applyList.isEmpty()) {
+        RLock lock = serviceLockTool.getLock(LockType.Reentrant,
+                DistributedLockConstants.REFUND_APPLY_CONFIRM_LOCK, LOCK_KEYS);
+        if (!serviceLockTool.tryLock(lock, "REFUND_APPLY_CONFIRM")) {
             return;
         }
-        for (OrderRefundApply apply : applyList) {
-            try {
-                orderRefundApplyService.confirm(apply.getApplyNo());
-            } catch (Exception e) {
-                // 单笔异常保留退款中，下轮重试
-                log.error("退票确认异常 applyNo : {}", apply.getApplyNo(), e);
+        try {
+            List<OrderRefundApply> applyList = orderRefundApplyService.listRefunding(batchSize);
+            if (applyList.isEmpty()) {
+                return;
+            }
+            for (OrderRefundApply apply : applyList) {
+                try {
+                    orderRefundApplyService.confirm(apply.getApplyNo());
+                } catch (Exception e) {
+                    // 单笔异常保留退款中，下轮重试
+                    log.error("退票确认异常 applyNo : {}", apply.getApplyNo(), e);
+                }
+            }
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
             }
         }
     }

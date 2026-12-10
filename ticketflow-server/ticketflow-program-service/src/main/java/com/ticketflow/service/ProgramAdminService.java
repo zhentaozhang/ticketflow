@@ -101,7 +101,7 @@ public class ProgramAdminService {
         requireId(ticketCategoryId);
         TicketCategory ticketCategory = ticketCategoryMapper.selectById(ticketCategoryId);
         if (Objects.isNull(ticketCategory)) {
-            throw new TicketFlowFrameException(BaseCode.PROGRAM_ORDER_STRATEGY_NOT_EXIST.getCode(), "票档不存在");
+            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
         }
         ticketCategoryMapper.deleteById(ticketCategoryId);
         programService.evictProgramCache(ticketCategory.getProgramId());
@@ -117,7 +117,7 @@ public class ProgramAdminService {
         requireId(ticketCategoryId);
         TicketCategory ticketCategory = ticketCategoryMapper.selectById(ticketCategoryId);
         if (Objects.isNull(ticketCategory)) {
-            throw new TicketFlowFrameException(BaseCode.PROGRAM_ORDER_STRATEGY_NOT_EXIST.getCode(), "票档不存在");
+            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
         }
         ticketCategoryMapper.update(null, Wrappers.lambdaUpdate(TicketCategory.class)
                 .eq(TicketCategory::getId, ticketCategoryId)
