@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -358,6 +359,29 @@ public class RedisCacheImpl implements RedisCache {
     }
 
     @Override
+    public <T> Map<String, T> multiGetForHashWithNulls(RedisKeyBuild redisKeyBuild,
+                                                        List<String> hashKeys,
+                                                        Class<T> clazz) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotBlank(hashKeys);
+        String key = redisKeyBuild.getRelKey();
+        List<Object> multiGetObj = redisTemplate.opsForHash().multiGet(
+                key, new ArrayList<>(hashKeys));
+        Map<String, T> result = new LinkedHashMap<>(hashKeys.size());
+        for (int i = 0; i < hashKeys.size(); i++) {
+            Object value = i < multiGetObj.size() ? multiGetObj.get(i) : null;
+            if (value == null) {
+                result.put(hashKeys.get(i), null);
+            } else if (String.class.isAssignableFrom(clazz)) {
+                result.put(hashKeys.get(i), (T) value);
+            } else {
+                result.put(hashKeys.get(i), getComplex(value, clazz));
+            }
+        }
+        return result;
+    }
+
+    @Override
     public <T> Map<String, T> getAllMapForHash(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
         CacheUtil.checkNotBlank(redisKeyBuild);
         String key = redisKeyBuild.getRelKey();
@@ -376,6 +400,15 @@ public class RedisCacheImpl implements RedisCache {
         String key = redisKeyBuild.getRelKey();
         String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
         return redisTemplate.opsForList().leftPush(key, jsonValue);
+    }
+
+    @Override
+    public Long rightPushForList(RedisKeyBuild redisKeyBuild, Object value) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        CacheUtil.checkNotEmpty(value);
+        String key = redisKeyBuild.getRelKey();
+        String jsonValue = value instanceof String ? (String) value : JSON.toJSONString(value);
+        return redisTemplate.opsForList().rightPush(key, jsonValue);
     }
 
     @Override
@@ -413,6 +446,16 @@ public class RedisCacheImpl implements RedisCache {
             return Objects.requireNonNullElse(removed, 0L);
         }
         return removeByParsedEquality(key, value, count);
+    }
+
+    @Override
+    public void expire(RedisKeyBuild redisKeyBuild, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        long seconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
+        if (seconds <= 0) {
+            seconds = FALLBACK_TTL_SECONDS;
+        }
+        redisTemplate.expire(redisKeyBuild.getRelKey(), seconds, TimeUnit.SECONDS);
     }
 
     private Long removeByParsedEquality(String key, Object value, long count) {
@@ -473,6 +516,13 @@ public class RedisCacheImpl implements RedisCache {
         CacheUtil.checkNotEmpty(keys);
         List<String> batchKey = CacheUtil.getBatchKey(keys);
         redisTemplate.delete(batchKey);
+    }
+
+    @Override
+    public void unlink(Collection<RedisKeyBuild> keys) {
+        CacheUtil.checkNotEmpty(keys);
+        List<String> batchKey = CacheUtil.getBatchKey(keys);
+        redisTemplate.unlink(batchKey);
     }
 
     private static void warnInvalidTtl(String key, long ttl) {

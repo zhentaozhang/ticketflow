@@ -85,9 +85,19 @@ rules:
           complex:
             shardingColumns: order_number
             shardingAlgorithmName: table-order-complex-2t
+      d_order_program_sync:
+        actualDataNodes: ds_$->{0..1}.d_order_program_sync_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: order_number
+            shardingAlgorithmName: database-order-complex
+        tableStrategy:
+          complex:
+            shardingColumns: order_number
+            shardingAlgorithmName: table-order-complex-2t
     bindingTables:
       - d_order, d_order_ticket_user, d_order_ticket_user_record, d_order_refund_apply, d_ticket
-      - d_order_program
+      - d_order_program, d_order_program_sync
     shardingAlgorithms:
       database-order-complex:
         type: CLASS_BASED

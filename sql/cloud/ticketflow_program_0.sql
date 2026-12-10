@@ -57,7 +57,8 @@ CREATE TABLE `d_program_0` (
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_group_id_idx` (`program_group_id`) USING BTREE,
-  KEY `issue_time_idx` (`issue_time`) USING BTREE
+  KEY `issue_time_idx` (`issue_time`) USING BTREE,
+  KEY `idx_program_list` (`program_status`,`prime`,`area_id`,`parent_program_category_id`,`high_heat`,`issue_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -123,7 +124,8 @@ CREATE TABLE `d_program_1` (
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_group_id_idx` (`program_group_id`) USING BTREE,
-  KEY `issue_time_idx` (`issue_time`) USING BTREE
+  KEY `issue_time_idx` (`issue_time`) USING BTREE,
+  KEY `idx_program_list` (`program_status`,`prime`,`area_id`,`parent_program_category_id`,`high_heat`,`issue_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -384,7 +386,8 @@ CREATE TABLE `d_ticket_category_0` (
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_ticket_category_program` (`program_id`,`status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目票档表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -409,7 +412,8 @@ CREATE TABLE `d_ticket_category_1` (
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_ticket_category_program` (`program_id`,`status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目票档表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -426,6 +430,7 @@ CREATE TABLE `d_order_lock_record_0` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
   `order_number` bigint NOT NULL COMMENT '订单号',
   `program_id` bigint NOT NULL COMMENT '节目表id',
+  `lock_status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:LOCKED 2:RELEASED 3:SOLD',
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
@@ -442,6 +447,7 @@ CREATE TABLE `d_order_lock_record_1` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
   `order_number` bigint NOT NULL COMMENT '订单号',
   `program_id` bigint NOT NULL COMMENT '节目表id',
+  `lock_status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:LOCKED 2:RELEASED 3:SOLD',
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',

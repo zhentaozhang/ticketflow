@@ -103,6 +103,12 @@ public interface RedisCache {
     void del(Collection<RedisKeyBuild> keys);
 
     /**
+     * 异步删除 key（Redis UNLINK）。用于座位三区等大 Hash，
+     * 避免 DEL 在大 key 上同步释放内存阻塞 Redis。
+     */
+    void unlink(Collection<RedisKeyBuild> keys);
+
+    /**
      * 设置缓存
      *
      * @param redisKeyBuild 缓存key
@@ -234,6 +240,22 @@ public interface RedisCache {
      */
     <T> List<T> multiGetForHash(RedisKeyBuild redisKeyBuild, List<String> hashKeys, Class<T> clazz);
 
+    /**
+     * 批量读取 Hash，保留每个 field 对应的 null 占位。
+     * <p>
+     * {@link #multiGetForHash(RedisKeyBuild, List, Class)} 会过滤 null，调用方无法判断
+     * “座位不存在”和“返回列表被截断”；需要逐座位判断锁定/目标区的场景必须用本方法。
+     *
+     * @param redisKeyBuild key
+     * @param hashKeys      需要读取的 field 列表
+     * @param clazz         值类型
+     * @param <T>           泛型
+     * @return field -> value；field 不存在时 value 为 null
+     */
+    <T> Map<String, T> multiGetForHashWithNulls(RedisKeyBuild redisKeyBuild,
+                                                 List<String> hashKeys,
+                                                 Class<T> clazz);
+
 
     /**
      * 谨慎使用！
@@ -279,6 +301,12 @@ public interface RedisCache {
     Long leftPushForList(RedisKeyBuild redisKeyBuild, Object value);
 
     /**
+     * List 从右边放入元素。配合 {@code range(0, n)} 使用可形成 FIFO 补偿队列，
+     * 避免高频写入时老记录长期排在队尾得不到处理。
+     */
+    Long rightPushForList(RedisKeyBuild redisKeyBuild, Object value);
+
+    /**
      * 获取列表指定范围内的元素
      *
      * @param redisKeyBuild 缓存key
@@ -308,6 +336,11 @@ public interface RedisCache {
      * @return 移除的元素个数
      */
     Long removeForList(RedisKeyBuild redisKeyBuild, Object value, long count);
+
+    /**
+     * 给 key 设置过期时间。用于补偿队列等临时结构，避免长期积压后无限占用 Redis 内存。
+     */
+    void expire(RedisKeyBuild redisKeyBuild, long ttl, TimeUnit timeUnit);
 
     /**
      * 执行 Lua 脚本。

@@ -148,15 +148,23 @@ public class CreateOrderConsumer {
             });
             log.info("消费到kafka的创建订单消息延迟时间大于了 {} 毫秒 此订单消息被丢弃 订单号 : {} 座位信息 : {}",
                     delayTime, orderCreateMq.getOrderNumber(), JSON.toJSONString(seatMap));
-            //释放该订单在 Redis 中锁定的座位，避免座位永久锁死
+            // 释放该订单在 Redis 中锁定的座位，避免座位永久锁死。
+            // 已释放时写 resourceReleased=true 的 DISCARD_ORDER，定时任务只做清理，不再重复释放。
+            boolean released = false;
             try {
-                orderService.rollbackProgramSeatByDiscard(orderCreateMq);
+                released = orderService.rollbackProgramSeatByDiscard(orderCreateMq);
             } catch (Exception rollbackException) {
                 log.error("丢弃订单回滚Redis座位失败 订单号 : {}", orderCreateMq.getOrderNumber(), rollbackException);
             }
+            orderService.removePendingOrder(orderCreateMq);
             // 丢弃留痕（含 Prometheus 计数）：这是"用户已不等、我们主动放弃"这条路径，
             // 与"处理失败"共用同一个留痕入口，靠 reason 区分
-            discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY, "消费延迟");
+            boolean durable = discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY,
+                    "消费延迟", released);
+            if (!durable) {
+                // Redis 与 Kafka 都失败时不能正常返回，否则 offset 提交会永久丢掉这条丢弃记录。
+                throw new IllegalStateException("消费延迟丢弃记录未能持久化，拒绝提交 offset");
+            }
             return;
         }
 

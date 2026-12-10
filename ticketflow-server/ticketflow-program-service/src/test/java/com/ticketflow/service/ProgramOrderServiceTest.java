@@ -639,6 +639,7 @@ class ProgramOrderServiceTest {
             when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L, 12345L);
+            when(uidGenerator.getOrderNumber(USER_ID)).thenReturn(1001L);
 
             List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
             ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
@@ -683,6 +684,7 @@ class ProgramOrderServiceTest {
             when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L, 12345L);
+            when(uidGenerator.getOrderNumber(USER_ID)).thenReturn(1001L);
 
             List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
             ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
@@ -699,9 +701,8 @@ class ProgramOrderServiceTest {
                 return null;
             }).when(createOrderSend).sendMessage(anyString(), any(), any());
 
-            // 回滚守卫：发送失败回调先确认座位仍在锁定集合（PENDING 已回滚时跳过，避免余票二次回补）
-            when(redisCache.multiGetForHash(any(), anyList(), any())).thenReturn(
-                    List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
+            // 回滚守卫：发送失败回调先确认座位仍归属于当前 orderNumber
+            when(redisCache.getForHash(any(), anyString(), eq(String.class))).thenReturn("1001");
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue()));
@@ -778,7 +779,7 @@ class ProgramOrderServiceTest {
 
             assertNotNull(result);
             // 降级路径：写入 PENDING 待确认队列（不做缓存回滚，回滚由 A2 对账任务裁决）
-            verify(redisCache).leftPushForList(pendingKeyCaptor.capture(), pendingCaptor.capture());
+            verify(redisCache).rightPushForList(pendingKeyCaptor.capture(), pendingCaptor.capture());
             assertEquals(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, PROGRAM_ID),
                     pendingKeyCaptor.getValue());
             assertEquals(result, String.valueOf(pendingCaptor.getValue().getOrderCreateMq().getOrderNumber()));
@@ -798,10 +799,10 @@ class ProgramOrderServiceTest {
 
             java.lang.reflect.Method method = ProgramOrderService.class
                     .getDeclaredMethod("rollbackProgramCache",
-                            Long.class, List.class, OrderStatus.class);
+                            Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
             java.lang.reflect.InvocationTargetException ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
-                    () -> method.invoke(programOrderService, PROGRAM_ID, seats, OrderStatus.PAY));
+                    () -> method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.PAY));
             assertInstanceOf(TicketFlowFrameException.class, ex.getCause());
             assertEquals(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
                     ((TicketFlowFrameException) ex.getCause()).getCode());
@@ -813,9 +814,9 @@ class ProgramOrderServiceTest {
 
             java.lang.reflect.Method method = ProgramOrderService.class
                     .getDeclaredMethod("rollbackProgramCache",
-                            Long.class, List.class, OrderStatus.class);
+                            Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            method.invoke(programOrderService, PROGRAM_ID, seats, OrderStatus.NO_PAY);
+            method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY);
 
             ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), dataCaptor.capture());
@@ -830,9 +831,9 @@ class ProgramOrderServiceTest {
 
             java.lang.reflect.Method method = ProgramOrderService.class
                     .getDeclaredMethod("rollbackProgramCache",
-                            Long.class, List.class, OrderStatus.class);
+                            Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            method.invoke(programOrderService, PROGRAM_ID, seats, OrderStatus.CANCEL);
+            method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
         }

@@ -3,6 +3,7 @@ package com.ticketflow.controller;
 import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.TicketVerifyDto;
 import com.ticketflow.service.TicketService;
+import com.ticketflow.threadlocal.RequestIdentity;
 import com.ticketflow.vo.TicketVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,13 +31,16 @@ public class TicketController {
     @Operation(summary = "查询订单票据")
     @PostMapping("/list")
     public ApiResponse<List<TicketVo>> list(@RequestBody @Valid TicketListRequest request) {
-        return ApiResponse.ok(ticketService.listByOrder(request.getOrderNumber()));
+        return ApiResponse.ok(ticketService.listByOrder(request.getOrderNumber(),
+                RequestIdentity.requireUserId()));
     }
 
     @Operation(summary = "核销票据")
     @PostMapping("/verify")
     public ApiResponse<TicketVo> verify(@RequestBody @Valid TicketVerifyDto ticketVerifyDto) {
-        return ApiResponse.ok(ticketService.verify(ticketVerifyDto));
+        // 核销人只认网关注入身份，忽略客户端可伪造的 verifyBy 请求字段。
+        String authenticatedOperator = String.valueOf(RequestIdentity.requireUserId());
+        return ApiResponse.ok(ticketService.verify(ticketVerifyDto, authenticatedOperator));
     }
 
     /**

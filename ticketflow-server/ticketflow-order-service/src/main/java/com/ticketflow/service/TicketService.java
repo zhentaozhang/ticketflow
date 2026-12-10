@@ -15,18 +15,13 @@ import com.ticketflow.toolkit.UidGenerator;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.vo.TicketVo;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
@@ -37,7 +32,7 @@ import java.util.Set;
 /**
  * 出票与核销（T3-2）。
  * <p>
- * 票面二维码 = base64url(ticketNo|orderNumber|HMAC-SHA256(secret, ticketNo|orderNumber))。
+ * 票面二维码 = base64url(keyId|ticketNo|orderNumber|HMAC-SHA256(secret, keyId|ticketNo|orderNumber))。
  * 核销端必须先验签再查库，签名不对直接拒绝——这样即使有人构造票号，也伪造不出有效票面。
  * 核销走状态 CAS（1→2），重复扫码按幂等成功返回，不会把一张票核销两次。
  */
@@ -45,8 +40,6 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class TicketService {
-
-    private static final String HMAC_ALGORITHM = "HmacSHA256";
 
     private static final int VERIFY_STATUS_UNUSED = 1;
 
@@ -58,16 +51,7 @@ public class TicketService {
     private final OrderMapper orderMapper;
     private final UidGenerator uidGenerator;
     private final MeterRegistry meterRegistry;
-
-    @Value("${ticketflow.ticket.hmac-secret:ticketflow-dev-secret-change-me}")
-    private String hmacSecret;
-
-    @PostConstruct
-    void warnDefaultSecret() {
-        if ("ticketflow-dev-secret-change-me".equals(hmacSecret)) {
-            log.warn("票面 HMAC 使用默认密钥，生产环境必须通过 ticketflow.ticket.hmac-secret 覆盖");
-        }
-    }
+    private final TicketSigningKeyProvider signingKeyProvider;
 
     /**
      * 支付成功后出票。按 (orderNumber, seatId) 去重，重复调用不会重复出票。
@@ -119,25 +103,34 @@ public class TicketService {
     /**
      * 核销：验签 → 查票 → 状态 CAS。已核销的重复扫码按幂等成功返回。
      */
-    public TicketVo verify(TicketVerifyDto ticketVerifyDto) {
+    /**
+     * 核销入口。操作人必须来自网关注入身份，不能信任请求体里的 verifyBy。
+     */
+    public TicketVo verify(TicketVerifyDto ticketVerifyDto, String authenticatedOperator) {
         String decoded = decodeQrCode(ticketVerifyDto.getQrCode());
         String[] parts = decoded.split("\\|");
-        if (parts.length != 3) {
+        if (parts.length != 3 && parts.length != 4) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
+        boolean keyed = parts.length == 4;
+        String keyId = keyed ? parts[0] : null;
         Long ticketNo;
         Long orderNumber;
         try {
-            ticketNo = Long.valueOf(parts[0]);
-            orderNumber = Long.valueOf(parts[1]);
+            ticketNo = Long.valueOf(keyed ? parts[1] : parts[0]);
+            orderNumber = Long.valueOf(keyed ? parts[2] : parts[1]);
         } catch (NumberFormatException e) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
-        String expected = sign(ticketNo, orderNumber);
-        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                parts[2].getBytes(StandardCharsets.UTF_8))) {
+        String signature = keyed ? parts[3] : parts[2];
+        boolean signatureValid = keyed
+                ? signingKeyProvider.verify(keyId, ticketNo, orderNumber, signature)
+                : signingKeyProvider.verifyLegacy(ticketNo, orderNumber, signature);
+        if (!signatureValid) {
             BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
                     Metrics.RESULT, "signature_invalid");
+            log.warn("TICKET_VERIFY_AUDIT result=signature_invalid ticketNo={} orderNumber={} operator={}",
+                    ticketNo, orderNumber, authenticatedOperator);
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
 
@@ -149,12 +142,16 @@ public class TicketService {
             throw new TicketFlowFrameException(BaseCode.TICKET_NOT_EXIST);
         }
         if (Objects.equals(ticket.getVerifyStatus(), VERIFY_STATUS_VOID)) {
+            log.warn("TICKET_VERIFY_AUDIT result=void ticketNo={} orderNumber={} operator={}",
+                    ticketNo, orderNumber, authenticatedOperator);
             throw new TicketFlowFrameException(BaseCode.TICKET_ALREADY_VERIFIED.getCode(), "票已作废");
         }
         if (Objects.equals(ticket.getVerifyStatus(), VERIFY_STATUS_USED)) {
             // 重复扫码：幂等成功，前端可展示"已核销"
             BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
                     Metrics.RESULT, Metrics.RESULT_IDEMPOTENT);
+            log.info("TICKET_VERIFY_AUDIT result=idempotent ticketNo={} orderNumber={} operator={}",
+                    ticketNo, orderNumber, authenticatedOperator);
             return toVo(ticket);
         }
         int rows = ticketMapper.update(null, Wrappers.lambdaUpdate(Ticket.class)
@@ -163,19 +160,25 @@ public class TicketService {
                 .eq(Ticket::getVerifyStatus, VERIFY_STATUS_UNUSED)
                 .set(Ticket::getVerifyStatus, VERIFY_STATUS_USED)
                 .set(Ticket::getVerifyTime, DateUtils.now())
-                .set(Ticket::getVerifyBy, ticketVerifyDto.getVerifyBy()));
+                .set(Ticket::getVerifyBy, authenticatedOperator));
         if (rows <= 0) {
             // 并发核销：另一台闸机先成功，按幂等成功返回
             Ticket latest = ticketMapper.selectOne(Wrappers.lambdaQuery(Ticket.class)
                     .eq(Ticket::getOrderNumber, orderNumber)
                     .eq(Ticket::getTicketNo, ticketNo));
             if (Objects.nonNull(latest) && Objects.equals(latest.getVerifyStatus(), VERIFY_STATUS_USED)) {
+                log.info("TICKET_VERIFY_AUDIT result=concurrent_idempotent ticketNo={} orderNumber={} operator={}",
+                        ticketNo, orderNumber, authenticatedOperator);
                 return toVo(latest);
             }
+            log.warn("TICKET_VERIFY_AUDIT result=concurrent_rejected ticketNo={} orderNumber={} operator={}",
+                    ticketNo, orderNumber, authenticatedOperator);
             throw new TicketFlowFrameException(BaseCode.TICKET_ALREADY_VERIFIED);
         }
         BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
+        log.info("TICKET_VERIFY_AUDIT result=success ticketNo={} orderNumber={} operator={}",
+                ticketNo, orderNumber, authenticatedOperator);
         return toVo(ticketMapper.selectOne(Wrappers.lambdaQuery(Ticket.class)
                 .eq(Ticket::getOrderNumber, orderNumber)
                 .eq(Ticket::getTicketNo, ticketNo)));
@@ -185,13 +188,29 @@ public class TicketService {
      * 查询订单下所有票（用户端展示/闸机补票）。
      */
     public List<TicketVo> listByOrder(Long orderNumber) {
+        return listByOrder(orderNumber, null);
+    }
+
+    /**
+     * 查询订单票据。带 userId 时强制校验订单归属，防止仅凭订单号读取有效入场二维码。
+     */
+    public List<TicketVo> listByOrder(Long orderNumber, Long userId) {
+        if (userId != null) {
+            Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                    .eq(Order::getOrderNumber, orderNumber));
+            if (Objects.isNull(order) || !Objects.equals(order.getUserId(), userId)) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
+            }
+        }
         List<Ticket> tickets = ticketMapper.selectList(Wrappers.lambdaQuery(Ticket.class)
                 .eq(Ticket::getOrderNumber, orderNumber));
         return tickets.stream().map(this::toVo).toList();
     }
 
     private String buildQrCode(Long ticketNo, Long orderNumber) {
-        String payload = ticketNo + "|" + orderNumber + "|" + sign(ticketNo, orderNumber);
+        String keyId = signingKeyProvider.activeKeyId();
+        String payload = keyId + "|" + ticketNo + "|" + orderNumber + "|"
+                + signingKeyProvider.sign(keyId, ticketNo, orderNumber);
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
     }
@@ -200,22 +219,6 @@ public class TicketService {
         try {
             return new String(Base64.getUrlDecoder().decode(qrCode), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
-        }
-    }
-
-    private String sign(Long ticketNo, Long orderNumber) {
-        try {
-            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(hmacSecret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM));
-            byte[] digest = mac.doFinal((ticketNo + "|" + orderNumber).getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            log.error("票面签名失败 ticketNo : {}", ticketNo, e);
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
     }

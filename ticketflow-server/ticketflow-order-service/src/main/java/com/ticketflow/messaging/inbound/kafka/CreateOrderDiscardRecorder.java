@@ -2,6 +2,7 @@ package com.ticketflow.messaging.inbound.kafka;
 
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.core.SpringUtil;
 import com.ticketflow.domain.DiscardOrder;
 import com.ticketflow.domain.OrderCreateMq;
 import com.ticketflow.enums.DiscardOrderReason;
@@ -9,12 +10,15 @@ import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import io.micrometer.core.instrument.MeterRegistry;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.stereotype.Component;
 
+import java.util.concurrent.TimeUnit;
 import java.util.Objects;
 
 /**
@@ -30,26 +34,78 @@ import java.util.Objects;
  */
 @Slf4j
 @Component
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class CreateOrderDiscardRecorder implements ConsumerRecordRecoverer {
 
     private final RedisCache redisCache;
 
     private final MeterRegistry meterRegistry;
 
+    private final KafkaTemplate<String, String> kafkaTemplate;
+
+    @Value("${ticketflow.kafka.discard-dlq-topic:create_order_dlq}")
+    private String discardDlqTopic;
+
     /**
      * 写入丢弃记录 + 上报指标。
      * 记录里带完整的建单消息，对账任务据此做幂等回滚。
      */
-    public void record(OrderCreateMq orderCreateMq, DiscardOrderReason reason, String errorMsg) {
-        redisCache.leftPushForList(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, orderCreateMq.getProgramId()),
-                new DiscardOrder(orderCreateMq, reason.getCode(), errorMsg));
+    public boolean record(OrderCreateMq orderCreateMq, DiscardOrderReason reason, String errorMsg) {
+        return record(orderCreateMq, reason, errorMsg, false);
+    }
+
+    public boolean record(OrderCreateMq orderCreateMq, DiscardOrderReason reason, String errorMsg,
+                          boolean resourceReleased) {
+        RedisKeyBuild key = RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, orderCreateMq.getProgramId());
+        DiscardOrder discardOrder = new DiscardOrder(orderCreateMq, reason.getCode(), errorMsg, resourceReleased);
+        boolean redisWritten = false;
+        boolean kafkaWritten = false;
+        try {
+            redisCache.rightPushForList(key, discardOrder);
+            redisCache.expire(key, 7, TimeUnit.DAYS);
+            redisWritten = true;
+        } catch (Exception e) {
+            log.error("写入 DISCARD_ORDER Redis 失败，转 Kafka 丢弃死信 orderNumber : {}",
+                    orderCreateMq.getOrderNumber(), e);
+        }
+        try {
+            kafkaTemplate.send(SpringUtil.getPrefixDistinctionName() + "-" + discardDlqTopic,
+                            String.valueOf(orderCreateMq.getOrderNumber()), JSON.toJSONString(discardOrder))
+                    .get(3, TimeUnit.SECONDS);
+            kafkaWritten = true;
+        } catch (Exception e) {
+            if (!redisWritten) {
+                log.error("DISCARD_ORDER Redis 与 Kafka DLQ 均写入失败，消息可能丢失 orderNumber : {}",
+                        orderCreateMq.getOrderNumber(), e);
+            } else {
+                log.warn("DISCARD_ORDER Kafka DLQ 写入失败，但 Redis 已留痕 orderNumber : {}",
+                        orderCreateMq.getOrderNumber(), e);
+            }
+        }
+        boolean durable = redisWritten || kafkaWritten;
+        if (!durable) {
+            meterRegistry.counter(Metrics.ORDER_DISCARD_PERSIST_FAIL_TOTAL).increment();
+        }
+        markProgramReconciliationDirty(orderCreateMq.getProgramId());
         // 只保留 reason 标签：programId 无界，作为 Prometheus 标签会导致时间线爆炸。
         // 需要按节目定位丢弃原因时，从 DISCARD_ORDER 记录里取（key 已带 programId）。
         meterRegistry.counter(Metrics.ORDER_CREATE_FAIL_TOTAL,
                         Metrics.REASON, reasonMetric(reason))
                 .increment();
+        return durable;
+    }
+
+    private void markProgramReconciliationDirty(Long programId) {
+        if (programId == null) {
+            return;
+        }
+        try {
+            redisCache.putHash(RedisKeyBuild.createRedisKey(
+                            RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY),
+                    String.valueOf(programId), "1", 7, TimeUnit.DAYS);
+        } catch (Exception e) {
+            log.warn("登记待对账节目失败 programId : {}", programId, e);
+        }
     }
 
     /**
@@ -77,10 +133,16 @@ public class CreateOrderDiscardRecorder implements ConsumerRecordRecoverer {
             return;
         }
         try {
-            record(orderCreateMq, DiscardOrderReason.CREATE_ORDER_FAIL, e.getMessage());
+            if (!record(orderCreateMq, DiscardOrderReason.CREATE_ORDER_FAIL, e.getMessage())) {
+                throw new IllegalStateException("DISCARD_ORDER 与 Kafka DLQ 均写入失败，拒绝提交 offset");
+            }
             log.error("建单消息重试穷尽，已写入丢弃记录等待对账回滚 订单号 : {}", orderCreateMq.getOrderNumber(), e);
         } catch (Exception recordException) {
-            log.error("写入丢弃记录失败 需人工处理 订单号 : {}", orderCreateMq.getOrderNumber(), recordException);
+            // 不能静默提交 offset：让 ErrorHandler 感知恢复失败，避免消息永久丢失。
+            log.error("写入丢弃记录失败，拒绝提交 offset 订单号 : {}", orderCreateMq.getOrderNumber(), recordException);
+            throw recordException instanceof RuntimeException runtimeException
+                    ? runtimeException
+                    : new IllegalStateException("写入丢弃记录失败", recordException);
         }
     }
 

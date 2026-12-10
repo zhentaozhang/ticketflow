@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.base.BusinessThreadPool;
-import com.ticketflow.redis.stream.RedisStreamPushHandler;
 import com.ticketflow.client.BaseDataClient;
 import com.ticketflow.client.OrderClient;
 import com.ticketflow.client.UserClient;
@@ -39,11 +38,11 @@ import com.ticketflow.entity.ProgramJoinShowTime;
 import com.ticketflow.entity.OrderLockRecord;
 import com.ticketflow.entity.ProgramShowTime;
 import com.ticketflow.entity.Seat;
-import com.ticketflow.entity.TicketCategory;
 import com.ticketflow.entity.TicketCategoryAggregate;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.enums.CompositeCheckType;
+import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
@@ -63,9 +62,8 @@ import com.ticketflow.redisson.repeatexecutelimit.annotion.RepeatExecuteLimit;
 import com.ticketflow.cache.LocalCacheProgram;
 import com.ticketflow.cache.LocalCacheProgramCategory;
 import com.ticketflow.cache.LocalCacheProgramGroup;
-import com.ticketflow.cache.LocalCacheProgramShowTime;
-import com.ticketflow.cache.LocalCacheTicketCategory;
 import com.ticketflow.service.enums.ProgramTimeType;
+import com.ticketflow.service.enums.OrderLockStatus;
 import com.ticketflow.search.ProgramEs;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.threadlocal.BaseParameterHolder;
@@ -144,13 +142,11 @@ public class ProgramService {
     private final ProgramCategoryService programCategoryService;
     private final ProgramEs programEs;
     private final ServiceLockTool serviceLockTool;
-    private final RedisStreamPushHandler redisStreamPushHandler;
     private final LocalCacheProgram localCacheProgram;
     private final LocalCacheProgramGroup localCacheProgramGroup;
     private final LocalCacheProgramCategory localCacheProgramCategory;
-    private final LocalCacheProgramShowTime localCacheProgramShowTime;
-    private final LocalCacheTicketCategory localCacheTicketCategory;
     private final CompositeContainer compositeContainer;
+    private final ProgramCacheInvalidationService cacheInvalidationService;
     private final SingleFlight singleFlight = new SingleFlight();
 
     /**
@@ -687,14 +683,25 @@ public class ProgramService {
         }
 
         Long orderNumber = reduceRemainNumberDto.getOrderNumber();
-        // 幂等核验：若同一订单号由于网络超时触发重试，且本单已成功锁定过 DB，直接返回 true，防止抛 40011 错误误弃订单。
-        // 凭据优先读 DB：DB 记录与座位状态在同一个事务里，天然不存在 Redis 那种"先写凭据后提交失败"的窗口。
-        if (orderNumber != null && orderLockRecordMapper.selectCount(Wrappers.lambdaQuery(OrderLockRecord.class)
-                .eq(OrderLockRecord::getProgramId, reduceRemainNumberDto.getProgramId())
-                .eq(OrderLockRecord::getOrderNumber, orderNumber)) > 0) {
-            log.info("检测到订单锁定重试请求，DB 凭据匹配，直接幂等返回成功 orderNumber: {}", orderNumber);
-            writeLockRecordRedisAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber);
-            return Boolean.TRUE;
+        // 幂等核验必须看状态，不能只看记录是否存在：
+        // - LOCKED：上一次已经锁成功，直接幂等返回；
+        // - RELEASED：上一次建单失败并回滚过座位，本次必须重新锁；
+        // - SOLD：座位已经进入支付终态，不允许再锁。
+        OrderLockRecord existingLockRecord = findOrderLockRecord(
+                reduceRemainNumberDto.getProgramId(), orderNumber);
+        if (existingLockRecord != null) {
+            Integer lockStatus = existingLockRecord.getLockStatus();
+            if (Objects.equals(lockStatus, OrderLockStatus.LOCKED.getCode())) {
+                log.info("检测到订单锁定重试请求，DB 凭据为 LOCKED，直接幂等返回成功 orderNumber: {}", orderNumber);
+                writeLockRecordRedisAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber);
+                writeSeatOwnerAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber, seatIdList);
+                return Boolean.TRUE;
+            }
+            if (Objects.equals(lockStatus, OrderLockStatus.SOLD.getCode())) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+            }
+            // RELEASED：继续执行下面的真实锁座，成功后把记录恢复为 LOCKED。
+            log.info("订单锁座记录为 RELEASED，重新执行锁座 orderNumber: {}", orderNumber);
         }
 
         // MyBatis Plus LambdaQueryWrapper：用面向对象方式拼 WHERE 条件，避免写死字符串字段名
@@ -743,13 +750,23 @@ public class ProgramService {
             throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
         }
         if (orderNumber != null) {
-            // 与座位锁定同事务落 DB：事务回滚则记录不存在，事务提交则重试一定能查到。
-            OrderLockRecord lockRecord = new OrderLockRecord();
-            lockRecord.setOrderNumber(orderNumber);
-            lockRecord.setProgramId(reduceRemainNumberDto.getProgramId());
-            orderLockRecordMapper.insert(lockRecord);
+            // 与座位锁定同事务落 DB：事务回滚则记录状态不会改变，事务提交则重试能读到真实状态。
+            if (existingLockRecord == null) {
+                OrderLockRecord lockRecord = new OrderLockRecord();
+                lockRecord.setOrderNumber(orderNumber);
+                lockRecord.setProgramId(reduceRemainNumberDto.getProgramId());
+                lockRecord.setLockStatus(OrderLockStatus.LOCKED.getCode());
+                orderLockRecordMapper.insert(lockRecord);
+            } else {
+                orderLockRecordMapper.update(null, Wrappers.lambdaUpdate(OrderLockRecord.class)
+                        .eq(OrderLockRecord::getProgramId, reduceRemainNumberDto.getProgramId())
+                        .eq(OrderLockRecord::getOrderNumber, orderNumber)
+                        .set(OrderLockRecord::getLockStatus, OrderLockStatus.LOCKED.getCode())
+                        .set(OrderLockRecord::getEditTime, DateUtils.now()));
+            }
             // Redis 只作为跨服务（order-service PENDING 裁决）的快速信号，提交后再写。
             writeLockRecordRedisAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber);
+            writeSeatOwnerAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber, seatIdList);
         }
         return true;
     }
@@ -815,6 +832,57 @@ public class ProgramService {
         }
         Integer orderVersion = programOperateDataDto.getOrderVersion();
         Integer targetSellStatus = programOperateDataDto.getSellStatus();
+        Long orderNumber = programOperateDataDto.getOrderNumber();
+        Integer operateStatusCode = programOperateDataDto.getOperateStatus();
+        OrderStatus operateStatus = operateStatusCode == null ? null : OrderStatus.getRc(operateStatusCode);
+        boolean targetSold = Objects.equals(targetSellStatus, SellStatus.SOLD.getCode());
+        if (operateStatusCode != null && operateStatus == null) {
+            throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+        }
+        if (operateStatus != null) {
+            // 显式操作类型必须和目标座位状态一致，避免调用方把退款/取消参数传反。
+            if (targetSold && !Objects.equals(operateStatus, OrderStatus.PAY)) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+            }
+            if (!targetSold && Objects.equals(operateStatus, OrderStatus.PAY)) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+            }
+        }
+        boolean v2Order = ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion);
+        OrderLockRecord lockRecord = v2Order && orderNumber != null
+                ? findOrderLockRecord(programOperateDataDto.getProgramId(), orderNumber)
+                : null;
+        boolean refunding = false;
+        if (lockRecord != null) {
+            int lockStatus = lockRecord.getLockStatus() == null
+                    ? OrderLockStatus.LOCKED.getCode() : lockRecord.getLockStatus();
+            if (targetSold && lockStatus == OrderLockStatus.SOLD.getCode()) {
+                return true;
+            }
+            if (!targetSold && lockStatus == OrderLockStatus.RELEASED.getCode()) {
+                return true;
+            }
+            if (targetSold && lockStatus != OrderLockStatus.LOCKED.getCode()) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+            }
+            // 已支付退款的座位在锁座记录里是 SOLD，目标是 NO_SOLD。
+            // 这是合法的 SOLD → RELEASED 迁移，不能按未支付取消的 LOCK 守卫拒绝。
+            // 迁移脚本给历史锁座记录补的默认值是 LOCKED，因此还要按座位实际状态兜底识别：
+            // 只要票已经 SOLD，本次 NO_SOLD 目标就是退款回迁，而不是未支付取消。
+            boolean inferredRefund = lockStatus == OrderLockStatus.SOLD.getCode()
+                    || seatList.stream().anyMatch(seat ->
+                    Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode()));
+            refunding = !targetSold && (Objects.equals(operateStatus, OrderStatus.REFUND)
+                    || (operateStatus == null && inferredRefund));
+        } else if (!targetSold && Objects.equals(operateStatus, OrderStatus.REFUND)) {
+            // 历史数据可能没有锁座记录，但显式退款仍应允许回迁。
+            refunding = true;
+        } else if (v2Order && orderNumber != null) {
+            // 新链路所有 V2 订单都应该有锁座记录；缺失说明是历史数据或数据被清理。
+            // 不直接失败，避免支付/取消因一条旧数据永久卡死，但记录告警供巡检。
+            log.warn("节目数据操作缺少订单锁座记录，按历史数据继续 programId : {} orderNumber : {} targetSellStatus : {}",
+                    programOperateDataDto.getProgramId(), orderNumber, targetSellStatus);
+        }
 
         // 幂等防御：若所有待操作座位均已处于目标状态（支付目标为 SOLD / 取消目标为 NO_SOLD），
         // 说明前序调用已成功落库并完成了库存增减（或为网络抖动/MQ 重试请求），直接幂等返回 true。
@@ -828,6 +896,7 @@ public class ProgramService {
         if (allTarget) {
             log.info("operateProgramData 座位已全部处于目标状态，触发幂等返回成功 programId : {} orderVersion : {} targetSellStatus : {} seatIdList : {}",
                     programOperateDataDto.getProgramId(), orderVersion, targetSellStatus, seatIdList);
+            updateOrderLockRecordStatus(lockRecord, targetSellStatus);
             return true;
         }
 
@@ -851,20 +920,57 @@ public class ProgramService {
             seatMapper.update(updateSeat, seatLambdaUpdateWrapper);
             // 逐票档扣减/归还库存：复用带 remain_number 下限保护的单条 SQL，
             // 逐票档调用，不能用 `<foreach>` 拼接多条 UPDATE（多票档时是非法 SQL）。
-            for (TicketCategoryCountDto ticketCategoryCountDto : programOperateDataDto.getTicketCategoryCountDtoList()) {
-                int affected = toSold
-                        ? ticketCategoryMapper.reduceRemainNumber(ticketCategoryCountDto.getCount(),
-                                ticketCategoryCountDto.getTicketCategoryId(), programOperateDataDto.getProgramId())
-                        : ticketCategoryMapper.increaseRemainNumber(ticketCategoryCountDto.getCount(),
-                                ticketCategoryCountDto.getTicketCategoryId(), programOperateDataDto.getProgramId());
-                if (affected <= 0) {
-                    throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
+            if (toSold) {
+                for (TicketCategoryCountDto ticketCategoryCountDto : programOperateDataDto.getTicketCategoryCountDtoList()) {
+                    int affected = ticketCategoryMapper.reduceRemainNumber(ticketCategoryCountDto.getCount(),
+                            ticketCategoryCountDto.getTicketCategoryId(), programOperateDataDto.getProgramId());
+                    if (affected <= 0) {
+                        throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
+                    }
+                }
+            } else {
+                // V1 取消同样只回补真正迁移的座位，避免部分重试时按请求 count 重复加库存。
+                Map<Long, Long> transitionCountMap = seatList.stream()
+                        .filter(seat -> !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode()))
+                        .collect(Collectors.groupingBy(Seat::getTicketCategoryId, Collectors.counting()));
+                for (TicketCategoryCountDto ticketCategoryCountDto : programOperateDataDto.getTicketCategoryCountDtoList()) {
+                    long transitionCount = transitionCountMap.getOrDefault(
+                            ticketCategoryCountDto.getTicketCategoryId(), 0L);
+                    if (transitionCount <= 0) {
+                        continue;
+                    }
+                    int affected = ticketCategoryMapper.increaseRemainNumber(transitionCount,
+                            ticketCategoryCountDto.getTicketCategoryId(), programOperateDataDto.getProgramId());
+                    if (affected <= 0) {
+                        throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
+                    }
                 }
             }
         } else {
-            // V2：座位有 LOCK 中间态，必须从 LOCK→SOLD（支付）或 LOCK→NO_SOLD（取消）
+            // V2：支付只能是 LOCK→SOLD；未支付取消是 LOCK→NO_SOLD；
+            // 已支付退款是 SOLD→NO_SOLD（锁座记录状态为 SOLD）。
+            if (!targetSold && lockRecord == null) {
+                // 历史数据没有锁座记录时无法区分取消/退款：允许 LOCK 与 SOLD 两种源状态，
+                // 但下面只按“真正发生迁移的座位”回补库存，重复执行不会虚增。
+                refunding = Objects.equals(operateStatus, OrderStatus.REFUND)
+                        || (operateStatus == null && seatList.stream()
+                        .anyMatch(seat -> Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())));
+            }
             for (Seat seat : seatList) {
-                if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())) {
+                if (targetSold) {
+                    if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())) {
+                        throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_LOCK);
+                    }
+                    continue;
+                }
+                if (refunding) {
+                    if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
+                            && !Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())
+                            && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+                        throw new TicketFlowFrameException(BaseCode.SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD);
+                    }
+                } else if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
+                        && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
                     throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_LOCK);
                 }
             }
@@ -872,7 +978,7 @@ public class ProgramService {
             Seat updateSeat = new Seat();
             List<TicketCategoryCountDto> ticketCategoryCountDtoList = programOperateDataDto.getTicketCategoryCountDtoList();
             //订单支付成功的操作
-            if (Objects.equals(programOperateDataDto.getSellStatus(), SellStatus.SOLD.getCode())) {
+            if (targetSold) {
                 updateSeat.setSellStatus(SellStatus.SOLD.getCode());
                 LambdaUpdateWrapper<Seat> seatLambdaUpdateWrapper =
                         Wrappers.lambdaUpdate(Seat.class)
@@ -887,17 +993,27 @@ public class ProgramService {
                                 .eq(Seat::getProgramId, programOperateDataDto.getProgramId())
                                 .in(Seat::getId, seatIdList);
                 seatMapper.update(updateSeat, seatLambdaUpdateWrapper);
-                int updateRemainNumberCount = 0;
+                // 只回补本次真正发生状态迁移的座位。不能直接使用请求里的 count：
+                // 部分座位已经是 NO_SOLD 时（重试/重复消息），按 count 回补会虚增余票。
+                Map<Long, Long> transitionCountMap = seatList.stream()
+                        .filter(seat -> !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode()))
+                        .collect(Collectors.groupingBy(Seat::getTicketCategoryId, Collectors.counting()));
                 for (TicketCategoryCountDto ticketCategoryCountDto : ticketCategoryCountDtoList) {
-                    updateRemainNumberCount = updateRemainNumberCount + ticketCategoryMapper.increaseRemainNumber(
-                            ticketCategoryCountDto.getCount(), ticketCategoryCountDto.getTicketCategoryId(),
+                    long transitionCount = transitionCountMap.getOrDefault(
+                            ticketCategoryCountDto.getTicketCategoryId(), 0L);
+                    if (transitionCount <= 0) {
+                        continue;
+                    }
+                    int affected = ticketCategoryMapper.increaseRemainNumber(
+                            transitionCount, ticketCategoryCountDto.getTicketCategoryId(),
                             programOperateDataDto.getProgramId());
-                }
-                if (updateRemainNumberCount != ticketCategoryCountDtoList.size()) {
-                    throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
+                    if (affected <= 0) {
+                        throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
+                    }
                 }
             }
         }
+        updateOrderLockRecordStatus(lockRecord, targetSellStatus);
         return true;
     }
 
@@ -928,6 +1044,60 @@ public class ProgramService {
             seatSellStatusVoList.add(seatSellStatusVo);
         }
         return seatSellStatusVoList;
+    }
+
+    private OrderLockRecord findOrderLockRecord(Long programId, Long orderNumber) {
+        if (programId == null || orderNumber == null) {
+            return null;
+        }
+        return orderLockRecordMapper.selectOne(Wrappers.lambdaQuery(OrderLockRecord.class)
+                .eq(OrderLockRecord::getProgramId, programId)
+                .eq(OrderLockRecord::getOrderNumber, orderNumber));
+    }
+
+    private void updateOrderLockRecordStatus(OrderLockRecord lockRecord, Integer targetSellStatus) {
+        if (lockRecord == null || lockRecord.getId() == null) {
+            return;
+        }
+        int targetLockStatus = Objects.equals(targetSellStatus, SellStatus.SOLD.getCode())
+                ? OrderLockStatus.SOLD.getCode() : OrderLockStatus.RELEASED.getCode();
+        orderLockRecordMapper.update(null, Wrappers.lambdaUpdate(OrderLockRecord.class)
+                .eq(OrderLockRecord::getProgramId, lockRecord.getProgramId())
+                .eq(OrderLockRecord::getOrderNumber, lockRecord.getOrderNumber())
+                .set(OrderLockRecord::getLockStatus, targetLockStatus)
+                .set(OrderLockRecord::getEditTime, DateUtils.now()));
+    }
+
+    private void writeSeatOwnerAfterCommit(Long programId, Long orderNumber, List<Long> seatIdList) {
+        if (CollectionUtil.isEmpty(seatIdList)) {
+            return;
+        }
+        runAfterCommit(() -> {
+            try {
+                java.util.Map<String, String> owners = seatIdList.stream()
+                        .collect(Collectors.toMap(String::valueOf, ignored -> String.valueOf(orderNumber),
+                                (left, right) -> right));
+                redisCache.putHash(RedisKeyBuild.createRedisKey(
+                                RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId),
+                        owners, 1800, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                log.error("锁座成功后写 Redis 座位归属失败 programId : {} orderNumber : {}",
+                        programId, orderNumber, e);
+            }
+        });
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /**
@@ -1087,11 +1257,13 @@ public class ProgramService {
      * 确保当前用户对该节目的下单数量已缓存（Redis 缺失时 RPC 查询并回填）。
      * <p>
      * 详情页预热与下单校验共用同一份逻辑：TTL 与登录态对齐、`setIfAbsent` 防覆盖并发新值、
-     * 写入竞争失败时回读最新值。RPC 失败返回 0，由调用方按“无历史订单”处理。
+     * 写入竞争失败时回读最新值。RPC 失败必须 fail-closed（抛 CACHE_NOT_READY），
+     * 不能把“查不到限购历史”降级成“没有历史订单”，否则限购会被缓存抖动绕过。
      *
      * @param userId    用户 id
      * @param programId 节目 id
-     * @return 当前已缓存的账户下单数量；查询失败返回 0
+     * @return 当前已缓存的账户下单数量
+     * @throws TicketFlowFrameException 查询失败或缓存暂不可用时抛出，调用方必须拒绝下单
      */
     public int ensureAccountOrderCountCached(Long userId, Long programId) {
         RedisKeyBuild key = RedisKeyBuild.createRedisKey(RedisKeyManage.ACCOUNT_ORDER_COUNT, userId, programId);
@@ -1116,11 +1288,16 @@ public class ProgramService {
                 }
                 return count;
             }
-            log.warn("orderClient.accountOrderCount 调用失败 apiResponse : {}", JSON.toJSONString(apiResponse));
+            log.error("orderClient.accountOrderCount 调用失败，拒绝下单以避免限购 fail-open apiResponse : {}",
+                    JSON.toJSONString(apiResponse));
+            throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY);
         } catch (Exception e) {
             log.error("查询账户订单数量失败 userId : {} programId : {}", userId, programId, e);
+            if (e instanceof TicketFlowFrameException ticketFlowFrameException) {
+                throw ticketFlowFrameException;
+            }
+            throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY);
         }
-        return 0;
     }
 
     /**
@@ -1144,65 +1321,25 @@ public class ProgramService {
         return programCategoryService.getProgramCategory(programCategoryId);
     }
     /**
-     * 统一节目缓存失效：清理 Redis 集中缓存、当前实例本地缓存，并通过 Redis Stream 广播通知集群所有实例。
-     * <p>
-     * <b>当前没有任何调用方</b>：本服务只提供节目/座位/票档的读接口，节目数据的写入发生在服务之外
-     * （{@code programMapper} 在本服务只有 selectById/selectList/selectPage/selectHomeList）。
-     * 也就是说「写库 → 广播失效」这条链目前缺的是写入口，而不是这段逻辑本身。
-     * <p>
-     * 保留原因：一旦补上运营端写接口，失效必须走这里（清 Redis + 清本机 + 广播其它节点），
-     * 否则各节点的 {@code LocalCache} 只能等 {@code LocalCacheTtl.CACHE_TTL_CAP_SECONDS}（5 分钟）自然过期。
-     * 若确认不会再有写入口，可以把本方法连同 {@link #delRedisData}、{@code redisStreamPushHandler} 字段、
-     * {@code ProgramRedisStreamConsumer} 一并删除——那时这条广播链就彻底不需要了。
-     *
-     * @param programId 节目 id
+     * 事务提交后再失效元数据缓存，避免其他请求在事务提交前回源旧数据并重新填回。
      */
-    public void evictProgramCache(Long programId) {
-        Program program = programMapper.selectById(programId);
-        delRedisData(programId);
-        Long programGroupId = Objects.nonNull(program) ? program.getProgramGroupId() : null;
-        delLocalCache(programId, programGroupId);
-        String payload = Objects.nonNull(programGroupId) ? (programId + ":" + programGroupId) : String.valueOf(programId);
-        redisStreamPushHandler.push(payload);
+    public void evictProgramMetadataAfterCommit(Long programId) {
+        cacheInvalidationService.evictProgramMetadataAfterCommit(programId);
     }
 
     /**
-     * 删除指定节目的所有 Redis 缓存数据。
-     * 涉及节目详情、分组、场次、座位（三态 hash）、票档列表及余票、订单记录、丢弃订单。
-     * 采用精确 Key 批量删除，坚决杜绝 KEYS 模糊扫描，消除 Redis 阻塞与 Cluster 跨 Slot 隐患。
-     *
-     * @param programId 节目 id
+     * 事务提交后再失效库存派生缓存。调用方必须先通过 {@link #assertNoLiveInventory}。
      */
-    private void delRedisData(Long programId) {
-        Program program = Optional.ofNullable(programMapper.selectById(programId))
-                .orElseThrow(() -> new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST));
-        List<RedisKeyBuild> keys = new ArrayList<>(16);
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM, programId));
-        if (Objects.nonNull(program.getProgramGroupId())) {
-            keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_GROUP, program.getProgramGroupId()));
-        }
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SHOW_TIME, programId));
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_TICKET_CATEGORY_LIST, programId));
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId));
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD_FINISH, programId));
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId));
+    public void evictProgramInventoryAfterCommit(Long programId) {
+        cacheInvalidationService.evictProgramInventoryAfterCommit(programId);
+    }
 
-        // 精确查出该节目下的票档列表，精准构建座位与余票 key，完全杜绝 KEYS 模糊扫描
-        LambdaQueryWrapper<TicketCategory> tcWrapper = Wrappers.lambdaQuery(TicketCategory.class)
-                .eq(TicketCategory::getProgramId, programId)
-                .select(TicketCategory::getId);
-        List<TicketCategory> ticketCategories = ticketCategoryMapper.selectList(tcWrapper);
-        if (CollectionUtil.isNotEmpty(ticketCategories)) {
-            for (TicketCategory tc : ticketCategories) {
-                Long tcId = tc.getId();
-                keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, programId, tcId));
-                keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, programId, tcId));
-                keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, programId, tcId));
-                keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_ROW_INDEX, programId, tcId));
-                keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION, programId, tcId));
-            }
-        }
-        redisCache.del(keys);
+    /**
+     * 库存重置/座位编辑的前置保护：只要还有锁定或已售座位，就不允许整段删除库存缓存。
+     * 这些座位可能尚未通过 outbox 写回节目 DB，直接删缓存再重建会把已锁/已售座位复活。
+     */
+    public void assertNoLiveInventory(Long programId, Long ticketCategoryId) {
+        cacheInvalidationService.assertNoLiveInventory(programId, ticketCategoryId);
     }
 
     /**
@@ -1213,21 +1350,7 @@ public class ProgramService {
      * @param programGroupId 节目分组 id（可为 null）
      */
     public void delLocalCache(Long programId, Long programGroupId) {
-        log.info("删除本地缓存 programId : {}, programGroupId : {}", programId, programGroupId);
-        String programRelKey = RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM, programId).getRelKey();
-        if (Objects.nonNull(programGroupId)) {
-            localCacheProgramGroup.del(
-                    RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_GROUP, programGroupId).getRelKey());
-        } else {
-            ProgramVo cachedProgram = localCacheProgram.getCache(programRelKey);
-            if (Objects.nonNull(cachedProgram) && Objects.nonNull(cachedProgram.getProgramGroupId())) {
-                localCacheProgramGroup.del(
-                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_GROUP, cachedProgram.getProgramGroupId()).getRelKey());
-            }
-        }
-        localCacheProgram.del(programRelKey);
-        localCacheProgramShowTime.del(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SHOW_TIME, programId).getRelKey());
-        localCacheTicketCategory.del(programId);
+        cacheInvalidationService.delLocalCache(programId, programGroupId);
     }
 }
 

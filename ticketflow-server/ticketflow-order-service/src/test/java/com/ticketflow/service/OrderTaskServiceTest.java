@@ -99,6 +99,8 @@ class OrderTaskServiceTest {
         seatHandler = mock(SeatHandler.class);
         ticketRemainNumberHandler = mock(TicketRemainNumberHandler.class);
         orderProgramMapper = mock(OrderProgramMapper.class);
+        when(orderService.rollbackProgramSeatByDiscard(any())).thenReturn(true);
+        when(orderService.tryRollbackProgramSeatByDiscard(any(), anyBoolean())).thenReturn(true);
 
         orderTaskService = new OrderTaskService(redisCache, orderTicketUserRecordMapper, programClient,
                 programRecordHandler, seatHandler, ticketRemainNumberHandler, orderProgramMapper, orderService);
@@ -548,7 +550,7 @@ class OrderTaskServiceTest {
 
         orderTaskService.pendingOrderCompensation(PROGRAM_ID);
 
-        verify(orderService).rollbackProgramSeatByDiscard(mq);
+        verify(orderService).tryRollbackProgramSeatByDiscard(mq, false);
         verify(redisCache).removeForList(any(), any(PendingOrder.class), eq(1L));
     }
 
@@ -624,13 +626,13 @@ class OrderTaskServiceTest {
                 .thenReturn(List.of(new PendingOrder(mq1), new PendingOrder(mq2)));
         when(redisCache.get(any(RedisKeyBuild.class), eq(String.class))).thenReturn(null);
         when(orderService.count(any())).thenReturn(0L);
-        doThrow(new RuntimeException("回滚失败")).when(orderService).rollbackProgramSeatByDiscard(mq1);
+        doThrow(new RuntimeException("回滚失败")).when(orderService).tryRollbackProgramSeatByDiscard(mq1, false);
 
         orderTaskService.pendingOrderCompensation(PROGRAM_ID);
 
         // 第一条失败保留，第二条仍被回滚并移除
-        verify(orderService).rollbackProgramSeatByDiscard(mq1);
-        verify(orderService).rollbackProgramSeatByDiscard(mq2);
+        verify(orderService).tryRollbackProgramSeatByDiscard(mq1, false);
+        verify(orderService).tryRollbackProgramSeatByDiscard(mq2, false);
         verify(redisCache).removeForList(any(), any(PendingOrder.class), eq(1L));
     }
 
@@ -642,11 +644,11 @@ class OrderTaskServiceTest {
                 .thenReturn(List.of(new PendingOrder(mq)));
         when(redisCache.get(any(RedisKeyBuild.class), eq(String.class))).thenReturn(null);
         when(orderService.count(any())).thenReturn(0L);
-        doThrow(new RuntimeException("回滚失败")).when(orderService).rollbackProgramSeatByDiscard(mq);
+        doThrow(new RuntimeException("回滚失败")).when(orderService).tryRollbackProgramSeatByDiscard(mq, false);
 
         orderTaskService.pendingOrderCompensation(PROGRAM_ID);
 
-        verify(orderService).rollbackProgramSeatByDiscard(mq);
+        verify(orderService).tryRollbackProgramSeatByDiscard(mq, false);
         verify(redisCache, never()).removeForList(any(), any(), anyLong());
     }
 }

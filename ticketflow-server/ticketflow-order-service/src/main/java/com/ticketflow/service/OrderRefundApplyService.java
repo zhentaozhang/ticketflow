@@ -28,12 +28,19 @@ import com.ticketflow.vo.RefundStatusVo;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.util.ServiceLockTool;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+
+import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
 
 /**
  * 用户主动退票闭环（T3-1）：申请 → 审核 → 渠道退款 → 订单/座位/限购收敛。
@@ -59,6 +66,9 @@ public class OrderRefundApplyService {
     private final IdempotentExecutor idempotentExecutor;
     private final MeterRegistry meterRegistry;
     private final com.ticketflow.toolkit.UidGenerator uidGenerator;
+    private final ServiceLockTool serviceLockTool;
+
+    private static final long ORDER_LOCK_WAIT_SECONDS = 3L;
 
     /**
      * 用户提交退票申请。仅已支付订单可申请，金额取订单实付金额（当前只支持整单退）。
@@ -96,7 +106,24 @@ public class OrderRefundApplyService {
         apply.setCreateTime(now);
         apply.setEditTime(now);
         apply.setStatus(1);
-        orderRefundApplyMapper.insert(apply);
+        try {
+            orderRefundApplyMapper.insert(apply);
+        } catch (DuplicateKeyException e) {
+            OrderRefundApply concurrent = orderRefundApplyMapper.selectOne(
+                    Wrappers.lambdaQuery(OrderRefundApply.class)
+                            .eq(OrderRefundApply::getOrderNumber, order.getOrderNumber())
+                            .in(OrderRefundApply::getApplyStatus,
+                                    RefundApplyStatus.PENDING.getCode(),
+                                    RefundApplyStatus.REFUNDING.getCode(),
+                                    RefundApplyStatus.SUCCESS.getCode())
+                            .last("limit 1"));
+            if (concurrent != null) {
+                log.info("退票申请并发重复，返回已存在申请 orderNumber : {} applyNo : {}",
+                        order.getOrderNumber(), concurrent.getApplyNo());
+                return toVo(concurrent);
+            }
+            throw e;
+        }
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_ACCEPTED);
         log.info("退票申请已创建 orderNumber : {} applyNo : {}", order.getOrderNumber(), apply.getApplyNo());
@@ -138,27 +165,32 @@ public class OrderRefundApplyService {
             throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
         }
         // 审核通过：订单 PAY → REFUNDING 与申请单状态同一本地事务，避免只推进一半；
-        // 渠道调用放在事务外，网络 IO 不占数据库连接。
-        transactionTemplate.executeWithoutResult(status -> {
-            int orderRows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
-                    .eq(Order::getOrderNumber, order.getOrderNumber())
-                    .eq(Order::getOrderStatus, OrderStatus.PAY.getCode())
-                    .set(Order::getOrderStatus, OrderStatus.REFUNDING.getCode())
-                    .set(Order::getEditTime, now));
-            if (orderRows <= 0) {
-                throw new TicketFlowFrameException(BaseCode.REFUND_ORDER_STATUS_NOT_PERMIT);
-            }
-            int applyRows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
-                    .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
-                    .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
-                    .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
-                    .set(OrderRefundApply::getAuditRemark, refundAuditDto.getRemark())
-                    .set(OrderRefundApply::getAuditTime, now)
-                    .set(OrderRefundApply::getEditTime, now));
-            if (applyRows <= 0) {
-                throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
-            }
-        });
+        // 支付回调和 payCheck 使用同一把订单锁，退款审核不能绕过它单独改状态。
+        RLock orderLock = lockOrder(order.getOrderNumber());
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                int orderRows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
+                        .eq(Order::getOrderNumber, order.getOrderNumber())
+                        .eq(Order::getOrderStatus, OrderStatus.PAY.getCode())
+                        .set(Order::getOrderStatus, OrderStatus.REFUNDING.getCode())
+                        .set(Order::getEditTime, now));
+                if (orderRows <= 0) {
+                    throw new TicketFlowFrameException(BaseCode.REFUND_ORDER_STATUS_NOT_PERMIT);
+                }
+                int applyRows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                        .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                        .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
+                        .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                        .set(OrderRefundApply::getAuditRemark, refundAuditDto.getRemark())
+                        .set(OrderRefundApply::getAuditTime, now)
+                        .set(OrderRefundApply::getEditTime, now));
+                if (applyRows <= 0) {
+                    throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
+                }
+            });
+        } finally {
+            unlock(orderLock);
+        }
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_APPROVED);
         executeRefund(apply, order);
@@ -174,36 +206,61 @@ public class OrderRefundApplyService {
         if (Objects.isNull(apply) || !Objects.equals(apply.getApplyStatus(), RefundApplyStatus.REFUNDING.getCode())) {
             return Objects.isNull(apply) ? null : toVo(apply);
         }
-        Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
-                .eq(Order::getOrderNumber, apply.getOrderNumber()));
-        if (Objects.isNull(order)) {
-            return toVo(apply);
-        }
-        if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
-            // 渠道明确失败后订单已回退到已支付；申请单同步置失败，允许重新申请
-            markApplyFailed(apply, "订单已回退到已支付");
-            return toVo(reload(applyNo));
-        }
-        if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
-            // 订单已退单但申请单状态没跟上（上次收尾在两步之间失败）：补齐申请单终态
-            markApplySuccess(apply);
-            return toVo(reload(applyNo));
-        }
-        if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
-            return toVo(apply);
-        }
-        int refundStatus = queryRefundStatus(order, apply);
-        if (refundStatus == -1) {
-            // 渠道侧没有退款单：上一次发起失败（网络/超时）。同一幂等键重新驱动，不会重复退款。
-            driveRefund(apply, order);
-        } else if (refundStatus == 2) {
-            if (paidRefundSettleService.settlePaidRefund(order)) {
-                markApplySuccess(apply);
+        RLock orderLock = lockOrder(apply.getOrderNumber());
+        try {
+            Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                    .eq(Order::getOrderNumber, apply.getOrderNumber()));
+            if (Objects.isNull(order)) {
+                return toVo(apply);
             }
-        } else if (refundStatus == 3) {
-            revertOrderToPay(order, apply);
+            if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
+                // 渠道明确失败后订单已回退到已支付；申请单同步置失败，允许重新申请
+                markApplyFailed(apply, "订单已回退到已支付");
+                return toVo(reload(applyNo));
+            }
+            if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
+                // 订单已退单但申请单状态没跟上（上次收尾在两步之间失败）：补齐申请单终态
+                markApplySuccess(apply);
+                return toVo(reload(applyNo));
+            }
+            if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
+                return toVo(apply);
+            }
+            int refundStatus = queryRefundStatus(order, apply);
+            if (refundStatus == -1) {
+                // 渠道侧没有退款单：上一次发起失败（网络/超时）。同一幂等键重新驱动，不会重复退款。
+                driveRefund(apply, order);
+            } else if (refundStatus == 2) {
+                if (paidRefundSettleService.settlePaidRefund(order)) {
+                    markApplySuccess(apply);
+                }
+            } else if (refundStatus == 3) {
+                revertOrderToPay(order, apply);
+            }
+            return toVo(reload(applyNo));
+        } finally {
+            unlock(orderLock);
         }
-        return toVo(reload(applyNo));
+    }
+
+    private RLock lockOrder(Long orderNumber) {
+        RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
+                new String[]{String.valueOf(orderNumber)});
+        try {
+            if (lock.tryLock(ORDER_LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                return lock;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        throw new TicketFlowFrameException(BaseCode.ORDER_STATUS_UPDATE_ERROR.getCode(),
+                "订单正在被其他流程处理，请稍后重试");
+    }
+
+    private void unlock(RLock lock) {
+        if (lock != null && lock.isHeldByCurrentThread()) {
+            lock.unlock();
+        }
     }
 
     /**

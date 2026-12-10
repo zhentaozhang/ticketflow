@@ -21,6 +21,13 @@ public final class Metrics {
     public static final String ORDER_CREATE_FAIL_TOTAL = "ticketflow_order_create_fail_total";
 
     /**
+     * 丢弃消息持久化失败总数：Redis DISCARD_ORDER 与 Kafka DLQ 均不可用。
+     * 这是需要立即人工介入的信号，不能被 offset 提交掩盖。
+     */
+    public static final String ORDER_DISCARD_PERSIST_FAIL_TOTAL =
+            "ticketflow_order_discard_persist_fail_total";
+
+    /**
      * 建单成功（真的落库了）的数量，tags：{@link #VERSION}。
      * <p>
      * 它是<b>端到端落库率的分子</b>：

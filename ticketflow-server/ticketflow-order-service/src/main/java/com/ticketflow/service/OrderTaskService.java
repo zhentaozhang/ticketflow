@@ -172,7 +172,11 @@ public class OrderTaskService {
                 continue;
             }
             try {
-                orderService.rollbackProgramSeatByDiscard(discardOrder.getOrderCreateMq());
+                if (!discardOrder.isResourceReleased()) {
+                    if (!orderService.rollbackProgramSeatByDiscard(discardOrder.getOrderCreateMq())) {
+                        continue;
+                    }
+                }
                 // 回滚成功（含订单已存在/座位已释放等终态跳过）后移除记录，避免 DISCARD_ORDER 无限增长
                 redisCache.removeForList(discardOrderKey, discardOrder, 1);
             } catch (Exception e) {
@@ -188,7 +192,7 @@ public class OrderTaskService {
      * 覆盖场景：producer Lua 已扣座位/余票，但发送确认超时（消息可能已发送、也可能未发送），
      * 消费侧建单状态未知。该方法按节目读取 PENDING 记录逐条裁决：
      * <ul>
-     *   <li>仅处理写入超 60s 的记录（给消费侧留出建单窗口）；</li>
+     *   <li>仅处理写入超 90s 的记录（给消费侧留出建单窗口）；</li>
      *   <li>订单已建（ORDER_MQ 标记或订单行存在）→ 直接移除记录；</li>
      *   <li>订单未建 → rollbackProgramSeatByDiscard 回滚 Redis 座位后移除记录。</li>
      * </ul>
@@ -227,19 +231,20 @@ public class OrderTaskService {
                         || orderService.count(Wrappers.lambdaQuery(Order.class)
                         .eq(Order::getOrderNumber, orderCreateMq.getOrderNumber())) > 0;
                 if (!orderCreated) {
-                    // 建单链路可能已经完成了 program 侧锁座，只是本地订单还没落库：
-                    // 先看锁座凭据，存在就再等一轮，避免把正在建单的座位回滚成"订单存在但座位没锁"。
-                    RedisKeyBuild lockRecordKey = RedisKeyBuild.createRedisKey(
-                            RedisKeyManage.PROGRAM_ORDER_LOCK_RECORD, programId, orderCreateMq.getOrderNumber());
-                    if (Boolean.TRUE.equals(redisCache.hasKey(lockRecordKey))) {
-                        if (age < PENDING_LOCK_FORCE_DECIDE_MS) {
+                    // 建单链路可能已经完成了 program 侧锁座，只是本地订单还没落库。
+                    // 未到强制裁决时间时，使用保守裁决：DB 仍是 LOCK/无法确认就继续等待。
+                    if (age < PENDING_LOCK_FORCE_DECIDE_MS) {
+                        if (!orderService.tryRollbackProgramSeatByDiscard(orderCreateMq, false)) {
                             continue;
                         }
-                        log.error("PENDING 订单锁座凭据存在但超过 {}ms 仍未建单，强制裁决并回滚 Redis 座位，需人工核对 "
+                    } else {
+                        log.error("PENDING 订单超过 {}ms 仍未建单，强制裁决并回滚座位，需人工核对 "
                                         + "programId : {} 订单号 : {}",
                                 PENDING_LOCK_FORCE_DECIDE_MS, programId, orderCreateMq.getOrderNumber());
+                        if (!orderService.rollbackProgramSeatByDiscard(orderCreateMq)) {
+                            continue;
+                        }
                     }
-                    orderService.rollbackProgramSeatByDiscard(orderCreateMq);
                 }
                 // 裁决完成（建单成功 / 回滚成功含终态跳过）后移除记录，避免 PENDING 无限增长
                 redisCache.removeForList(pendingOrderKey, pendingOrder, 1);
@@ -248,6 +253,24 @@ public class OrderTaskService {
                 log.error("PENDING 补偿处理异常 节目id : {} 订单号 : {}",
                         programId, orderCreateMq.getOrderNumber(), e);
             }
+        }
+    }
+
+    /**
+     * DISCARD_ORDER 与 PENDING 都清空后，对账脏标记才可以移除。
+     * 查询失败按“未清空”处理，避免把仍需重试的节目从触发源里漏掉。
+     */
+    public boolean isCompensationQueueEmpty(Long programId) {
+        try {
+            Long discardLength = redisCache.lenForList(
+                    RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId));
+            Long pendingLength = redisCache.lenForList(
+                    RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, programId));
+            return (discardLength == null || discardLength <= 0)
+                    && (pendingLength == null || pendingLength <= 0);
+        } catch (Exception e) {
+            log.warn("查询对账补偿队列长度失败 programId : {}", programId, e);
+            return false;
         }
     }
 

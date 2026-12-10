@@ -8,6 +8,8 @@
 --- KEYS[5]: 记录 hash key
 --- KEYS[6]: 记录标识
 --- KEYS[7]: 记录类型
+--- KEYS[8]: 单账号限购 key
+--- KEYS[9]: 锁座归属 hash key 模板
 ---
 --- ARGV[1]: 票档列表 JSON
 --- ARGV[2]: 座位数据 JSON
@@ -16,6 +18,7 @@
 --- ARGV[5]: 本次购买数量（用于累加单账号购买数）
 --- ARGV[6]: 座位/余票 hash 的有效期（秒），仅在新建 key 时补设
 --- ARGV[7]: 流水 hash 的有效期（秒），仅在新建 key 时补设
+--- ARGV[8]: orderNumber（锁座归属）
 ---
 --- 错误码：
 --- 40001 — 座位不存在
@@ -44,12 +47,18 @@ local record_hash_key = KEYS[5]
 local identifier_id = KEYS[6]
 local record_type = KEYS[7]
 local account_order_count_key = KEYS[8]
+local owner_key_template = KEYS[9]
 
 -- 解析请求参数。
 local ticket_count_list = cjson.decode(ARGV[1])
 local ticket_user_id_list = cjson.decode(ARGV[3])
 local per_account_limit = ARGV[4] and tonumber(ARGV[4]) or 0
 local current_purchase_count = ARGV[5] and tonumber(ARGV[5]) or 0
+local order_number = ARGV[8]
+
+if not order_number or order_number == '' or order_number == 'null' then
+	return string.format('{"%s": %d}', 'code', 40044)
+end
 
 -- 按票档聚合：同一票档在请求里出现多次时，先合并数量再校验/扣减。
 -- 旧实现直接遍历原始列表：重复票档会被扣两次库存，并在流水里生成两条同票档记录、
@@ -281,6 +290,7 @@ end
 
 -- 按票档整理座位 ID，用于从“未售座位”Hash 中批量删除。
 local seat_id_list = {}
+local owner_hash_key = string.format(owner_key_template, program_id)
 
 -- 按票档整理完整座位数据，用于批量写入“锁定座位”Hash。
 local seat_data_list = {}
@@ -357,8 +367,12 @@ for ticket_category_id, seat_data_array in pairs(seat_data_list) do
 		program_id,
 		tostring(ticket_category_id))
 	redis.call('hmset', seat_lock_hash_key, unpack(seat_data_array))
+	for i = 1, #seat_data_array, 2 do
+		redis.call('hset', owner_hash_key, seat_data_array[i], order_number)
+	end
 	apply_expire_if_absent(seat_lock_hash_key, cache_expire_seconds)
 end
+apply_expire_if_absent(owner_hash_key, cache_expire_seconds)
 
 -- 第六阶段：使用 Redis 服务端时间写入流水。
 -- 使用 Redis TIME，避免应用服务器之间存在时钟偏差。

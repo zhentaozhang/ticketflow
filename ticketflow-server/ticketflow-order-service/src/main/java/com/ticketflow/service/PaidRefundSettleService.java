@@ -84,16 +84,22 @@ public class PaidRefundSettleService {
                 .toList();
 
         ProgramSyncPayload payload = ProgramSyncPayload.of(
-                order.getProgramId(), order.getOrderNumber(), order.getIdentifierId(),
+                order.getProgramId(), order.getOrderNumber(), order.getUserId(), order.getIdentifierId(),
                 SellStatus.NO_SOLD.getCode(), order.getOrderVersion(), seatMap);
-        orderProgramSyncMapper.enqueue(order.getOrderNumber(), now, JSON.toJSONString(payload));
+        // 退款与未支付取消的 sellStatus 都是 NO_SOLD，但 Redis 源区不同：
+        // 退款必须从 SOLD 区回迁，不能按 LOCK 归属回滚。
+        payload.setOrderStatus(OrderStatus.REFUND.getCode());
+        String payloadJson = JSON.toJSONString(payload);
+        orderProgramSyncMapper.enqueue(order.getOrderNumber(), now, payloadJson);
+        orderProgramSyncMapper.updateLegacyEnqueue(order.getOrderNumber(), now, payloadJson);
 
         Runnable afterCommit = () -> {
             try {
                 orderProgramCacheReverseService.safeRollbackAccountOrderCount(
                         order.getUserId(), order.getProgramId(), ticketUsers.size());
                 orderProgramCacheReverseService.syncProgramCache(
-                        order.getProgramId(), seatMap, OrderStatus.CANCEL, order.getIdentifierId(),
+                        order.getProgramId(), order.getOrderNumber(), seatMap, OrderStatus.REFUND,
+                        order.getIdentifierId(),
                         order.getUserId(), seatUserList, order.getOrderVersion());
                 orderProgramSyncService.flushAfterCommit(payload);
             } catch (Exception e) {

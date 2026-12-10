@@ -373,8 +373,10 @@ public class ProgramOrderService {
         String accountOrderCountKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.ACCOUNT_ORDER_COUNT, programOrderCreateDto.getUserId(), programId).getRelKey();
 
+        // 订单号必须在 Lua 之前生成：Redis 锁座归属、Kafka 建单消息和 DB 锁座凭据必须使用同一个 orderNumber。
+        Long orderNumber = uidGenerator.getOrderNumber(programOrderCreateDto.getUserId());
         List<String> keys = new ArrayList<>();
-        String[] data = new String[7];
+        String[] data = new String[8];
         JSONArray jsonArray = new JSONArray();
         JSONArray addSeatDatajsonArray = new JSONArray();
         if (CollectionUtil.isNotEmpty(seatDtoList)) {
@@ -428,6 +430,7 @@ public class ProgramOrderService {
         keys.add(RecordType.REDUCE.getValue() + GLIDE_LINE + identifierId + GLIDE_LINE + programOrderCreateDto.getUserId());
         keys.add(RecordType.REDUCE.getValue());
         keys.add(accountOrderCountKey);
+        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
 
         data[0] = JSON.toJSONString(jsonArray);
         data[2] = JSON.toJSONString(programOrderCreateDto.getTicketUserIdList().stream()
@@ -442,6 +445,7 @@ public class ProgramOrderService {
                 PROGRAM_HASH_MIN_EXPIRE_SECONDS);
         data[5] = String.valueOf(cacheExpireSeconds);
         data[6] = String.valueOf(cacheExpireSeconds + PROGRAM_RECORD_RETAIN_SECONDS);
+        data[7] = String.valueOf(orderNumber);
 
         ProgramCacheCreateOrderData programCacheCreateOrderData;
         if (CollectionUtil.isNotEmpty(seatDtoList)) {
@@ -542,7 +546,7 @@ public class ProgramOrderService {
         if (!Objects.equals(programCacheCreateOrderData.getCode(), BaseCode.SUCCESS.getCode())) {
             throw new TicketFlowFrameException(Objects.requireNonNull(BaseCode.getRc(programCacheCreateOrderData.getCode())));
         }
-        return new CreateOrderTemporaryData(identifierId, programCacheCreateOrderData.getPurchaseSeatList());
+        return new CreateOrderTemporaryData(identifierId, orderNumber, programCacheCreateOrderData.getPurchaseSeatList());
     }
 
     /**
@@ -608,11 +612,13 @@ public class ProgramOrderService {
                     programOrderCreateDto.getUserId(),
                     programOrderCreateDto.getTicketUserIdList().size(),
                     purchaseSeatList,
+                    createOrderTemporaryData.getOrderNumber(),
                     orderVersion);
         } catch (RuntimeException e) {
             // Lua 已经扣减 Redis 余票并锁定座位；如果这里因为节目缓存缺失/人数不一致等
             // 失败，必须有补偿，否则座位和库存会永久卡在 Redis 里（A 基线 1/655 的 40000 泄漏）。
-            rollbackAfterPostDeductFailure(programOrderCreateDto, purchaseSeatList, e);
+            rollbackAfterPostDeductFailure(programOrderCreateDto, purchaseSeatList,
+                    createOrderTemporaryData.getOrderNumber(), e);
             throw e;
         }
 
@@ -666,11 +672,12 @@ public class ProgramOrderService {
      */
     private void rollbackAfterPostDeductFailure(ProgramOrderCreateDto programOrderCreateDto,
                                                  List<SeatVo> purchaseSeatList,
+                                                 Long orderNumber,
                                                  RuntimeException cause) {
         log.error("下单 Lua 扣减后构建订单参数失败，回滚 Redis 座位/余票 programId : {} userId : {} error : {}",
                 programOrderCreateDto.getProgramId(), programOrderCreateDto.getUserId(), cause.getMessage(), cause);
         try {
-            rollbackProgramCache(programOrderCreateDto.getProgramId(), purchaseSeatList,
+            rollbackProgramCache(programOrderCreateDto.getProgramId(), orderNumber, purchaseSeatList,
                     OrderStatus.CANCEL);
             rollbackAccountLimit(programOrderCreateDto.getUserId(), programOrderCreateDto.getProgramId(),
                     purchaseSeatList.size());
@@ -704,6 +711,7 @@ public class ProgramOrderService {
      */
     private OrderCreateMq buildCreateOrderParam(Long programId, Long userId, int ticketUserCount,
                                                  List<SeatVo> purchaseSeatList,
+                                                 Long orderNumber,
                                                  Integer orderVersion) {
         // 购票人数与锁定座位数必须一一对应，不一致按业务异常抛出（避免按索引取座位越界）
         if (ticketUserCount != purchaseSeatList.size()) {
@@ -711,7 +719,7 @@ public class ProgramOrderService {
         }
         ProgramVo programVo = programService.getProgramAndShowLocalOnly(programId);
         OrderCreateMq orderCreateDto = new OrderCreateMq();
-        orderCreateDto.setOrderNumber(uidGenerator.getOrderNumber(userId));
+        orderCreateDto.setOrderNumber(orderNumber);
         orderCreateDto.setProgramId(programId);
         orderCreateDto.setProgramItemPicture((programVo.getItemPicture() == null || programVo.getItemPicture().trim().isEmpty()) ? "https://ticketflow.com/pic/default.jpg" : programVo.getItemPicture());
         orderCreateDto.setUserId(userId);
@@ -776,9 +784,10 @@ public class ProgramOrderService {
                     .map(this::convertToSeatVo)
                     .collect(Collectors.toList());
             try {
-                // 幂等保护：仅当座位仍在锁定集合时才回滚。
-                if (isSeatStillLocked(orderCreateMq, purchaseSeatVoList)) {
-                    rollbackProgramCache(orderCreateMq.getProgramId(), purchaseSeatVoList, OrderStatus.CANCEL);
+                // 幂等保护：只有全部座位仍归属于当前订单时才回滚。
+                if (seatsAllOwnedBy(orderCreateMq.getOrderNumber(), orderCreateMq.getProgramId(), purchaseSeatVoList)) {
+                    rollbackProgramCache(orderCreateMq.getProgramId(), orderCreateMq.getOrderNumber(),
+                            purchaseSeatVoList, OrderStatus.CANCEL);
                     rollbackAccountLimit(orderCreateMq.getUserId(), orderCreateMq.getProgramId(), purchaseSeatVoList.size());
                 } else {
                     log.info("创建订单kafka发送失败但座位已不在锁定状态 跳过回滚 orderNumber : {}",
@@ -789,8 +798,11 @@ public class ProgramOrderService {
                 log.error("创建订单kafka发送失败后回滚缓存异常 写入DISCARD_ORDER待对账 programId : {} orderNumber : {}",
                         orderCreateMq.getProgramId(), orderCreateMq.getOrderNumber(), rollbackEx);
                 try {
-                    redisCache.leftPushForList(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER,
-                            orderCreateMq.getProgramId()), buildRollbackFailDiscardOrder(orderCreateMq, rollbackEx));
+                    RedisKeyBuild discardKey = RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER,
+                            orderCreateMq.getProgramId());
+                    redisCache.rightPushForList(discardKey, buildRollbackFailDiscardOrder(orderCreateMq, rollbackEx));
+                    redisCache.expire(discardKey, 7, TimeUnit.DAYS);
+                    markProgramReconciliationDirty(orderCreateMq.getProgramId());
                 } catch (Exception discardEx) {
                     log.error("写入DISCARD_ORDER失败 需人工处理 programId : {} orderNumber : {}",
                             orderCreateMq.getProgramId(), orderCreateMq.getOrderNumber(), discardEx);
@@ -843,8 +855,11 @@ public class ProgramOrderService {
      */
     private void writePendingOrder(OrderCreateMq orderCreateMq) {
         try {
-            redisCache.leftPushForList(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING,
-                    orderCreateMq.getProgramId()), new PendingOrder(orderCreateMq));
+            RedisKeyBuild pendingKey = RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING,
+                    orderCreateMq.getProgramId());
+            redisCache.rightPushForList(pendingKey, new PendingOrder(orderCreateMq));
+            redisCache.expire(pendingKey, 7, TimeUnit.DAYS);
+            markProgramReconciliationDirty(orderCreateMq.getProgramId());
         } catch (Exception e) {
             // PENDING 写入失败不能上抛：主路径已降级为成功，缺失留痕由 Redis 座位锁死时限 + 人工对账兜底
             log.error("创建订单kafka发送超时后写入 PENDING 失败 需人工处理 orderNumber : {}",
@@ -852,33 +867,44 @@ public class ProgramOrderService {
         }
     }
 
+    private void markProgramReconciliationDirty(Long programId) {
+        if (programId == null) {
+            return;
+        }
+        try {
+            redisCache.putHash(RedisKeyBuild.createRedisKey(
+                            RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY),
+                    String.valueOf(programId), "1", 7, TimeUnit.DAYS);
+        } catch (Exception e) {
+            // 对账扫描还有 SCAN 兜底；这里失败只降低触发时效，不阻断主流程。
+            log.warn("登记待对账节目失败 programId : {}", programId, e);
+        }
+    }
+
     /**
-     * 判断订单座位是否仍处于 Redis 锁定集合（发送失败回调的回滚守卫）。
+     * 判断订单座位是否仍全部归属于当前订单（发送失败回调的回滚守卫）。
      * <p>
      * 场景：发送超时降级为已受理（写 PENDING）后，PENDING 补偿可能已把座位回滚（幂等），
      * 若迟到的失败回调仍无条件反向恢复，余票会被二次回补（超卖）。
-     * 因此回滚前先确认至少有一个座位仍在锁定集合，不在则说明已被其他路径回滚，跳过。
+     * 因此回滚前先确认每一个座位都仍由当前 orderNumber 锁定；任意一个不匹配就跳过。
      */
-    private boolean isSeatStillLocked(OrderCreateMq orderCreateMq, List<SeatVo> purchaseSeatVoList) {
+    private boolean seatsAllOwnedBy(Long orderNumber, Long programId, List<SeatVo> purchaseSeatVoList) {
         try {
-            Map<Long, List<SeatVo>> seatVoMap = purchaseSeatVoList.stream()
-                    .collect(Collectors.groupingBy(SeatVo::getTicketCategoryId));
-            for (Entry<Long, List<SeatVo>> entry : seatVoMap.entrySet()) {
-                List<SeatVo> lockedSeats = redisCache.multiGetForHash(
-                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                                orderCreateMq.getProgramId(), entry.getKey()),
-                        entry.getValue().stream().map(SeatVo::getId).map(String::valueOf).collect(Collectors.toList()),
-                        SeatVo.class);
-                if (CollectionUtil.isNotEmpty(lockedSeats)) {
-                    return true;
+            String expectedOwner = String.valueOf(orderNumber);
+            for (SeatVo seatVo : purchaseSeatVoList) {
+                String owner = redisCache.getForHash(
+                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId),
+                        String.valueOf(seatVo.getId()), String.class);
+                if (!Objects.equals(expectedOwner, owner)) {
+                    return false;
                 }
             }
-        } catch (Exception e) {
-            // 查询失败时保守回滚（多数场景座位仍在锁定集合），回滚 Lua 本身 hdel/hset 幂等
-            log.warn("查询座位锁定状态失败 按保守回滚处理 orderNumber : {}", orderCreateMq.getOrderNumber(), e);
             return true;
+        } catch (Exception e) {
+            // Redis 读失败不能猜“仍然归当前订单”：猜错会释放别的订单。交给对账任务重试。
+            log.warn("查询座位锁定归属失败，跳过即时回滚 orderNumber : {}", orderNumber, e);
+            return false;
         }
-        return false;
     }
 
     /**
@@ -894,15 +920,18 @@ public class ProgramOrderService {
      * 下单时座位从未售区移至锁定区并扣减余票；取消时反向恢复。
      * 通过 Lua 脚本保证多个 Hash 操作的原子性。
      */
-    private void rollbackProgramCache(Long programId, List<SeatVo> seatVoList, OrderStatus orderStatus) {
+    private void rollbackProgramCache(Long programId, Long orderNumber, List<SeatVo> seatVoList,
+                                      OrderStatus orderStatus) {
         if (!(Objects.equals(orderStatus.getCode(), OrderStatus.NO_PAY.getCode()) ||
                 Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode()))) {
             throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT);
         }
         List<String> keys = new ArrayList<>();
-        keys.add("#");
+        keys.add(String.valueOf(orderStatus.getCode()));
+        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
+        keys.add(String.valueOf(programId));
 
-        String[] data = new String[4];
+        String[] data = new String[5];
         Map<Long, Long> ticketCategoryCountMap =
                 seatVoList.stream().collect(Collectors.groupingBy(SeatVo::getTicketCategoryId, Collectors.counting()));
         JSONArray jsonArray = new JSONArray();
@@ -944,6 +973,7 @@ public class ProgramOrderService {
             delSeatIdjsonObject.put("seatIdList", v.stream().map(SeatVo::getId).map(String::valueOf).collect(Collectors.toList()));
             delSeatIdjsonArray.add(delSeatIdjsonObject);
             seatDatajsonObject.put("seatHashKeyAdd", seatHashKeyAdd);
+            seatDatajsonObject.put("lockHashKey", seatHashKeyDel);
             List<String> seatDataList = new ArrayList<>();
             for (SeatVo seatVo : v) {
                 seatDataList.add(String.valueOf(seatVo.getId()));
@@ -957,6 +987,7 @@ public class ProgramOrderService {
         data[1] = JSON.toJSONString(delSeatIdjsonArray);
         data[2] = JSON.toJSONString(addSeatDatajsonArray);
         data[3] = String.valueOf(resolveProgramHashExpireSeconds(programId));
+        data[4] = String.valueOf(orderNumber);
         programCacheRollbackOperate.programCacheOperate(keys, data);
     }
 

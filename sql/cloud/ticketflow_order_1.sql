@@ -44,6 +44,7 @@ CREATE TABLE `d_order_0` (
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
   KEY `program_id_IDX` (`program_id`) USING BTREE,
   KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
@@ -101,6 +102,7 @@ CREATE TABLE `d_order_1` (
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
   KEY `program_id_IDX` (`program_id`) USING BTREE,
   KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
@@ -158,6 +160,7 @@ CREATE TABLE `d_order_2` (
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
   KEY `program_id_IDX` (`program_id`) USING BTREE,
   KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
@@ -215,6 +218,7 @@ CREATE TABLE `d_order_3` (
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
   KEY `program_id_IDX` (`program_id`) USING BTREE,
   KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
@@ -628,6 +632,7 @@ CREATE TABLE `d_order_program_0` (
  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
  PRIMARY KEY (`id`),
  KEY `order_program_program_id_idx` (`program_id`) USING BTREE,
+ KEY `idx_order_program_program_status` (`program_id`,`handle_status`) USING BTREE,
  KEY `order_program_order_number_idx` (`order_number`) USING BTREE,
  KEY `order_program_identifier_id_idx` (`identifier_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目订单表';
@@ -644,9 +649,28 @@ CREATE TABLE `d_order_program_1` (
  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
  PRIMARY KEY (`id`),
  KEY `order_program_program_id_idx` (`program_id`) USING BTREE,
+ KEY `idx_order_program_program_status` (`program_id`,`handle_status`) USING BTREE,
  KEY `order_program_order_number_idx` (`order_number`) USING BTREE,
  KEY `order_program_identifier_id_idx` (`identifier_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目订单表';
+
+DROP TABLE IF EXISTS `d_order_program_sync_0`;
+CREATE TABLE `d_order_program_sync_0` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单编号（分片键）',
+  `sync_status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '0:无需同步 1:待同步 2:已同步 3:死信',
+  `attempts` int NOT NULL DEFAULT '0' COMMENT '已尝试次数',
+  `next_time` datetime NOT NULL COMMENT '下次允许同步时间',
+  `payload` text NOT NULL COMMENT 'ProgramSyncPayload JSON',
+  `error` varchar(500) DEFAULT NULL COMMENT '最近一次失败原因',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_program_sync_order` (`order_number`),
+  KEY `idx_order_program_sync_due` (`sync_status`,`next_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目数据同步 outbox';
+
+CREATE TABLE `d_order_program_sync_1` LIKE `d_order_program_sync_0`;
 
 DROP TABLE IF EXISTS `d_order_refund_apply_0`;
 CREATE TABLE `d_order_refund_apply_0` (
@@ -664,10 +688,13 @@ CREATE TABLE `d_order_refund_apply_0` (
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  `active_order_number` bigint GENERATED ALWAYS AS (CASE WHEN `apply_status` IN (1,2,3) THEN `order_number` ELSE NULL END) STORED COMMENT '活跃申请唯一键',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_refund_apply_no` (`apply_no`),
+  UNIQUE KEY `uk_refund_apply_active_order` (`active_order_number`),
   KEY `idx_refund_apply_order` (`order_number`),
-  KEY `idx_refund_apply_user` (`user_id`,`apply_status`)
+  KEY `idx_refund_apply_user` (`user_id`,`apply_status`),
+  KEY `idx_refund_apply_status_time` (`apply_status`,`edit_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退票申请单';
 
 CREATE TABLE `d_order_refund_apply_1` LIKE `d_order_refund_apply_0`;

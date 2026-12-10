@@ -36,4 +36,13 @@ public class ProgramOperateDataDto {
 
     @Schema(description = "订单编号")
     private Long orderNumber;
+
+    /**
+     * 触发本次节目数据变更的订单操作状态：PAY / CANCEL / REFUND。
+     * <p>
+     * 新链路必须显式传递，避免节目服务仅凭座位当前状态猜测“取消”还是“退款”。
+     * 旧客户端/旧 outbox 没有该字段，节目服务保留历史推断兜底。
+     */
+    @Schema(description = "订单操作状态：PAY/CANCEL/REFUND")
+    private Integer operateStatus;
 }

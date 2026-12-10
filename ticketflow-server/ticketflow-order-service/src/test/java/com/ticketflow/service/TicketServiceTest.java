@@ -48,6 +48,7 @@ class TicketServiceTest {
     private UidGenerator uidGenerator;
     @Mock
     private MeterRegistry meterRegistry;
+    private TicketSigningKeyProvider signingKeyProvider;
 
     @InjectMocks
     private TicketService ticketService;
@@ -57,7 +58,10 @@ class TicketServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(ticketService, "hmacSecret", "unit-test-secret");
+        signingKeyProvider = new TicketSigningKeyProvider(
+                "unit-test-secret", "", "", true, "it");
+        signingKeyProvider.initialize();
+        ReflectionTestUtils.setField(ticketService, "signingKeyProvider", signingKeyProvider);
         // Lambda 条件构造器需要 MyBatis-Plus 的实体元数据，纯单测环境不会自动初始化
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Ticket.class);
     }
@@ -91,7 +95,7 @@ class TicketServiceTest {
         dto.setQrCode(ticket.getQrCode());
         dto.setVerifyBy("gate-1");
 
-        TicketVo vo = ticketService.verify(dto);
+        TicketVo vo = ticketService.verify(dto, "gate-1");
 
         assertNotNull(vo);
         verify(ticketMapper).update(isNull(), any(Wrapper.class));
@@ -106,7 +110,7 @@ class TicketServiceTest {
         dto.setQrCode(ticket.getQrCode());
         dto.setVerifyBy("gate-1");
 
-        TicketVo vo = ticketService.verify(dto);
+        TicketVo vo = ticketService.verify(dto, "gate-1");
 
         assertEquals(2, vo.getVerifyStatus());
         verify(ticketMapper, never()).update(any(), any());
@@ -124,7 +128,7 @@ class TicketServiceTest {
         dto.setVerifyBy("gate-1");
 
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
-                () -> ticketService.verify(dto));
+                () -> ticketService.verify(dto, "gate-1"));
         assertEquals(60032, e.getCode());
     }
 

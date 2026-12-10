@@ -1,6 +1,7 @@
 package com.ticketflow.filter;
 
 import com.ticketflow.constant.Constant;
+import com.ticketflow.util.PathCanonicalizer;
 import com.ticketflow.util.StringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,10 +16,6 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
-import java.util.Deque;
 
 /**
  * 网关「内部接口封口」过滤器（WebFilter，先于所有 GatewayFilter 执行）。
@@ -138,52 +135,7 @@ public class InternalAccessFilter implements WebFilter {
      * 非法百分号编码时保留原串继续处理，不做静默放行。
      */
     static String canonicalize(final String path) {
-        if (StringUtil.isEmpty(path)) {
-            return path;
-        }
-        String result = path;
-        for (int i = 0; i < 2; i++) {
-            String decoded = decodeOnce(result);
-            if (decoded == null || decoded.equals(result)) {
-                break;
-            }
-            result = decoded;
-        }
-        result = result.replace('\\', '/');
-        Deque<String> segments = new ArrayDeque<>();
-        for (String segment : result.split("/", -1)) {
-            int pathParamIndex = segment.indexOf(';');
-            if (pathParamIndex >= 0) {
-                segment = segment.substring(0, pathParamIndex);
-            }
-            if (segment.isEmpty() || ".".equals(segment)) {
-                continue;
-            }
-            if ("..".equals(segment)) {
-                segments.pollLast();
-                continue;
-            }
-            segments.addLast(segment);
-        }
-        StringBuilder builder = new StringBuilder("/");
-        boolean first = true;
-        for (String segment : segments) {
-            if (!first) {
-                builder.append('/');
-            }
-            builder.append(segment);
-            first = false;
-        }
-        return builder.toString();
-    }
-
-    private static String decodeOnce(final String value) {
-        try {
-            // URLDecoder 按表单规则会把 '+' 解成空格，路径中的 '+' 必须保留
-            return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return PathCanonicalizer.canonicalize(path);
     }
 
     /**

@@ -29,11 +29,24 @@ public class ProgramSyncPayload {
     /** 订单号（d_order.order_number，用来定位 outbox 行） */
     private Long orderNumber;
 
-    /** 节目服务侧的业务标识（ProgramOperateDataDto.orderNumber），与订单创建时保持一致 */
+    /** 下单用户 id（重放 Redis 反向同步时恢复流水键/归属） */
+    private Long userId;
+
+    /** 订单创建时生成的节目侧对账流水标识（d_order_ticket_user_record.identifier_id） */
     private Long identifierId;
 
     /** 目标售卖状态：{@code SellStatus.SOLD}（支付）/ {@code SellStatus.NO_SOLD}（取消） */
     private Integer sellStatus;
+
+    /**
+     * 触发这次同步的订单状态：PAY / CANCEL / REFUND。
+     * <p>
+     * 旧 payload 没有该字段，反序列化后为 null；此时按 sellStatus 推导
+     * （SOLD → PAY，NO_SOLD → CANCEL），保持历史数据可重放。
+     * 退款与未支付取消的目标座位状态都是 NO_SOLD，但 Redis 源区不同：
+     * 退款从 SOLD 区回迁，未支付取消从 LOCK 区回迁，必须靠这个字段区分。
+     */
+    private Integer orderStatus;
 
     /** 创建订单时的版本（ProgramOrderVersion） */
     private Integer orderVersion;
@@ -51,6 +64,7 @@ public class ProgramSyncPayload {
      */
     public static ProgramSyncPayload of(Long programId,
                                         Long orderNumber,
+                                        Long userId,
                                         Long identifierId,
                                         Integer sellStatus,
                                         Integer orderVersion,
@@ -58,6 +72,7 @@ public class ProgramSyncPayload {
         ProgramSyncPayload payload = new ProgramSyncPayload();
         payload.setProgramId(programId);
         payload.setOrderNumber(orderNumber);
+        payload.setUserId(userId);
         payload.setIdentifierId(identifierId);
         payload.setSellStatus(sellStatus);
         payload.setOrderVersion(orderVersion);

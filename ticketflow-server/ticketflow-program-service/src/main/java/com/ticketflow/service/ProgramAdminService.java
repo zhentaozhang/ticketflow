@@ -21,8 +21,8 @@ import java.util.Objects;
 /**
  * 后台管理写入口（T3-3）：节目 / 票档 / 座位的增删改、上下架与库存重置。
  * <p>
- * 所有写操作完成后统一调用 {@link ProgramService#evictProgramCache(Long)}：
- * 节目、票档、座位、余票、排级索引的缓存是一次性全量派生态，局部更新的漏删比整段失效更危险。
+ * 所有写操作完成后统一走 afterCommit 失效：
+ * 元数据失效与库存失效分开；库存失效前必须确认没有锁定/已售座位，避免缓存重建复活在途库存。
  */
 @Service
 @RequiredArgsConstructor
@@ -43,7 +43,7 @@ public class ProgramAdminService {
             program.setStatus(1);
         }
         programMapper.insert(program);
-        programService.evictProgramCache(program.getId());
+        programService.evictProgramMetadataAfterCommit(program.getId());
         return program;
     }
 
@@ -51,7 +51,7 @@ public class ProgramAdminService {
     public Program updateProgram(Program program) {
         requireId(program.getId());
         programMapper.updateById(program);
-        programService.evictProgramCache(program.getId());
+        programService.evictProgramMetadataAfterCommit(program.getId());
         return programMapper.selectById(program.getId());
     }
 
@@ -67,7 +67,7 @@ public class ProgramAdminService {
         if (rows <= 0) {
             throw new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST);
         }
-        programService.evictProgramCache(programId);
+        programService.evictProgramMetadataAfterCommit(programId);
         return true;
     }
 
@@ -81,17 +81,22 @@ public class ProgramAdminService {
             ticketCategory.setRemainNumber(ticketCategory.getTotalNumber());
         }
         ticketCategoryMapper.insert(ticketCategory);
-        programService.evictProgramCache(ticketCategory.getProgramId());
+        programService.evictProgramMetadataAfterCommit(ticketCategory.getProgramId());
         return ticketCategory;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public TicketCategory updateTicketCategory(TicketCategory ticketCategory) {
         requireId(ticketCategory.getId());
+        TicketCategory previous = ticketCategoryMapper.selectById(ticketCategory.getId());
         ticketCategoryMapper.updateById(ticketCategory);
         TicketCategory latest = ticketCategoryMapper.selectById(ticketCategory.getId());
         if (Objects.nonNull(latest)) {
-            programService.evictProgramCache(latest.getProgramId());
+            if (inventoryChanged(previous, latest)) {
+                programService.assertNoLiveInventory(latest.getProgramId(), latest.getId());
+                programService.evictProgramInventoryAfterCommit(latest.getProgramId());
+            }
+            programService.evictProgramMetadataAfterCommit(latest.getProgramId());
         }
         return latest;
     }
@@ -103,8 +108,10 @@ public class ProgramAdminService {
         if (Objects.isNull(ticketCategory)) {
             throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
         }
+        programService.assertNoLiveInventory(ticketCategory.getProgramId(), ticketCategory.getId());
         ticketCategoryMapper.deleteById(ticketCategoryId);
-        programService.evictProgramCache(ticketCategory.getProgramId());
+        programService.evictProgramInventoryAfterCommit(ticketCategory.getProgramId());
+        programService.evictProgramMetadataAfterCommit(ticketCategory.getProgramId());
         return true;
     }
 
@@ -119,10 +126,12 @@ public class ProgramAdminService {
         if (Objects.isNull(ticketCategory)) {
             throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
         }
+        programService.assertNoLiveInventory(ticketCategory.getProgramId(), ticketCategory.getId());
         ticketCategoryMapper.update(null, Wrappers.lambdaUpdate(TicketCategory.class)
                 .eq(TicketCategory::getId, ticketCategoryId)
                 .set(TicketCategory::getRemainNumber, ticketCategory.getTotalNumber()));
-        programService.evictProgramCache(ticketCategory.getProgramId());
+        programService.evictProgramInventoryAfterCommit(ticketCategory.getProgramId());
+        programService.evictProgramMetadataAfterCommit(ticketCategory.getProgramId());
         return true;
     }
 
@@ -130,6 +139,7 @@ public class ProgramAdminService {
     public int batchSaveSeats(Long programId, Long ticketCategoryId, List<Seat> seatList) {
         requireId(programId);
         requireId(ticketCategoryId);
+        programService.assertNoLiveInventory(programId, ticketCategoryId);
         int inserted = 0;
         for (Seat seat : seatList) {
             seat.setProgramId(programId);
@@ -139,7 +149,8 @@ public class ProgramAdminService {
             }
             inserted += seatMapper.insert(seat);
         }
-        programService.evictProgramCache(programId);
+        programService.evictProgramInventoryAfterCommit(programId);
+        programService.evictProgramMetadataAfterCommit(programId);
         return inserted;
     }
 
@@ -150,8 +161,13 @@ public class ProgramAdminService {
         if (Objects.isNull(seat)) {
             throw new TicketFlowFrameException(BaseCode.SEAT_NOT_EXIST);
         }
+        if (!Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+            throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_SOLD);
+        }
+        programService.assertNoLiveInventory(seat.getProgramId(), seat.getTicketCategoryId());
         seatMapper.deleteById(seatId);
-        programService.evictProgramCache(seat.getProgramId());
+        programService.evictProgramInventoryAfterCommit(seat.getProgramId());
+        programService.evictProgramMetadataAfterCommit(seat.getProgramId());
         return true;
     }
 
@@ -162,12 +178,23 @@ public class ProgramAdminService {
     public int resetSeats(Long programId, Long ticketCategoryId) {
         requireId(programId);
         requireId(ticketCategoryId);
+        programService.assertNoLiveInventory(programId, ticketCategoryId);
         int rows = seatMapper.update(null, Wrappers.lambdaUpdate(Seat.class)
                 .eq(Seat::getProgramId, programId)
                 .eq(Seat::getTicketCategoryId, ticketCategoryId)
                 .set(Seat::getSellStatus, SellStatus.NO_SOLD.getCode()));
-        programService.evictProgramCache(programId);
+        programService.evictProgramInventoryAfterCommit(programId);
+        programService.evictProgramMetadataAfterCommit(programId);
         return rows;
+    }
+
+    private boolean inventoryChanged(TicketCategory previous, TicketCategory latest) {
+        if (previous == null || latest == null) {
+            return true;
+        }
+        return !Objects.equals(previous.getPrice(), latest.getPrice())
+                || !Objects.equals(previous.getTotalNumber(), latest.getTotalNumber())
+                || !Objects.equals(previous.getRemainNumber(), latest.getRemainNumber());
     }
 
     private void requireId(Long id) {

@@ -2,6 +2,7 @@ package com.ticketflow.filter;
 
 import com.ticketflow.constant.Constant;
 import com.ticketflow.enums.BaseCode;
+import com.ticketflow.util.PathCanonicalizer;
 import com.ticketflow.util.StringUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -59,7 +60,7 @@ public class InternalTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(final HttpServletRequest request) {
-        String uri = request.getRequestURI();
+        String uri = canonicalize(request.getRequestURI());
         if (StringUtil.isEmpty(uri)) {
             return false;
         }
@@ -69,6 +70,14 @@ public class InternalTokenFilter extends OncePerRequestFilter {
             }
         }
         return false;
+    }
+
+    /**
+     * 与网关侧相同的路径归一化：解码、反斜杠、分段、..、;pathParam。
+     * 避免容器映射到业务接口、而过滤器看到的是另一个 actuator 前缀。
+     */
+    static String canonicalize(String path) {
+        return PathCanonicalizer.canonicalize(path);
     }
 
     @Override

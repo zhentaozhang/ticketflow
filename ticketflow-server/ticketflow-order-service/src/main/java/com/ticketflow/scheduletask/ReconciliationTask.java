@@ -12,6 +12,7 @@ import com.ticketflow.service.enums.HandleStatus;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
+import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
@@ -26,10 +27,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.ticketflow.core.DistributedLockConstants.RECONCILIATION_TASK_LOCK;
 
@@ -59,6 +63,14 @@ public class ReconciliationTask {
      * 剩下的下一分钟继续——宁可慢一轮，也不让一次对账把堆和 Feign 响应打爆。
      */
     private static final int MAX_PAGES = 10;
+
+    /**
+     * 兼容旧版本的 SCAN 兜底间隔。新写入都会登记 dirty-program；
+     * SCAN 只用于捞取上线前已经存在、没有登记标记的 Redis key。
+     */
+    private static final long FALLBACK_SCAN_INTERVAL_MILLIS = TimeUnit.MINUTES.toMillis(5);
+
+    private volatile long lastFallbackScanMillis = 0L;
 
     /**
      * 单轮执行骨架：单线程 + 不排队 + 多实例互斥 + 跳过记指标。
@@ -103,14 +115,20 @@ public class ReconciliationTask {
             // 兜底触发源不依赖对账记录：先把 DISCARD_ORDER / ORDER_CREATE_PENDING 涉及的节目并入触发集合，
             // 再判断对账记录是否为空——否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
             Set<Long> programIdSet = new HashSet<>();
-            programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.DISCARD_ORDER.getKey().replace("%s", "*")));
-            programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.ORDER_CREATE_PENDING.getKey().replace("%s", "*")));
+            programIdSet.addAll(loadDirtyProgramIds());
+            long now = System.currentTimeMillis();
+            if (now - lastFallbackScanMillis >= FALLBACK_SCAN_INTERVAL_MILLIS) {
+                lastFallbackScanMillis = now;
+                programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.DISCARD_ORDER.getKey().replace("%s", "*")));
+                programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.ORDER_CREATE_PENDING.getKey().replace("%s", "*")));
+            }
 
-            Set<Long> programRecordTaskIdSet = new HashSet<>();
+            Map<Long, Set<Long>> programTaskIds = new HashMap<>();
             if (CollectionUtil.isNotEmpty(programRecordTaskVoList)) {
                 for (ProgramRecordTaskVo programRecordTaskVo : programRecordTaskVoList) {
                     programIdSet.add(programRecordTaskVo.getProgramId());
-                    programRecordTaskIdSet.add(programRecordTaskVo.getId());
+                    programTaskIds.computeIfAbsent(programRecordTaskVo.getProgramId(), k -> new HashSet<>())
+                            .add(programRecordTaskVo.getId());
                 }
             } else {
                 log.warn("获取节目对账记录任务集合为空 dto : {}", JSON.toJSONString(programRecordTaskListDto));
@@ -121,6 +139,7 @@ public class ReconciliationTask {
             if (programIdSet.isEmpty()) {
                 return;
             }
+            Set<Long> handledProgramRecordTaskIdSet = new HashSet<>();
             for (Long programId : programIdSet) {
                 // 按节目隔离：单个节目的脏数据/超时不能让其余节目本轮全部停摆。
                 try {
@@ -130,6 +149,12 @@ public class ReconciliationTask {
                     orderTaskService.discardOrderCompensation(programId);
                     //PENDING 发送超时订单补偿：已建单则移除，未建单则回滚 Redis 座位
                     orderTaskService.pendingOrderCompensation(programId);
+                    if (orderTaskService.isCompensationQueueEmpty(programId)) {
+                        redisCache.delForHash(RedisKeyBuild.createRedisKey(
+                                RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY), String.valueOf(programId));
+                    }
+                    handledProgramRecordTaskIdSet.addAll(
+                            programTaskIds.getOrDefault(programId, Set.of()));
                 } catch (Exception e) {
                     BusinessMetrics.increment(meterRegistry, Metrics.RECONCILIATION_COMPENSATE_TOTAL,
                             Metrics.RESULT, Metrics.RESULT_ERROR);
@@ -137,11 +162,11 @@ public class ReconciliationTask {
                 }
             }
             //修改对账记录任务集合为已处理（按主键 id 精确更新，避免时间戳精度/时区导致误更）
-            if (CollectionUtil.isNotEmpty(programRecordTaskIdSet)) {
+            if (CollectionUtil.isNotEmpty(handledProgramRecordTaskIdSet)) {
                 ProgramRecordTaskUpdateDto programRecordTaskUpdateDto = new ProgramRecordTaskUpdateDto();
                 programRecordTaskUpdateDto.setBeforeHandleStatus(HandleStatus.NO_HANDLE.getCode());
                 programRecordTaskUpdateDto.setAfterHandleStatus(HandleStatus.YES_HANDLE.getCode());
-                programRecordTaskUpdateDto.setIdSet(programRecordTaskIdSet);
+                programRecordTaskUpdateDto.setIdSet(handledProgramRecordTaskIdSet);
                 ApiResponse<Integer> updateApiResponse = programClient.update(programRecordTaskUpdateDto);
                 if (!Objects.equals(updateApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
                     log.error("更新节目对账记录任务失败 dto : {} message: {}", JSON.toJSONString(programRecordTaskUpdateDto), updateApiResponse.getMessage());
@@ -192,6 +217,30 @@ public class ReconciliationTask {
         log.warn("对账记录单轮翻页达到上限 {} 页，剩余记录留待下一轮 dto : {}",
                 MAX_PAGES, JSON.toJSONString(programRecordTaskListDto));
         return all;
+    }
+
+    /**
+     * 新链路登记过的待对账节目。读取失败时返回空集合，由低频 SCAN 兜底。
+     */
+    private Set<Long> loadDirtyProgramIds() {
+        Set<Long> result = new HashSet<>();
+        try {
+            Map<String, String> dirtyProgramMap = redisCache.getAllMapForHash(
+                    RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY), String.class);
+            if (CollectionUtil.isEmpty(dirtyProgramMap)) {
+                return result;
+            }
+            for (String programId : dirtyProgramMap.keySet()) {
+                try {
+                    result.add(Long.valueOf(programId));
+                } catch (NumberFormatException ignored) {
+                    log.warn("忽略非法待对账节目标记 programId : {}", programId);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取待对账节目集合失败，等待 SCAN 兜底", e);
+        }
+        return result;
     }
 
     /**

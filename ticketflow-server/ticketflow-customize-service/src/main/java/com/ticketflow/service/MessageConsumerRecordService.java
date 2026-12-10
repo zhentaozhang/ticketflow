@@ -55,7 +55,10 @@ public class MessageConsumerRecordService {
 
     public MessageConsumerRecordVo getByMessageId(MessageIdDto messageIdDto) {
         LambdaQueryWrapper<MessageConsumerRecord> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(MessageConsumerRecord::getMessageId, messageIdDto.getMessageId());
+        wrapper.eq(MessageConsumerRecord::getMessageId, messageIdDto.getMessageId())
+                .orderByDesc(MessageConsumerRecord::getCreateTime)
+                .orderByDesc(MessageConsumerRecord::getId)
+                .last("limit 1");
         MessageConsumerRecord messageConsumerRecord = messageConsumerRecordMapper.selectOne(wrapper);
         if (Objects.isNull(messageConsumerRecord)) {
             return null;

@@ -17,7 +17,7 @@ public class LocalCacheTicketCategory {
 
     public LocalCacheTicketCategory(@Value("${maximumSize:10000}") long maximumSize) {
         this.localCache = LocalCache.expiring(maximumSize,
-                value -> LocalCacheTtl.MAX_TTL_CAP_SECONDS);
+                value -> LocalCacheTtl.cap(Long.MAX_VALUE));
     }
 
     public List<TicketCategoryVo> getCache(Long id, Function<Long, List<TicketCategoryVo>> loader) {

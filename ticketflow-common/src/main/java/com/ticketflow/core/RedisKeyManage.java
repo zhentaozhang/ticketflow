@@ -29,6 +29,8 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_ROW_INDEX("d_mai_program_{%s}_seat_row_index_%s", "节目排级未售座位索引_节目id_票档id", "节目排级未售座位索引", "k"),
 
+    PROGRAM_SEAT_LOCK_OWNER("d_mai_program_{%s}_seat_lock_owner", "节目座位锁定归属_节目id", "座位id -> 订单号，释放锁座时校验归属", "k"),
+
     PROGRAM_SEAT_EMPTY_PLACEHOLDER("d_mai_program_{%s}_seat_empty_%s", "节目座位空结果占位_节目id_票档id", "DB 查空后的短 TTL 占位，防止重复打库", "k"),
 
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
@@ -49,13 +51,15 @@ public enum RedisKeyManage {
 
     TICKET_USER_LIST("d_mai_ticket_user_list_%s", "购票人列表的key", "购票人列表", "k"),
 
-    ACCOUNT_ORDER_COUNT("d_mai_account_order_count_%s_%s", "账户下订单数量的key", "账户下订单数量", "k"),
+    ACCOUNT_ORDER_COUNT("d_mai_account_order_count_%s_{%s}", "账户下订单数量的key", "账户下订单数量；{programId} 保证与下单 Lua 其它 key 同 slot", "k"),
 
     ORDER_MQ("d_mai_order_mq_%s", "使用mq创建的订单的订单编号", "使用mq创建的订单的订单编号", "k"),
 
     DISCARD_ORDER("d_mai_discard_order_%s", "使用mq创建方式被丢弃的订单", "使用mq创建方式被丢弃的订单", "k"),
 
     ORDER_CREATE_PENDING("d_mai_order_create_pending_%s", "请求侧发送超时待确认订单_节目id", "发送超时待确认订单", "k"),
+
+    PROGRAM_RECONCILIATION_DIRTY("d_mai_reconciliation_dirty_program", "待对账节目集合", "写入 DISCARD/PENDING 后登记，对账清空后移除", "k"),
 
     LOGIN_USER_MOBILE_ERROR("d_mai_login_user_mobile_error_%s", "登录错误的用户手机号key", "登录错误的用户手机号次数", "k"),
 

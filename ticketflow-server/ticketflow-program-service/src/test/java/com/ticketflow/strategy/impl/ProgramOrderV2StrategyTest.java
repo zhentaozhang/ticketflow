@@ -53,7 +53,7 @@ class ProgramOrderV2StrategyTest {
     @Test
     void 缓存预热必须先于本地锁执行() {
         ProgramOrderCreateDto dto = new ProgramOrderCreateDto();
-        CreateOrderTemporaryData temporaryData = new CreateOrderTemporaryData(1L, List.of());
+        CreateOrderTemporaryData temporaryData = new CreateOrderTemporaryData(1L, 1001L, List.of());
         when(baseProgramOrder.localLockExecute(eq(PROGRAM_ORDER_CREATE_V2), any(ProgramOrderCreateDto.class), any()))
                 .thenAnswer(invocation -> ((LockTask<?>) invocation.getArgument(2)).execute());
         // 预热刚做过，扣减时跳过重复的缓存探测（第二个参数 true）

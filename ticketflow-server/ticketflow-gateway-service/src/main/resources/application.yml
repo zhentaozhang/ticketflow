@@ -4,6 +4,9 @@ server:
     enabled: false
 
 spring:
+  codec:
+    # 网关只接收业务 JSON；限制单请求体，避免大 body 直接占满 WebFlux 内存。
+    max-in-memory-size: 2MB
   profiles:
     active: pro
   application:
@@ -45,6 +48,35 @@ rate:
     qps: 1000
     burst: 2000
     key: ticketflow:gateway:distributed-rate-limit
+    # 路由桶与全局桶串联：先过全局 QPS 闸，再按最长前缀命中路由桶。
+    # 路由阈值用于避免单个业务域占满全局容量，数值按压测结果调整。
+    routes:
+      enabled: true
+      limits:
+        - prefix: /ticketflow/order/ticket/verify
+          qps: 200
+          burst: 400
+          key: route:order-ticket-verify
+        - prefix: /ticketflow/order/
+          qps: 600
+          burst: 1200
+          key: route:order
+        - prefix: /ticketflow/program/
+          qps: 800
+          burst: 1600
+          key: route:program
+        - prefix: /ticketflow/user/
+          qps: 300
+          burst: 600
+          key: route:user
+        - prefix: /ticketflow/basedata/
+          qps: 300
+          burst: 600
+          key: route:basedata
+        - prefix: /ticketflow/customize/
+          qps: 200
+          burst: 400
+          key: route:customize
 
 # Feign 超时走 ticketflow-common-defaults.yml 的 feign.client.config.default（网关也 import 了它）
 

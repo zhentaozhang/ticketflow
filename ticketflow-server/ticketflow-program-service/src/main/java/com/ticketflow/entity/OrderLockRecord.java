@@ -40,4 +40,12 @@ public class OrderLockRecord extends BaseTableData implements Serializable {
      * 节目 id（分片键）。
      */
     private Long programId;
+
+    /**
+     * 锁座记录状态：1=LOCKED，2=RELEASED，3=SOLD。
+     * <p>
+     * 不能只靠“记录是否存在”判断幂等：本地建单失败回滚座位后，同一订单重试必须能重新锁座，
+     * 不能把旧记录误当成“已经锁过”。支付/取消完成后也要留下终态，阻止迟到的反向操作再次释放座位。
+     */
+    private Integer lockStatus;
 }

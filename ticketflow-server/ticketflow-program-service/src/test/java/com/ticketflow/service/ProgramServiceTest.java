@@ -2,6 +2,8 @@ package com.ticketflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
 import com.ticketflow.client.BaseDataClient;
@@ -16,6 +18,7 @@ import com.ticketflow.entity.Program;
 import com.ticketflow.entity.ProgramCategory;
 import com.ticketflow.entity.ProgramJoinShowTime;
 import com.ticketflow.entity.ProgramShowTime;
+import com.ticketflow.entity.OrderLockRecord;
 import com.ticketflow.entity.Seat;
 import com.ticketflow.entity.TicketCategoryAggregate;
 import com.ticketflow.enums.BaseCode;
@@ -26,11 +29,13 @@ import com.ticketflow.composite.CompositeContainer;
 import com.ticketflow.mapper.ProgramCategoryMapper;
 import com.ticketflow.mapper.ProgramMapper;
 import com.ticketflow.mapper.ProgramShowTimeMapper;
+import com.ticketflow.mapper.OrderLockRecordMapper;
 import com.ticketflow.mapper.SeatMapper;
 import com.ticketflow.mapper.TicketCategoryMapper;
 import com.ticketflow.page.PageVo;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.service.enums.ProgramTimeType;
+import com.ticketflow.service.enums.OrderLockStatus;
 import com.ticketflow.search.ProgramEs;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.vo.AreaVo;
@@ -40,6 +45,7 @@ import com.ticketflow.vo.ProgramVo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -84,14 +90,18 @@ class ProgramServiceTest {
     private BaseDataClient baseDataClient;
     private CompositeContainer compositeContainer;
     private RedisCache redisCache;
+    private OrderLockRecordMapper orderLockRecordMapper;
 
     private static final Long PROGRAM_ID = 10L;
     private static final Long SEAT_ID_1 = 100L;
     private static final Long SEAT_ID_2 = 101L;
     private static final Long TICKET_CATEGORY_ID = 200L;
+    private static final Long ORDER_NUMBER = 300L;
 
     @BeforeEach
     void setUp() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                OrderLockRecord.class);
         programMapper = mock(ProgramMapper.class);
         programShowTimeMapper = mock(ProgramShowTimeMapper.class);
         programCategoryMapper = mock(ProgramCategoryMapper.class);
@@ -101,20 +111,29 @@ class ProgramServiceTest {
         redisCache = mock(RedisCache.class);
         seatMapper = mock(SeatMapper.class);
         ticketCategoryMapper = mock(TicketCategoryMapper.class);
+        orderLockRecordMapper = mock(OrderLockRecordMapper.class);
+        LocalCacheProgram localCacheProgram = mock(LocalCacheProgram.class);
+        LocalCacheProgramGroup localCacheProgramGroup = mock(LocalCacheProgramGroup.class);
+        LocalCacheProgramShowTime localCacheProgramShowTime = mock(LocalCacheProgramShowTime.class);
+        LocalCacheTicketCategory localCacheTicketCategory = mock(LocalCacheTicketCategory.class);
+        ProgramCacheInvalidationService cacheInvalidationService = new ProgramCacheInvalidationService(
+                programMapper, ticketCategoryMapper, seatMapper, redisCache,
+                mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
+                localCacheProgramShowTime, localCacheTicketCategory);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,
-                programCategoryMapper, ticketCategoryMapper, seatMapper, mock(com.ticketflow.mapper.OrderLockRecordMapper.class),
+                programCategoryMapper, ticketCategoryMapper, seatMapper, orderLockRecordMapper,
                 baseDataClient, mock(UserClient.class),
                 mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), programEs,
-                mock(ServiceLockTool.class), mock(RedisStreamPushHandler.class), mock(LocalCacheProgram.class),
-                mock(LocalCacheProgramGroup.class), mock(LocalCacheProgramCategory.class),
-                mock(LocalCacheProgramShowTime.class), mock(LocalCacheTicketCategory.class), compositeContainer);
+                mock(ServiceLockTool.class), localCacheProgram, localCacheProgramGroup,
+                mock(LocalCacheProgramCategory.class), compositeContainer, cacheInvalidationService);
     }
 
     private Seat seat(Long id, Integer sellStatus) {
         Seat seat = new Seat();
         seat.setId(id);
         seat.setProgramId(PROGRAM_ID);
+        seat.setTicketCategoryId(TICKET_CATEGORY_ID);
         seat.setSellStatus(sellStatus);
         return seat;
     }
@@ -341,6 +360,49 @@ class ProgramServiceTest {
             when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
 
             Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue()));
+
+            assertTrue(result);
+            verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
+            verify(ticketCategoryMapper).increaseRemainNumber(2L, TICKET_CATEGORY_ID, PROGRAM_ID);
+        }
+
+        @Test
+        void V2退款_已售转未售并归还库存() {
+            ProgramOperateDataDto dto = operateDataDto(SellStatus.NO_SOLD.getCode(),
+                    ProgramOrderVersion.V2_VERSION.getValue());
+            dto.setOrderNumber(ORDER_NUMBER);
+            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()),
+                            seat(SEAT_ID_2, SellStatus.SOLD.getCode())));
+            OrderLockRecord lockRecord = new OrderLockRecord();
+            lockRecord.setId(1L);
+            lockRecord.setProgramId(PROGRAM_ID);
+            lockRecord.setOrderNumber(ORDER_NUMBER);
+            lockRecord.setLockStatus(OrderLockStatus.SOLD.getCode());
+            when(orderLockRecordMapper.selectOne(any())).thenReturn(lockRecord);
+            when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
+
+            Boolean result = programService.operateProgramData(dto);
+
+            assertTrue(result);
+            verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
+            verify(ticketCategoryMapper).increaseRemainNumber(2L, TICKET_CATEGORY_ID, PROGRAM_ID);
+            verify(orderLockRecordMapper).update(any(), any());
+        }
+
+        @Test
+        void V2显式退款_无锁座记录也可回迁并归还库存() {
+            ProgramOperateDataDto dto = operateDataDto(SellStatus.NO_SOLD.getCode(),
+                    ProgramOrderVersion.V2_VERSION.getValue());
+            dto.setOrderNumber(ORDER_NUMBER);
+            dto.setOperateStatus(com.ticketflow.enums.OrderStatus.REFUND.getCode());
+            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()),
+                            seat(SEAT_ID_2, SellStatus.SOLD.getCode())));
+            when(orderLockRecordMapper.selectOne(any())).thenReturn(null);
+            when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
+
+            Boolean result = programService.operateProgramData(dto);
 
             assertTrue(result);
             verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));

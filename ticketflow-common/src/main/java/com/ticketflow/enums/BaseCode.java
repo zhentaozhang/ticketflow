@@ -180,6 +180,10 @@ public enum BaseCode {
      */
     SEAT_DUPLICATE(40041, "座位重复"),
 
+    ORDER_REFUNDING(40042, "订单退款中，当前操作不允许"),
+
+    ORDER_LOCK_STATE_CONFLICT(40044, "订单锁座状态冲突"),
+
     // ===== 座位/订单业务 (50000~59999) =====
 
     START_DATE_TIME_NOT_EXIST(50004, "开始时间为空"),

@@ -24,6 +24,7 @@ CREATE TABLE `d_message_consumer_record` (
      KEY `d_message_producer_record_message_businesses_id_IDX` (`message_businesses_id`) USING BTREE,
      KEY `d_message_consumer_record_message_trace_id_IDX` (`message_trace_id`) USING BTREE,
      KEY `d_message_consumer_record_message_id_IDX` (`message_id`) USING BTREE,
+     KEY `idx_message_consumer_message_time` (`message_id`,`create_time`) USING BTREE,
      KEY `d_message_consumer_record_consumer_time_IDX` (`consumer_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息消费记录表';
 

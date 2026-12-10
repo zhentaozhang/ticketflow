@@ -7,6 +7,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.ticketflow.client.ProgramClient;
+import com.ticketflow.common.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.domain.OrderCreateMq;
@@ -21,6 +22,7 @@ import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.vo.SeatVo;
+import com.ticketflow.vo.SeatSellStatusVo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.data.redis.core.script.RedisScript;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -112,7 +115,7 @@ class OrderProgramCacheReverseServiceTest {
     @Test
     void syncProgramCache座位集合为空时抛LOCK_SEAT_LIST_EMPTY() {
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
-                () -> service.syncProgramCache(PROGRAM_ID, new java.util.HashMap<>(),
+                () -> service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, new java.util.HashMap<>(),
                         OrderStatus.CANCEL, IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue()));
         assertEquals(BaseCode.LOCK_SEAT_LIST_EMPTY.getCode(), e.getCode());
     }
@@ -121,9 +124,9 @@ class OrderProgramCacheReverseServiceTest {
     void syncProgramCacheV1支付时只收敛Redis不走一次性延迟消息() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
-        when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
+        stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.PAY,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         // V1 的 DB 收敛同样交给 outbox，方法本身不再投递一次性延迟消息
@@ -134,9 +137,9 @@ class OrderProgramCacheReverseServiceTest {
     void syncProgramCacheV1取消时走缓存逆向操作归还库存() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
-        when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
+        stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         verify(programClient, never()).operateProgramData(any());
@@ -146,9 +149,9 @@ class OrderProgramCacheReverseServiceTest {
     void syncProgramCacheV2支付时只收敛Redis不直接调节目服务() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
-        when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
+        stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.PAY,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         // DB 收敛已移交 outbox：本方法不再做"尽力而为"的 Feign 调用（丢了就没人补）
@@ -159,19 +162,44 @@ class OrderProgramCacheReverseServiceTest {
     void syncProgramCacheV2取消时走Lua且不直接调节目服务() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
-        when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
+        stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         verify(programClient, never()).operateProgramData(any());
         // V2 取消不走一次性消息，DB 收敛由 outbox 重试保证
     }
 
+    @Test
+    void syncProgramCache退款从已售区回迁到未售区() {
+        SeatVo soldSeat = new SeatVo();
+        soldSeat.setId(SEAT_ID);
+        soldSeat.setProgramId(PROGRAM_ID);
+        soldSeat.setTicketCategoryId(TICKET_CATEGORY_ID);
+        soldSeat.setSellStatus(SellStatus.SOLD.getCode());
+        stubSeatHashByRegion((relKey, field) -> relKey.contains("seat_sold_resolution_hash") ? soldSeat : null);
+        java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
+
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.REFUND,
+                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+
+        ArgumentCaptor<List> keysCaptor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
+        verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(keysCaptor.capture(), dataCaptor.capture());
+        assertEquals(String.valueOf(OrderStatus.REFUND.getCode()), keysCaptor.getValue().get(0));
+        JSONArray addSeatData = JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]));
+        JSONObject seatData = addSeatData.getJSONObject(0);
+        assertTrue(seatData.getString("seatHashKeyAdd").contains("no_sold"));
+        assertTrue(seatData.getString("lockHashKey").contains("seat_sold_resolution_hash"));
+        JSONObject seatJson = JSON.parseObject(seatData.getJSONArray("seatDataList").getString(1));
+        assertEquals(SellStatus.NO_SOLD.getCode(), seatJson.getInteger("sellStatus"));
+    }
+
     // ==================== 丢弃订单座位回滚 rollbackProgramSeatByDiscard ====================
 
     /**
-     * 按「key 归属哪一区 + field 是哪个座位」分派 {@code getForHash} 的返回值。
+     * 按「key 归属哪一区 + field 是哪个座位」分派批量读取的返回值。
      * <p>
      * 不用多个 {@code when(...argThat(...))}：Mockito 在录制阶段传进 matcher 的是占位符而非真实参数，
      * 多组 argThat 叠加时后面的录制会触发前面 lambda 对 null 解引用。
@@ -179,9 +207,13 @@ class OrderProgramCacheReverseServiceTest {
     private void stubSeatHashByRegion(java.util.function.BiFunction<String, String, SeatVo> resolver) {
         doAnswer(invocation -> {
             RedisKeyBuild key = invocation.getArgument(0);
-            String field = invocation.getArgument(1);
-            return resolver.apply(key.getRelKey(), field);
-        }).when(redisCache).getForHash(any(), anyString(), any());
+            List<String> fields = invocation.getArgument(1);
+            Map<String, SeatVo> result = new HashMap<>(fields.size());
+            for (String field : fields) {
+                result.put(field, resolver.apply(key.getRelKey(), field));
+            }
+            return result;
+        }).when(redisCache).multiGetForHashWithNulls(any(), anyList(), eq(SeatVo.class));
     }
 
     private OrderCreateMq buildRollbackMq() {
@@ -199,6 +231,13 @@ class OrderProgramCacheReverseServiceTest {
         return orderCreateMq;
     }
 
+    private void stubDbSeatsNoSold() {
+        SeatSellStatusVo seatSellStatusVo = new SeatSellStatusVo();
+        seatSellStatusVo.setSeatId(SEAT_ID);
+        seatSellStatusVo.setSellStatus(SellStatus.NO_SOLD.getCode());
+        when(programClient.selectSeatSellStatus(any())).thenReturn(ApiResponse.ok(List.of(seatSellStatusVo)));
+    }
+
     @Test
     void rollbackProgramSeatByDiscard订单已存在时不回滚座位() {
         when(orderMapper.selectCount(any(Wrapper.class))).thenReturn(1L);
@@ -209,11 +248,12 @@ class OrderProgramCacheReverseServiceTest {
     @Test
     void rollbackProgramSeatByDiscard座位在锁定时释放并恢复余票() {
         when(orderMapper.selectCount(any(Wrapper.class))).thenReturn(0L);
+        stubDbSeatsNoSold();
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
         seatVo.setTicketCategoryId(TICKET_CATEGORY_ID);
         seatVo.setSellStatus(SellStatus.LOCK.getCode());
-        when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
+        stubSeatHashByRegion((relKey, field) -> seatVo);
 
         service.rollbackProgramSeatByDiscard(buildRollbackMq());
 
@@ -252,6 +292,7 @@ class OrderProgramCacheReverseServiceTest {
     @Test
     void rollbackProgramSeatByDiscard座位已被售出时跳过回滚() {
         when(orderMapper.selectCount(any(Wrapper.class))).thenReturn(0L);
+        stubDbSeatsNoSold();
         SeatVo soldSeat = new SeatVo();
         soldSeat.setId(SEAT_ID);
         soldSeat.setTicketCategoryId(TICKET_CATEGORY_ID);
@@ -274,7 +315,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> null);
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
 
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
@@ -333,7 +374,7 @@ class OrderProgramCacheReverseServiceTest {
         });
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID, seatOnlyInSold));
 
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
 
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
@@ -358,7 +399,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> relKey.contains("seat_sold_resolution_hash") ? soldSeat : null);
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
-        service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
+        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
 
         // 一个能被迁移的座位都没有：既不放座、也不回补余票，直接跳过整条 Redis 回写。

@@ -45,7 +45,7 @@ public class Ticket extends BaseTableData implements Serializable {
     private String seatInfo;
 
     /**
-     * 票面二维码内容：base64(ticketNo|orderNumber|hmac)。
+     * 票面二维码内容：base64url(keyId|ticketNo|orderNumber|hmac)。
      */
     private String qrCode;
 

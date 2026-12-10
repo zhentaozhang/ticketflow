@@ -44,6 +44,9 @@ import static com.ticketflow.core.DistributedLockConstants.GET_TICKET_CATEGORY_L
 @Service
 @RequiredArgsConstructor
 public class TicketCategoryService {
+
+    /** 余票 hash 回填兜底 TTL，避免只读预热后 key 永久驻留。 */
+    private static final long REMAIN_CACHE_FALLBACK_TTL_SECONDS = TimeUnit.DAYS.toSeconds(1);
     
     private final RedisCache redisCache;
     private final TicketCategoryMapper ticketCategoryMapper;
@@ -167,7 +170,7 @@ public class TicketCategoryService {
                 Map<String, Long> map = ticketCategoryList.stream().collect(Collectors.toMap(t -> String.valueOf(t.getId()),
                         TicketCategory::getRemainNumber, (v1, v2) -> v2));
                 redisCache.putHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
-                        programId,ticketCategoryId),map);
+                        programId,ticketCategoryId), map, REMAIN_CACHE_FALLBACK_TTL_SECONDS, TimeUnit.SECONDS);
                 return map;
             } finally {
                 if (lock != null && lock.isHeldByCurrentThread()) {

@@ -137,4 +137,7 @@ public class DistributedLockConstants {
      * 统一收进这里，名字与值都对齐 {@code d_<任务>_lock} 的既有风格。
      */
     public static final String MESSAGE_RECORD_TASK_LOCK = "d_message_record_task_lock";
+
+    /** 已支付订单补票任务（多实例互斥） */
+    public static final String TICKET_ISSUE_RECONCILE_LOCK = "d_ticket_issue_reconcile_lock";
 }

@@ -8,7 +8,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 票核销请求。qrCode 由出票时生成，包含票号、订单号与 HMAC 签名。
+ * 票核销请求。qrCode 由出票时生成，新格式包含 keyId、票号、订单号与 HMAC 签名。
  */
 @Data
 @Schema(description = "票核销")
@@ -21,7 +21,6 @@ public class TicketVerifyDto implements Serializable {
     @NotBlank
     private String qrCode;
 
-    @Schema(description = "核销人/闸机标识")
-    @NotBlank
+    @Schema(description = "已废弃：服务端忽略客户端值，使用网关注入身份", hidden = true)
     private String verifyBy;
 }

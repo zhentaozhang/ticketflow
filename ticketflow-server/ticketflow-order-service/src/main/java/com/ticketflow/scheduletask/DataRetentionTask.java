@@ -24,6 +24,7 @@ import org.redisson.api.RLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +60,7 @@ public class DataRetentionTask {
     private final OrderProgramMapper orderProgramMapper;
     private final ServiceLockTool serviceLockTool;
     private final MeterRegistry meterRegistry;
+    private final TransactionTemplate transactionTemplate;
 
     private static final String[] LOCK_KEYS = {"all"};
 
@@ -204,13 +206,15 @@ public class DataRetentionTask {
             return;
         }
         List<Long> orderNumbers = batch.stream().map(Order::getOrderNumber).toList();
-        orderTicketUserMapper.delete(Wrappers.lambdaQuery(com.ticketflow.entity.OrderTicketUser.class)
-                .in(com.ticketflow.entity.OrderTicketUser::getOrderNumber, orderNumbers));
-        orderTicketUserRecordMapper.delete(Wrappers.lambdaQuery(OrderTicketUserRecord.class)
-                .in(OrderTicketUserRecord::getOrderNumber, orderNumbers));
-        orderProgramMapper.delete(Wrappers.lambdaQuery(OrderProgram.class)
-                .in(OrderProgram::getOrderNumber, orderNumbers));
-        orderMapper.deleteBatchIds(batch.stream().map(Order::getId).toList());
+        transactionTemplate.executeWithoutResult(status -> {
+            orderTicketUserMapper.delete(Wrappers.lambdaQuery(com.ticketflow.entity.OrderTicketUser.class)
+                    .in(com.ticketflow.entity.OrderTicketUser::getOrderNumber, orderNumbers));
+            orderTicketUserRecordMapper.delete(Wrappers.lambdaQuery(OrderTicketUserRecord.class)
+                    .in(OrderTicketUserRecord::getOrderNumber, orderNumbers));
+            orderProgramMapper.delete(Wrappers.lambdaQuery(OrderProgram.class)
+                    .in(OrderProgram::getOrderNumber, orderNumbers));
+            orderMapper.deleteBatchIds(batch.stream().map(Order::getId).toList());
+        });
         log.info("数据治理[d_order] 已归档并清理 {} 笔", batch.size());
         BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
@@ -225,6 +229,7 @@ public class DataRetentionTask {
                 .in(Order::getPayReconciliationStatus,
                         ReconciliationStatus.RECONCILIATION_SUCCESS.getCode(),
                         ReconciliationStatus.RECONCILIATION_FINISH.getCode())
+                .in(Order::getProgramSyncStatus, 0, 2)
                 .lt(Order::getCreateOrderTime, DateUtils.addDay(DateUtils.now(), -orderDays));
     }
 
