@@ -153,3 +153,57 @@ groups:
         annotations:
           summary: "对账补偿量突增"
           description: "5 分钟补偿 {{ $value }} 个节目，说明上游积压/丢消息面扩大，建议排查 Kafka 消费与 DISCARD_ORDER 积压"
+
+      # ---- P1：对账流水出现非法键（历史脏数据/新写入缺陷） ----
+      # 出现即说明有订单无法被自动标记对账；跳过是为了不让整轮停摆，但静默积压等于永久不一致。
+      - alert: ReconcileInvalidKeyDetected
+        expr: increase(ticketflow_reconcile_invalid_key_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "对账流水出现非法键，已跳过 {{ $value }} 条"
+          description: "检查 identifierId 为空的历史订单（脚本 scripts/repair-null-identifier-id.sh）以及新写入链路是否还在产生 null 键"
+
+      # ---- P1：单轮对账耗时持续偏高（补偿在积压） ----
+      # 平均单轮耗时超过 30 秒，说明距离“每分钟一轮且不跳过”的容量边界很近了。
+      - alert: ReconcileDurationHigh
+        expr: |
+          sum(rate(ticketflow_reconcile_duration_seconds_sum[10m]))
+            / clamp_min(sum(rate(ticketflow_reconcile_duration_seconds_count[10m])), 0.0001) > 30
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "对账单轮平均耗时超过 30 秒"
+          description: "单轮平均 {{ $value }}s（调度间隔 60s），继续恶化会开始连续跳过。查 programClient 分页、DB 索引与 Redis 扫描"
+
+      # ---- P1：票面签名校验失败（可能是伪造/篡改） ----
+      - alert: TicketSignatureInvalid
+        expr: increase(ticketflow_ticket_operate_total{result="signature_invalid"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "票面签名校验失败 {{ $value }} 次"
+          description: "核销端持续出现无效签名，需检查 HMAC 密钥是否一致，以及是否存在伪造票面攻击"
+
+      # ---- P1：退票失败（资金链路） ----
+      - alert: RefundApplyFailed
+        expr: increase(ticketflow_order_refund_apply_total{result="fail"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "退票申请进入失败终态 {{ $value }} 笔"
+          description: "渠道明确失败后订单已回退已支付，需核对退款单与订单状态，确认用户可重新申请"
+
+      # ---- P2：数据治理任务报错（清理/归档没有按预期推进） ----
+      - alert: DataRetentionError
+        expr: increase(ticketflow_data_retention_total{result="error"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: "数据治理任务报错"
+          description: "检查归档目录权限、分片表是否存在以及 retention 配置；任务默认 dry-run，确认后再打开真实执行"
