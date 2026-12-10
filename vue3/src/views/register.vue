@@ -296,9 +296,9 @@ async function handleValueFromChild(value: string): Promise<void> {
 
 <style scoped lang="scss">
 .region-code {
-  font-size: 13px;
+  font-size: var(--tf-text-sm);
   color: var(--tf-text-secondary);
-  font-weight: 500;
+  font-weight: var(--tf-weight-medium);
 }
 
 .terms-checkbox {
@@ -306,8 +306,8 @@ async function handleValueFromChild(value: string): Promise<void> {
   align-items: center;
   gap: 8px;
   margin: 16px 0 20px;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--tf-text-sm);
+  line-height: var(--tf-leading-snug);
 
   .terms-text {
     color: var(--tf-text-secondary);

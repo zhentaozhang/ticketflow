@@ -42,51 +42,49 @@ withDefaults(defineProps<Props>(), {
 
 <style scoped lang="scss">
 .page-card {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  overflow: hidden;
+  max-width: 820px;
 
   &__header {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    padding: 20px 28px 18px;
-    border-bottom: 1px solid var(--tf-border);
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--tf-line-strong);
   }
 
   &__heading {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
   }
 
   &__title {
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
+    font-family: var(--tf-font-display);
+    font-size: var(--tf-text-section);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
+    line-height: 1.2;
   }
 
   &__desc {
-    font-size: var(--tf-text-xs);
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
   }
 
   &__body {
-    padding: 32px 28px;
+    padding: 28px 0;
   }
 
   &__body--flush {
     padding: 0;
   }
 
-  /* 账户设置 4 个子页共用的表单排版，样式只在这里定义一份 */
   :deep(.edit-form) {
-    max-width: 420px;
+    max-width: 440px;
   }
 
   :deep(.edit-form__actions) {
@@ -107,11 +105,15 @@ withDefaults(defineProps<Props>(), {
 @media (max-width: 767px) {
   .page-card {
     &__header {
-      padding: 16px 20px 14px;
+      padding-bottom: 14px;
+    }
+
+    &__title {
+      font-size: 22px;
     }
 
     &__body {
-      padding: 20px 16px;
+      padding: 20px 0;
     }
 
     &__body--flush {

@@ -1,28 +1,31 @@
 <template>
   <div class="auth-showcase">
-    <router-link to="/index" class="back-home-btn">
-      <el-icon><ArrowLeft /></el-icon>
-      <span>返回首页</span>
-    </router-link>
-    <div class="auth-showcase__overlay"></div>
+    <div class="auth-showcase__top">
+      <router-link to="/index" class="back-home-btn">
+        <span aria-hidden="true">←</span>
+        <span>返回首页</span>
+      </router-link>
+      <span class="tf-label">{{ SITE.name }} · BOX OFFICE</span>
+    </div>
+
     <div class="auth-showcase__content">
-      <div class="brand-badge">
-        <span class="dot"></span> {{ SITE.name }} 官方票务平台
-      </div>
-      <h1 class="showcase-title">{{ title }}</h1>
+      <h1 class="showcase-title tf-display">{{ title }}</h1>
       <p class="showcase-subtitle">{{ subtitle }}</p>
 
-      <div class="feature-pills">
-        <div v-for="feature in features" :key="feature.title" class="feature-pill">
-          <span class="icon" aria-hidden="true">
-            <el-icon :size="18"><component :is="iconOf(feature.icon)" /></el-icon>
-          </span>
-          <div class="txt">
-            <strong>{{ feature.title }}</strong>
-            <span>{{ feature.desc }}</span>
+      <TfTicketStub eyebrow="ADMIT ONE · MEMBER PASS" code="TF-MEMBER-2026" class="auth-stub">
+        <div class="auth-stub__headline tf-display">现场直达 · 电子票夹</div>
+        <p class="auth-stub__meta">实时选座 · 官方直连出票 · 订单进度实时同步</p>
+        <template #footer>
+          <div class="auth-stub__foot tf-mono">
+            <span>TICKETFLOW</span>
+            <span>EST. 2026</span>
           </div>
-        </div>
-      </div>
+        </template>
+      </TfTicketStub>
+    </div>
+
+    <div class="auth-showcase__foot tf-mono">
+      © {{ SITE.copyrightYear }} {{ SITE.name }}
     </div>
   </div>
 </template>
@@ -37,11 +40,10 @@
  * 面板固定使用深色渐变（#0F172A → #1E1B4B → #312E81），两种主题下都保持深，
  * 因此这里的颜色刻意不接主题令牌。
  */
-import { ArrowLeft, Lightning, Lock, Present, Ticket } from '@element-plus/icons-vue'
+import TfTicketStub from '@/components/ui/TfTicketStub.vue'
 import { SITE } from '@/config/site'
 
 export interface ShowcaseFeature {
-  /** 图标名：bolt / ticket / lock / gift，避免在文案里塞 emoji */
   icon: 'bolt' | 'ticket' | 'lock' | 'gift'
   title: string
   desc: string
@@ -54,157 +56,94 @@ interface Props {
 }
 
 defineProps<Props>()
-
-const ICONS = { bolt: Lightning, ticket: Ticket, lock: Lock, gift: Present } as const
-
-function iconOf(name: ShowcaseFeature['icon']) {
-  return ICONS[name] ?? Ticket
-}
 </script>
 
 <style scoped lang="scss">
 .auth-showcase {
-  flex: 1;
   min-width: 0;
-  background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
-  position: relative;
-  padding: 48px 40px;
+  background: var(--tf-paper);
+  padding: 40px 56px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  color: #fff;
-  overflow: hidden;
+  justify-content: space-between;
+  color: var(--tf-ink);
+}
 
-  &__overlay {
-    position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(circle, rgba(var(--brand-color-rgb), 0.18) 0%, transparent 60%);
-    pointer-events: none;
-  }
-
-  &__content {
-    position: relative;
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
+.auth-showcase__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .back-home-btn {
-  position: absolute;
-  top: 24px;
-  left: 24px;
-  z-index: 20;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: var(--tf-radius-full);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
+  color: var(--tf-ink-2);
   text-decoration: none;
-  transition: all 0.25s;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    background: rgba(255, 255, 255, 0.25);
-    border-color: rgba(255, 255, 255, 0.4);
-    transform: translateX(-3px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    color: var(--tf-ink);
   }
 }
 
-.brand-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
-  border-radius: var(--tf-radius-full);
-  font-size: 13px;
-  width: fit-content;
-  color: #e2e8f0;
-
-  .dot {
-    width: 8px;
-    height: 8px;
-    background: var(--tf-primary);
-    border-radius: 50%;
-    box-shadow: 0 0 8px var(--tf-primary);
-  }
+.auth-showcase__content {
+  max-width: 480px;
+  margin: auto 0;
+  padding: 40px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .showcase-title {
-  font-size: 32px;
-  font-weight: 800;
+  font-size: clamp(34px, 3.6vw, 48px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--tf-ink);
   margin: 0;
-  letter-spacing: 1px;
-  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .showcase-subtitle {
-  font-size: 14px;
-  color: #cbd5e1;
-  margin: 0;
-  line-height: 1.6;
+  font-size: var(--tf-text-lead);
+  color: var(--tf-ink-2);
+  margin: 0 0 12px;
+  line-height: 1.65;
 }
 
-.feature-pills {
-  margin-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.auth-stub {
+  max-width: 380px;
+
+  &__headline {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--tf-ink);
+    margin-bottom: 6px;
+  }
+
+  &__meta {
+    margin: 0;
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
+  }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--tf-text-label);
+    letter-spacing: 0.1em;
+    color: var(--tf-ink-3);
+  }
 }
 
-.feature-pill {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--tf-radius-md);
-
-  .icon {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--tf-radius-control);
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .txt {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-
-    strong {
-      font-size: 14px;
-      color: #f8fafc;
-    }
-
-    span {
-      font-size: 12px;
-      color: #cbd5e1;
-    }
-  }
+.auth-showcase__foot {
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
 }
 
 @media (max-width: 991px) {

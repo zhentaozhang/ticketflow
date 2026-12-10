@@ -1,15 +1,6 @@
 import request from '@/utils/request'
 import type { OrderDetailVo, OrderListItemVo, OrderPayCheckVo } from '@/types/api'
 
-/** 同步建单（V1）：整节目粗锁 + 同步建单，仅低负载场景可用 */
-export function orderCreateV1Api(data: Record<string, unknown>) {
-  return request<string>({
-    url: '/ticketflow/program/program/order/create/v1',
-    method: 'post',
-    data: data
-  })
-}
-
 /** 异步建单（V2）：内存预扣 + 排队出票，返回 orderNumber 供轮询 */
 export function orderCreateV2Api(data: Record<string, unknown>) {
   return request<string>({

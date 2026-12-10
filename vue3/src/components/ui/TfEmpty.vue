@@ -90,30 +90,30 @@ const iconSize = computed(() => (props.size === 'sm' ? 20 : props.size === 'lg' 
   &__icon {
     width: 48px;
     height: 48px;
-    border-radius: var(--tf-radius-full);
-    background: var(--tf-surface-sunken);
-    border: 1px solid var(--tf-border);
-    color: var(--tf-text-muted);
+    border-radius: var(--tf-radius-sm);
+    background: var(--tf-paper-sunken);
+    border: 1px solid var(--tf-line);
+    color: var(--tf-ink-3);
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
 
   &__title {
     margin: 0;
-    font-size: var(--tf-text-base);
+    font-size: var(--tf-text-body);
     font-weight: 600;
-    color: var(--tf-text-primary);
-    line-height: 1.4;
+    color: var(--tf-ink);
+    line-height: 1.45;
   }
 
   &__desc {
     margin: 0;
-    font-size: var(--tf-text-xs);
-    color: var(--tf-text-secondary);
-    line-height: 1.5;
-    max-width: 320px;
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
+    line-height: 1.6;
+    max-width: 340px;
   }
 
   &__action {

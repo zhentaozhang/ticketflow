@@ -150,35 +150,31 @@ function submitOrder(): void {
 
 <style scoped lang="scss">
 .seat-select-page {
-  background: var(--tf-bg);
-  /* 底部结算栏是 fixed，给内容留出高度，避免最后一行座位被盖住 */
-  padding-bottom: 100px;
+  background: var(--tf-paper);
+  padding-bottom: 112px;
 }
 
 .seat-select-container {
   width: 100%;
-  max-width: 1400px;
+  max-width: var(--tf-max-width-wide);
   margin: 0 auto;
-  padding: 20px 20px 0;
+  padding: 28px var(--tf-grid-margin) 0;
   box-sizing: border-box;
 }
 
 .seat-area {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-md);
-  padding: 30px 20px;
-  min-height: 500px;
-  /* 座位图天然比窄屏宽，允许横向滚动而不是把座位压扁或裁掉 */
+  padding: 36px 24px 48px;
+  min-height: 480px;
   overflow-x: auto;
 }
 
 @media (max-width: 767px) {
   .seat-select-container {
-    padding: 12px 12px 0;
+    padding: 16px 14px 0;
   }
 
   .seat-area {
-    padding: 16px 8px;
+    padding: 20px 8px 32px;
     min-height: 320px;
   }
 }

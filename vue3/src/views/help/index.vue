@@ -94,91 +94,91 @@ function isActive(key: string): boolean {
 
 <style scoped lang="scss">
 .help-page {
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   flex-direction: column;
 }
 
 .help-container {
-  max-width: var(--tf-max-width, 1200px);
+  max-width: var(--tf-max-width);
   width: 100%;
   margin: 0 auto;
-  padding: 0 20px 40px;
+  padding: 40px var(--tf-grid-margin) 72px;
   box-sizing: border-box;
   flex: 1;
 }
 
 .help-hero {
-  margin: 20px 0 28px;
-  padding: 40px 32px;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-left: 4px solid var(--tf-primary-strong);
-  border-radius: var(--tf-radius-lg);
-  color: var(--tf-text-primary);
-  box-shadow: var(--tf-shadow-sm);
+  padding-bottom: 24px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--tf-line-strong);
 
   &__title {
-    font-size: 26px;
-    font-weight: 700;
-    margin: 0 0 8px;
+    font-family: var(--tf-font-display);
+    font-size: var(--tf-text-page);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+    color: var(--tf-ink);
   }
 
   &__sub {
-    font-size: 14px;
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-body);
+    color: var(--tf-ink-2);
     margin: 0;
   }
 }
 
 .help-main {
   display: flex;
-  gap: 24px;
+  gap: 56px;
   align-items: flex-start;
 }
 
 .help-sidebar {
-  width: 240px;
+  position: sticky;
+  top: 84px;
+  width: 210px;
   flex-shrink: 0;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-lg);
-  padding: 16px;
-  box-shadow: var(--tf-shadow-sm);
+  padding-right: 24px;
+  border-right: 1px solid var(--tf-line);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
 .menu-group__title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--tf-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 0 12px 8px;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--tf-ink-3);
+  padding: 0 10px 8px;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--tf-radius-md);
-  font-size: 14px;
-  color: var(--tf-text-secondary);
+  padding: 8px 10px;
+  border-left: 2px solid transparent;
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-2);
   text-decoration: none;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    background: var(--tf-primary-light);
-    color: var(--tf-primary);
+    background: var(--tf-paper-sunken);
+    color: var(--tf-ink);
   }
 
   &--active {
-    background: var(--tf-primary-light);
-    color: var(--tf-primary);
+    background: var(--tf-paper-sunken);
+    border-left-color: var(--tf-ink);
+    color: var(--tf-ink);
     font-weight: 600;
   }
 }
@@ -192,52 +192,19 @@ function isActive(key: string): boolean {
   .help-main {
     flex-direction: column;
     align-items: stretch;
+    gap: 28px;
   }
 
   .help-sidebar {
+    position: static;
     width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .menu-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .menu-group__title {
-    padding: 0 4px;
-  }
-}
-
-@media (max-width: 767px) {
-  .help-container {
-    padding: 0 12px 24px;
-  }
-
-  .help-hero {
-    padding: 28px 20px;
-    margin: 12px 0 20px;
-
-    &__title {
-      font-size: 20px;
-    }
-  }
-
-  /*
-   * 手机上把侧栏改成一行可横滑的标签条。
-   * 991 断点的 flex-wrap 会把 8 个入口折成 4~5 行（分组标题夹在中间、
-   * 每行最后一格还常常只剩一个），吃掉 170px 以上的首屏高度，
-   * 正文「常见问题」要往下滚才露头。分组标题在横滑条里没有意义，直接隐藏。
-   */
-  .help-sidebar {
+    padding-right: 0;
+    padding-bottom: 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--tf-line);
     flex-direction: row;
     flex-wrap: nowrap;
-    gap: 4px;
-    padding: 8px;
+    gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
 
@@ -246,7 +213,6 @@ function isActive(key: string): boolean {
     }
   }
 
-  /* display: contents 让分组容器不参与布局，子项直接排进横滑条 */
   .menu-group {
     display: contents;
   }
@@ -257,11 +223,24 @@ function isActive(key: string): boolean {
 
   .menu-item {
     flex: 0 0 auto;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: var(--tf-radius-full);
-    font-size: 13px;
+    padding: 6px 12px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
     white-space: nowrap;
+
+    &--active {
+      border-bottom-color: var(--tf-ink);
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .help-container {
+    padding: 24px 16px 40px;
+  }
+
+  .help-hero__title {
+    font-size: 26px;
   }
 }
 </style>

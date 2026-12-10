@@ -37,59 +37,60 @@ withDefaults(defineProps<Props>(), { sections: 2 })
 
 <style scoped lang="scss">
 .home-skeleton {
-  margin-top: 32px;
+  max-width: var(--tf-max-width);
+  margin: 64px auto 0;
+  padding: 0 var(--tf-grid-margin);
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 64px;
 }
 
 .skeleton-section {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  padding: 24px;
-  box-shadow: var(--tf-shadow-sm);
-  border: 1px solid var(--tf-border);
+  padding: 0;
 }
 
 .skeleton-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tf-line);
+  margin-bottom: 32px;
 }
 
 .skeleton-title {
-  width: 140px;
+  width: 180px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--tf-radius-xs);
 }
 
 .skeleton-more {
-  width: 70px;
-  height: 20px;
+  width: 72px;
+  height: 18px;
 }
 
 .skeleton-grid {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 40px;
 }
 
 .skeleton-card-large {
   width: 100%;
-  height: 360px;
-  border-radius: var(--tf-radius-md);
+  height: 373px;
+  border-radius: var(--tf-radius-xs);
 }
 
 .skeleton-grid-right {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 24px 32px;
 }
 
 .skeleton-card-small {
-  height: 122px;
-  border-radius: var(--tf-radius-md);
+  height: 128px;
+  border-radius: var(--tf-radius-xs);
 }
 
 @media (max-width: 991px) {
@@ -100,19 +101,16 @@ withDefaults(defineProps<Props>(), { sections: 2 })
   .skeleton-card-large {
     height: 220px;
   }
-
-  .skeleton-grid-right {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 767px) {
-  .skeleton-section {
-    padding: 16px;
+  .home-skeleton {
+    padding: 0 16px;
+    margin-top: 40px;
   }
 
   .skeleton-grid-right {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -52,76 +52,74 @@ const emit = defineEmits<{ (e: 'update:selected', price: string | number): void 
 
 <style scoped lang="scss">
 .seat-filter {
-  background: var(--tf-surface);
-  padding: 15px 20px;
-  margin-bottom: 15px;
-  border-radius: var(--tf-radius-md);
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--tf-line);
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
 }
 
 .seat-filter__time {
-  font-size: 16px;
-  color: var(--tf-text-primary);
-  margin-bottom: 15px;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-body);
+  color: var(--tf-ink);
   font-weight: 500;
 }
 
 .seat-filter__tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .seat-filter__hint {
-  width: 100%;
-  text-align: center;
-  font-size: 12px;
-  color: var(--tf-text-muted);
-  margin-top: 6px;
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
 }
 
 .price-tag {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-control);
+  padding: 5px 12px;
+  border: 1px solid var(--tf-line-strong);
+  border-radius: var(--tf-radius-sm);
   cursor: pointer;
-  transition: all 0.2s;
-  background: var(--tf-surface);
-  /* 重置 button 默认样式 */
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
+  background: transparent;
   font: inherit;
-  color: inherit;
+  color: var(--tf-ink-2);
 
   &:hover {
-    border-color: var(--tf-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
+    border-color: var(--tf-ink);
+    color: var(--tf-ink);
   }
 
   &.active {
-    border-color: var(--tf-primary);
-    /* 主色浅底，暗色下自动变成半透明红 */
-    background: var(--tf-primary-light);
+    border-color: var(--tf-ink);
+    background: var(--tf-ink);
+    color: var(--tf-on-ink);
   }
 }
 
 .color-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  margin-right: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 7px;
 }
 
 .price-text {
-  font-size: 14px;
-  color: var(--tf-text-secondary);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-caption);
 
   .active & {
-    color: var(--tf-primary);
-    font-weight: 500;
+    color: var(--tf-on-ink);
+    font-weight: 600;
   }
 }
 </style>

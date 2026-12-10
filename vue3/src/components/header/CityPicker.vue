@@ -276,9 +276,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-/* 城市浮层里的可点击项统一是 button，这里抹掉浏览器默认按钮外观 */
 .tf-city-btn,
-.city-all-link,
 .city-hot-chip,
 .city-letter-tab,
 .city-grid-item {
@@ -296,15 +294,18 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 12px;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-full);
-  font-size: 13px;
+  height: 34px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--tf-line);
+  border-radius: var(--tf-radius-sm);
+  font-size: var(--tf-text-caption);
   font-weight: 500;
-  color: var(--tf-text-primary);
+  color: var(--tf-ink-2);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
   user-select: none;
 
   .city-name {
@@ -314,15 +315,22 @@ onUnmounted(() => {
     white-space: nowrap;
   }
 
+  .el-icon {
+    transition: transform var(--tf-dur-base) var(--tf-ease);
+  }
+
   &:hover {
-    border-color: var(--tf-primary);
-    color: var(--tf-primary);
-    background: var(--tf-primary-light);
+    border-color: var(--tf-line-strong);
+    color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
+  }
+
+  &:active {
+    transform: translateY(1px);
   }
 
   .rotate-180 {
     transform: rotate(180deg);
-    transition: transform 0.2s ease;
   }
 }
 
@@ -332,12 +340,12 @@ onUnmounted(() => {
   left: 0;
   width: 480px;
   max-width: 90vw;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-lg);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
-  z-index: 1050;
-  padding: 16px;
+  background: var(--tf-paper-raised);
+  border: 1px solid var(--tf-line-strong);
+  border-radius: var(--tf-radius-md);
+  box-shadow: var(--tf-shadow-2);
+  z-index: var(--tf-z-dropdown);
+  padding: 18px;
   box-sizing: border-box;
 
   &__header {
@@ -345,52 +353,41 @@ onUnmounted(() => {
     align-items: center;
     justify-content: space-between;
     padding-bottom: 12px;
-    border-bottom: 1px solid var(--tf-border);
-    margin-bottom: 12px;
+    border-bottom: 1px solid var(--tf-line);
+    margin-bottom: 14px;
   }
 
   &__current {
-    font-size: 13px;
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-2);
     display: flex;
     align-items: center;
     gap: 8px;
 
     .city-current-badge {
       display: inline-block;
-      padding: 2px 10px;
-      background: var(--tf-primary-light);
-      color: var(--tf-primary);
-      border-radius: var(--tf-radius-full);
+      padding: 2px 8px;
+      background: var(--tf-paper-sunken);
+      color: var(--tf-ink);
+      border: 1px solid var(--tf-line-strong);
+      border-radius: var(--tf-radius-sm);
       font-weight: 600;
-      font-size: 13px;
-    }
-
-    .city-all-link {
-      cursor: pointer;
-      color: var(--tf-text-secondary);
-      font-size: 12px;
-      text-decoration: underline;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      &:hover, &--active {
-        color: var(--tf-primary-text);
-        font-weight: 600;
-      }
+      font-size: var(--tf-text-micro);
     }
   }
 
   &__section {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
     &:last-child { margin-bottom: 0; }
   }
 }
 
 .city-section-title {
-  font-size: 12px;
+  font-size: var(--tf-text-label);
   font-weight: 600;
-  color: var(--tf-text-secondary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tf-ink-3);
   margin-bottom: 8px;
 
   &-row {
@@ -409,24 +406,26 @@ onUnmounted(() => {
 
 .city-hot-chip {
   padding: 4px 10px;
-  background: var(--tf-bg);
-  border: 1px solid var(--tf-border);
+  background: transparent;
+  border: 1px solid var(--tf-line);
   border-radius: var(--tf-radius-sm);
-  font-size: 12px;
-  color: var(--tf-text-primary);
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-2);
   cursor: pointer;
-  transition: border-color var(--tf-duration-fast) var(--tf-ease),
-    color var(--tf-duration-fast) var(--tf-ease);
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
 
-  &:hover {
-    border-color: var(--tf-primary);
-    color: var(--tf-primary-text);
+  &:hover:not(.city-hot-chip--active) {
+    border-color: var(--tf-line-strong);
+    color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
   }
 
   &--active {
-    background: var(--tf-primary-strong) !important;
-    color: var(--tf-on-primary) !important;
-    border-color: var(--tf-primary-strong) !important;
+    background: var(--tf-ink);
+    color: var(--tf-on-ink);
+    border-color: var(--tf-ink);
     font-weight: 600;
   }
 }
@@ -438,19 +437,23 @@ onUnmounted(() => {
 
 .city-letter-tab {
   padding: 2px 6px;
-  font-size: 11px;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
   border: 0;
   background: transparent;
   border-radius: var(--tf-radius-sm);
-  color: var(--tf-text-secondary);
+  color: var(--tf-ink-3);
   cursor: pointer;
-  transition: color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease);
+  transition: color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
 
-  &:hover { color: var(--tf-primary-text); }
+  &:hover:not(.city-letter-tab--active) {
+    color: var(--tf-ink);
+  }
+
   &--active {
-    background: var(--tf-primary-strong);
-    color: var(--tf-on-primary) !important;
+    background: var(--tf-ink);
+    color: var(--tf-on-ink);
     font-weight: 600;
   }
 }
@@ -464,10 +467,10 @@ onUnmounted(() => {
   padding-right: 4px;
 
   &-item {
-    padding: 4px 6px;
+    padding: 5px 6px;
     text-align: center;
-    font-size: 12px;
-    color: var(--tf-text-primary);
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-2);
     border: 0;
     background: transparent;
     border-radius: var(--tf-radius-sm);
@@ -475,17 +478,17 @@ onUnmounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition: background-color var(--tf-duration-fast) var(--tf-ease),
-      color var(--tf-duration-fast) var(--tf-ease);
+    transition: background-color var(--tf-dur-fast) var(--tf-ease),
+      color var(--tf-dur-fast) var(--tf-ease);
 
-    &:hover {
-      background: var(--tf-primary-light);
-      color: var(--tf-primary-text);
+    &:hover:not(.city-grid-item--active) {
+      background: var(--tf-paper-sunken);
+      color: var(--tf-ink);
     }
 
     &--active {
-      background: var(--tf-primary-strong) !important;
-      color: var(--tf-on-primary) !important;
+      background: var(--tf-ink);
+      color: var(--tf-on-ink);
       font-weight: 600;
     }
   }
@@ -494,7 +497,20 @@ onUnmounted(() => {
 .city-empty {
   padding: 24px 0;
   text-align: center;
-  font-size: 12px;
-  color: var(--tf-text-muted);
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
+}
+
+@media (max-width: 767px) {
+  .tf-city-btn {
+    height: 32px;
+    padding: 0 8px;
+    gap: 3px;
+    font-size: var(--tf-text-micro);
+
+    .city-name {
+      max-width: 48px;
+    }
+  }
 }
 </style>

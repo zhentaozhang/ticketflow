@@ -88,13 +88,13 @@ function handleCurrentChange(val: number): void {
 
 <style scoped>
 .pagination-container {
-  background: var(--tf-surface);
-  padding: 0 16px;
+  background: transparent;
+  padding: 28px 0 8px;
   display: flex;
   justify-content: flex-end;
+  font-family: var(--tf-font-mono);
 }
 
-/* 只在 el-pagination 内部元素上穿透，根节点用普通选择器 */
 :deep(.el-pagination .is-first),
 :deep(.el-pagination .is-last) {
   display: none !important;
@@ -102,11 +102,5 @@ function handleCurrentChange(val: number): void {
 
 :deep(.el-icon svg) {
   display: block !important;
-}
-
-:deep(.el-pagination.is-background .btn-next.is-active),
-:deep(.el-pagination.is-background .btn-prev.is-active),
-:deep(.el-pagination.is-background .el-pager li.is-active) {
-  background: var(--brand-color) !important;
 }
 </style>

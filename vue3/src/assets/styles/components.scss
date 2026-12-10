@@ -1,0 +1,117 @@
+/* ============================================================================
+   可复用全局基类（按钮 / 标签 / 分隔线 / 容器）
+   Ink first, red as stamp
+   ============================================================================ */
+
+.tf-container {
+  max-width: var(--tf-max-width);
+  width: 100%;
+  margin: 0 auto;
+  padding-inline: var(--tf-page-pad);
+}
+
+.tf-container--wide {
+  max-width: var(--tf-wide-width);
+}
+
+.tf-label {
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
+  font-weight: var(--tf-weight-medium);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tf-ink-3);
+}
+
+.tf-rule {
+  border: 0;
+  border-top: 1px solid var(--tf-line);
+  margin: 0;
+}
+
+/* 按钮体系：默认走墨黑，印章朱仅用于核心成交 CTA */
+.tf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: var(--tf-radius-control);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: var(--tf-text-base);
+  font-weight: var(--tf-weight-medium);
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color var(--tf-duration-fast) var(--tf-ease),
+    border-color var(--tf-duration-fast) var(--tf-ease),
+    color var(--tf-duration-fast) var(--tf-ease),
+    transform var(--tf-duration-fast) var(--tf-ease);
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &--ink {
+    background: var(--tf-ink);
+    border-color: var(--tf-ink);
+    color: var(--tf-on-ink);
+
+    &:hover:not(:disabled) {
+      background: var(--tf-ink-2);
+      border-color: var(--tf-ink-2);
+      color: var(--tf-on-ink);
+    }
+  }
+
+  &--stamp {
+    background: var(--tf-stamp);
+    border-color: var(--tf-stamp);
+    color: var(--tf-on-stamp);
+
+    &:hover:not(:disabled) {
+      background: var(--tf-stamp-hover);
+      border-color: var(--tf-stamp-hover);
+      color: var(--tf-on-stamp);
+    }
+  }
+
+  &--outline {
+    background: transparent;
+    border-color: var(--tf-line-strong);
+    color: var(--tf-ink);
+
+    &:hover:not(:disabled) {
+      border-color: var(--tf-ink);
+      background: var(--tf-paper-sunken);
+      color: var(--tf-ink);
+    }
+  }
+
+  &--text {
+    height: auto;
+    padding: 4px 0;
+    background: transparent;
+    border-color: transparent;
+    color: var(--tf-ink-2);
+
+    &:hover:not(:disabled) {
+      color: var(--tf-ink);
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .tf-container {
+    padding-inline: 16px;
+  }
+}

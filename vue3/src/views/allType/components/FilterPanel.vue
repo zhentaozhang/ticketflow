@@ -162,110 +162,109 @@ function isActiveCategory(categoryId: number | string | null | undefined): boole
 
 <style scoped lang="scss">
 .filter-panel {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  padding: 24px;
-  margin-bottom: 24px;
-  box-shadow: var(--tf-shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 28px;
 }
 
 .filter-row {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--tf-line);
+
+  &:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
 
   &--sub {
-    padding-left: 20px;
-    border-left: 2px solid var(--tf-primary);
+    padding-left: 12px;
+    border-left: 1px solid var(--tf-line-strong);
   }
 }
 
 .filter-label {
-  width: 54px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--tf-text-secondary);
-  padding-top: 5px;
-  flex-shrink: 0;
-  text-align: right;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--tf-ink-3);
+  text-transform: uppercase;
 }
 
 .filter-chips {
-  flex: 1;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   min-width: 0;
 }
 
 .filter-chip {
   cursor: pointer;
   font-family: inherit;
-  font-size: var(--tf-text-sm);
-  color: var(--tf-text-primary);
-  transition: color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease),
-    border-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
-  padding: 5px 12px;
-  border-radius: var(--tf-radius-control);
-  background: var(--tf-bg);
-  border: 1px solid var(--tf-border);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-2);
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   user-select: none;
+  transition: color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover:not(.filter-chip--active) {
-    color: var(--tf-primary-text);
-    background: var(--tf-primary-light);
-    border-color: var(--tf-primary-light);
-  }
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
+    color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
   }
 
   &--active {
-    background: var(--tf-primary-strong);
-    color: var(--tf-on-primary);
+    color: var(--tf-ink);
     font-weight: 600;
-    border-color: var(--tf-primary-strong);
+    border-left-color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
   }
 }
 
 .toggle-more-btn {
+  align-self: flex-start;
+  margin-top: 4px;
   background: transparent;
   border: none;
-  color: var(--tf-primary-text);
+  color: var(--tf-ink-3);
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--tf-text-micro);
+  font-weight: 500;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 4px 10px;
 
   &:hover {
+    color: var(--tf-ink);
     text-decoration: underline;
   }
 }
 
 .date-picker-wrap {
-  margin-left: 8px;
+  margin-top: 8px;
+  width: 100%;
+
+  :deep(.el-date-editor) {
+    width: 100%;
+  }
 }
 
-@media (max-width: 767px) {
-  /* 手机首屏优先给演出列表：筛选默认收起，由页面上的「筛选」按钮展开 */
+@media (max-width: 991px) {
   .filter-panel {
     display: none;
-    padding: 16px 12px;
-    gap: 12px;
+    padding: 18px 0;
+    border-top: 1px solid var(--tf-line);
+    border-bottom: 1px solid var(--tf-line);
+    gap: 18px;
 
     &--open {
       display: flex;
@@ -273,23 +272,26 @@ function isActiveCategory(categoryId: number | string | null | undefined): boole
   }
 
   .filter-row {
-    flex-direction: column;
+    padding-bottom: 16px;
+  }
+
+  .filter-chips {
+    flex-direction: row;
+    flex-wrap: wrap;
     gap: 6px;
+  }
 
-    &--sub {
-      padding-left: 12px;
+  .filter-chip {
+    border-left: 0;
+    border: 1px solid var(--tf-line);
+    border-radius: var(--tf-radius-sm);
+    padding: 5px 10px;
+
+    &--active {
+      background: var(--tf-ink);
+      color: var(--tf-on-ink);
+      border-color: var(--tf-ink);
     }
-  }
-
-  .filter-label {
-    width: auto;
-    text-align: left;
-    padding-top: 0;
-  }
-
-  .date-picker-wrap {
-    margin-left: 0;
-    width: 100%;
   }
 }
 </style>

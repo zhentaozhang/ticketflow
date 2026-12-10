@@ -25,78 +25,87 @@
     </div>
 
     <div class="order-list" v-else>
-      <div class="order-item" v-for="order in orderList" :key="order.orderNumber">
-        <div class="order-item__header">
-          <span class="order-item__num">订单号：{{ order.orderNumber }}</span>
-          <el-tag :type="getOrderStatusTagType(order.orderStatus)" size="small" round>
-            {{ getOrderStatus(order.orderStatus) }}
-          </el-tag>
+      <div class="order-table-head" aria-hidden="true">
+        <span>订单号</span>
+        <span>演出</span>
+        <span>场次</span>
+        <span>金额</span>
+        <span>状态</span>
+        <span class="order-table-head__right">操作</span>
+      </div>
+
+      <div class="order-row" v-for="order in orderList" :key="order.orderNumber">
+        <div class="order-row__num tf-mono">{{ order.orderNumber }}</div>
+
+        <div class="order-row__show">
+          <img
+            :src="order.programItemPicture"
+            alt=""
+            class="order-row__cover"
+            loading="lazy"
+            decoding="async"
+            width="48"
+            height="64"
+            @error="onImageError"
+          />
+          <div class="order-row__info">
+            <div class="order-row__title">{{ order.programTitle }}</div>
+            <div class="order-row__meta">{{ order.programPlace }} · {{ order.ticketCount }} 张</div>
+          </div>
         </div>
 
-        <div class="order-item__body">
-          <div class="order-item__show">
-            <img
-              :src="order.programItemPicture"
-              alt=""
-              class="order-item__cover"
-              loading="lazy"
-              decoding="async"
-              width="60"
-              height="80"
-              @error="onImageError"
-            />
-            <div class="order-item__info">
-              <div class="order-item__title">{{ order.programTitle }}</div>
-              <div class="order-item__meta">演出场次：{{ order.programShowTime }}</div>
-              <div class="order-item__meta">演出场馆：{{ order.programPlace }}</div>
-            </div>
-          </div>
+        <div class="order-row__time tf-mono">{{ order.programShowTime }}</div>
 
-          <div class="order-item__stats">{{ order.ticketCount }} 张</div>
+        <div class="order-row__price tf-mono">¥{{ order.orderPrice }}</div>
 
-          <div class="order-item__price-col">
-            <div class="order-item__price">￥{{ order.orderPrice }}</div>
-          </div>
+        <div class="order-row__status">
+          <TfStatus
+            :label="getOrderStatus(order.orderStatus)"
+            :tone="isPayableStatus(order.orderStatus) ? 'warning' : getOrderStatusTagType(order.orderStatus) === 'success' ? 'success' : 'muted'"
+          />
+        </div>
 
-          <div class="order-item__actions">
-            <!-- 用命名路由并显式给出 params：靠字符串拼 URL 一旦路径改了就静默失效 -->
-            <el-button
-              size="small"
-              plain
-              @click="router.push({ name: 'orderDetail', params: { orderNumber: order.orderNumber } })"
-            >
-              订单详情
-            </el-button>
-            <el-button
-              v-if="isPayableStatus(order.orderStatus)"
-              size="small"
-              type="primary"
-              @click="payOrder(order.orderNumber)"
-            >
-              支付订单
-            </el-button>
-            <el-button
-              v-if="canCancelStatus(order.orderStatus)"
-              size="small"
-              type="danger"
-              plain
-              @click="cancelOrder(order.orderNumber)"
-            >
-              取消订单
-            </el-button>
-          </div>
+        <div class="order-row__actions">
+          <el-button
+            v-if="isPayableStatus(order.orderStatus)"
+            size="small"
+            type="primary"
+            @click="payOrder(order.orderNumber)"
+          >
+            去支付
+          </el-button>
+          <el-button
+            v-else
+            size="small"
+            plain
+            @click="router.push({ name: 'orderDetail', params: { orderNumber: order.orderNumber } })"
+          >
+            详情
+          </el-button>
+          <button
+            v-if="isPayableStatus(order.orderStatus)"
+            type="button"
+            class="row-text-link"
+            @click="router.push({ name: 'orderDetail', params: { orderNumber: order.orderNumber } })"
+          >
+            详情
+          </button>
+          <button
+            v-if="canCancelStatus(order.orderStatus)"
+            type="button"
+            class="row-text-link row-text-link--danger"
+            @click="cancelOrder(order.orderNumber)"
+          >
+            取消
+          </button>
         </div>
       </div>
 
-      <!-- 后端 select/list 是强制分页的（默认 20、上限 50），但返回体只有数组、
-           没有总数，前端拿不到 totalSize。所以这里不做「第 N / 共 M 页」——
-           那需要在不知道 M 的情况下猜，一旦猜错页码就点了没反应。
-           只给上一页/下一页，并用手上的条数判断边界。 -->
       <div v-if="orderList.length > 0" class="order-pager">
         <el-button size="small" :disabled="page <= 1 || loading" @click="goPage(page - 1)">
           上一页
         </el-button>
-        <span class="order-pager__index">第 {{ page }} 页</span>
+        <span class="order-pager__index tf-mono">第 {{ page }} 页</span>
         <el-button size="small" :disabled="!hasNextPage || loading" @click="goPage(page + 1)">
           下一页
         </el-button>
@@ -132,6 +141,7 @@ import { useAuth } from '@/composables/useAuth'
 import { isSuccessResponse } from '@/utils/response'
 import PageCard from '@/components/page-card/index.vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
+import TfStatus from '@/components/ui/TfStatus.vue'
 
 const router = useRouter()
 const { userId } = useAuth()
@@ -255,80 +265,71 @@ onActivated(() => {
 .order-pager {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: 24px;
 
   &__index {
-    font-size: 13px;
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
   }
 }
 
 .state-block {
-  padding: 40px 24px 56px;
+  padding: 40px 0 56px;
 }
 
 .order-list {
-  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
-.order-item {
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-md);
-  overflow: hidden;
-  transition: box-shadow 0.2s;
+.order-table-head {
+  display: grid;
+  grid-template-columns: 140px minmax(200px, 1.5fr) 136px 96px 88px 116px;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--tf-line-strong);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
+  letter-spacing: 0.08em;
+  color: var(--tf-ink-3);
 
-  &:hover {
-    box-shadow: var(--tf-shadow-md);
+  &__right {
+    text-align: right;
   }
+}
 
-  &__header {
-    padding: 10px 16px;
-    background: var(--tf-bg);
-    border-bottom: 1px solid var(--tf-border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
+.order-row {
+  display: grid;
+  grid-template-columns: 140px minmax(200px, 1.5fr) 136px 96px 88px 116px;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--tf-line);
 
   &__num {
-    font-size: 12px;
-    color: var(--tf-text-secondary);
-    font-family: monospace;
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  &__body {
-    display: grid;
-    /* 固定四列（如 1fr 80px 130px 180px）会在中屏以下横向溢出；
-       auto-fit + minmax 让列在窄屏自动折行 */
-    grid-template-columns: minmax(200px, 1fr) 70px 110px 150px;
-    align-items: center;
-    padding: 14px 16px;
-    gap: 12px;
+    white-space: nowrap;
   }
 
   &__show {
     display: flex;
     gap: 12px;
-    align-items: flex-start;
+    align-items: center;
     min-width: 0;
   }
 
   &__cover {
-    width: 60px;
-    height: 80px;
+    width: 48px;
+    height: 64px;
     object-fit: cover;
-    border-radius: var(--tf-radius-sm);
+    border-radius: var(--tf-radius-xs);
     flex-shrink: 0;
-    border: 1px solid var(--tf-border);
-    background: var(--tf-bg);
+    background: var(--tf-paper-sunken);
   }
 
   &__info {
@@ -337,10 +338,9 @@ onActivated(() => {
   }
 
   &__title {
-    font-size: 14px;
+    font-size: var(--tf-text-caption);
     font-weight: 600;
-    color: var(--tf-text-primary);
-    margin-bottom: 4px;
+    color: var(--tf-ink);
     line-height: 1.4;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -349,65 +349,90 @@ onActivated(() => {
   }
 
   &__meta {
-    font-size: 12px;
-    color: var(--tf-text-secondary);
-    margin-top: 2px;
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
+    margin-top: 3px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
-  &__stats {
-    text-align: center;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--tf-text-primary);
-  }
-
-  &__price-col {
-    text-align: center;
+  &__time {
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-2);
   }
 
   &__price {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--tf-primary);
+    font-size: var(--tf-text-body);
+    font-weight: 600;
+    color: var(--tf-stamp-text);
   }
 
   &__actions {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
     gap: 8px;
-    align-items: stretch;
+  }
+}
 
-    /* el-button 相邻时自带 margin-left，纵向排列下会左右错位 */
-    :deep(.el-button + .el-button) {
-      margin-left: 0;
+.row-text-link {
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-2);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--tf-ink);
+    text-decoration: underline;
+  }
+
+  &--danger {
+    color: var(--tf-ink-3);
+
+    &:hover {
+      color: var(--tf-stamp-text);
     }
   }
 }
 
 @media (max-width: 991px) {
-  .order-item {
-    &__body {
-      grid-template-columns: 1fr 1fr;
-      row-gap: 14px;
+  .order-table-head {
+    display: none;
+  }
+
+  .order-row {
+    grid-template-columns: 1fr auto;
+    gap: 10px 12px;
+
+    &__num {
+      grid-column: 1;
+    }
+
+    &__status {
+      grid-column: 2;
+      justify-self: end;
     }
 
     &__show {
       grid-column: 1 / -1;
     }
 
-    &__stats,
-    &__price-col {
-      text-align: left;
+    &__time {
+      grid-column: 1;
+    }
+
+    &__price {
+      grid-column: 2;
+      justify-self: end;
     }
 
     &__actions {
       grid-column: 1 / -1;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
       justify-content: flex-end;
     }
   }

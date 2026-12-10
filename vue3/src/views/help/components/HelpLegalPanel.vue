@@ -37,13 +37,14 @@ const doc = computed(
 
 <style scoped lang="scss">
 .legal-doc {
-  font-size: 14px;
+  max-width: 72ch;
+  font-size: var(--tf-text-base);
   color: var(--tf-text-secondary);
-  line-height: 1.8;
+  line-height: var(--tf-leading-relaxed);
 
   h3 {
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--tf-text-md);
+    font-weight: var(--tf-weight-semibold);
     color: var(--tf-text-primary);
     margin: 20px 0 10px;
   }

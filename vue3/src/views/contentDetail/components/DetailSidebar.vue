@@ -1,9 +1,7 @@
 <template>
   <aside class="detail-sidebar">
-    <!-- 服务保障卡片：徽标逻辑与下单页共用同一组件 -->
     <div class="service-card">
-      <div class="service-card__header">
-        <el-icon :size="18"><Lock /></el-icon>
+      <div class="service-card__header tf-display">
         <span>服务说明与须知</span>
       </div>
       <div class="service-card__body">
@@ -11,8 +9,7 @@
       </div>
     </div>
 
-    <!-- 推荐列表：与 allType 侧栏共用 components/recommend-list -->
-    <RecommendList :items="recommendList" title="为你推荐" :loading="loading" />
+    <RecommendList :items="recommendList" title="为你推荐" :card="false" :loading="loading" />
   </aside>
 </template>
 
@@ -40,50 +37,42 @@ withDefaults(defineProps<Props>(), { loading: false })
 
 <style scoped lang="scss">
 .detail-sidebar {
-  width: 300px;
+  width: 288px;
   flex-shrink: 0;
+  padding-left: 32px;
+  border-left: 1px solid var(--tf-line);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 44px;
 }
 
 .service-card {
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-lg);
-  padding: 18px 16px;
-  box-shadow: var(--tf-shadow-sm);
-  box-sizing: border-box;
   width: 100%;
 
   &__header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
     padding-bottom: 12px;
-    border-bottom: 1px dashed var(--tf-border);
-    margin-bottom: 14px;
-
-    .el-icon {
-      color: var(--tf-primary);
-    }
+    border-bottom: 1px solid var(--tf-line);
+    margin-bottom: 16px;
   }
 
   &__body {
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
 }
 
 @media (max-width: 991px) {
   .detail-sidebar {
     width: 100%;
-    flex-direction: column;
+    padding-left: 0;
+    padding-top: 32px;
+    border-left: 0;
+    border-top: 1px solid var(--tf-line-strong);
   }
 }
 </style>

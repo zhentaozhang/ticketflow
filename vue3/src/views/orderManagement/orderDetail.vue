@@ -207,27 +207,23 @@ function payOrder(orderNumber: string): void {
 <style scoped lang="scss">
 .orderDetail {
   width: 100%;
-
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   flex-direction: column;
 
   .app-container {
-    width: min(1200px, 100% - 40px);
-    margin: 24px auto 60px;
+    width: min(920px, 100% - 48px);
+    margin: 40px auto 72px;
     flex: 1;
 
-    /* 状态头部 */
     .status-header {
-      background: var(--tf-surface);
-      border: 1px solid var(--tf-border);
-      border-radius: var(--tf-radius-lg);
-      padding: 30px 40px;
-      margin-bottom: 24px;
+      padding-bottom: 28px;
+      margin-bottom: 36px;
+      border-bottom: 1px solid var(--tf-line-strong);
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      box-shadow: var(--tf-shadow-sm);
+      align-items: flex-end;
+      gap: 20px;
 
       &__left {
         display: flex;
@@ -235,134 +231,133 @@ function payOrder(orderNumber: string): void {
         gap: 8px;
 
         .status-title {
-          font-size: 28px;
-          font-weight: 700;
-          color: var(--tf-text-primary);
+          font-family: var(--tf-font-display);
+          font-size: var(--tf-text-page);
+          font-weight: 600;
+          letter-spacing: -0.02em;
+          color: var(--tf-ink);
           margin: 0;
         }
 
         .order-num {
-          font-size: 14px;
-          color: var(--tf-text-secondary);
-          font-family: monospace;
+          font-size: var(--tf-text-caption);
+          color: var(--tf-ink-3);
+          font-family: var(--tf-font-mono);
         }
       }
 
       &__right {
         .price-action-group {
           display: flex;
-          align-items: center;
+          align-items: baseline;
           gap: 12px;
         }
 
         .price-label {
-          font-size: 14px;
-          color: var(--tf-text-secondary);
+          font-size: var(--tf-text-caption);
+          color: var(--tf-ink-3);
         }
 
         .price {
-          font-size: 28px;
-          font-weight: 700;
-          color: var(--tf-primary);
+          font-family: var(--tf-font-mono);
+          font-size: 32px;
+          font-weight: 600;
+          color: var(--tf-stamp-text);
+          font-variant-numeric: tabular-nums;
         }
-        
+
         .action-btn {
           margin-left: 8px;
         }
       }
     }
 
-    /* 详情卡片通用样式 */
     .detail-card {
-      background: var(--tf-surface);
-      border: 1px solid var(--tf-border);
-      border-radius: var(--tf-radius-lg);
-      padding: 24px 32px;
-      margin-bottom: 24px;
-      box-shadow: var(--tf-shadow-sm);
+      padding-bottom: 32px;
+      margin-bottom: 32px;
+      border-bottom: 1px solid var(--tf-line);
+
+      &:last-child {
+        border-bottom: 0;
+      }
 
       &__title {
-        font-size: 18px;
+        font-family: var(--tf-font-display);
+        font-size: 20px;
         font-weight: 600;
-        color: var(--tf-text-primary);
+        color: var(--tf-ink);
         margin: 0 0 20px 0;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--tf-border);
       }
     }
 
-    /* 订单信息网格 */
     .info-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 20px;
-      margin-bottom: 24px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 40px;
+      padding-bottom: 32px;
+      margin-bottom: 32px;
+      border-bottom: 1px solid var(--tf-line);
 
       .info-card {
-        background: var(--tf-surface);
-        border: 1px solid var(--tf-border);
-        border-radius: var(--tf-radius-lg);
-        padding: 24px;
-        box-shadow: var(--tf-shadow-sm);
-
         &__title {
-          font-size: 16px;
+          font-family: var(--tf-font-mono);
+          font-size: var(--tf-text-label);
           font-weight: 600;
-          color: var(--tf-text-primary);
-          margin: 0 0 16px 0;
+          letter-spacing: 0.1em;
+          color: var(--tf-ink-3);
+          margin: 0 0 12px 0;
         }
 
         &__content {
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 8px;
         }
 
         &__hint {
           margin: 0;
-          font-size: var(--tf-text-xs);
+          font-size: var(--tf-text-micro);
           line-height: 1.6;
-          color: var(--tf-text-muted);
+          color: var(--tf-ink-3);
         }
       }
     }
 
-    /* 信息条目通用样式 */
     .info-item {
       display: flex;
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: var(--tf-text-caption);
+      line-height: 1.6;
 
       label {
-        color: var(--tf-text-secondary);
-        width: 80px;
+        color: var(--tf-ink-3);
+        width: 78px;
         flex-shrink: 0;
       }
 
       span {
-        color: var(--tf-text-primary);
+        color: var(--tf-ink);
         word-break: break-all;
 
         &.highlight {
-          color: var(--tf-primary);
+          font-family: var(--tf-font-mono);
+          color: var(--tf-stamp-text);
           font-weight: 600;
         }
       }
     }
 
-    /* 票品摘要 */
     .program-summary {
       display: flex;
-      gap: 16px;
+      gap: 18px;
       align-items: flex-start;
 
       &__poster {
         width: 72px;
         height: 96px;
         object-fit: cover;
-        border-radius: var(--tf-radius-md);
-        border: 1px solid var(--tf-border);
+        border-radius: var(--tf-radius-xs);
         flex-shrink: 0;
+        background: var(--tf-paper-sunken);
       }
 
       &__main {
@@ -373,29 +368,29 @@ function payOrder(orderNumber: string): void {
       }
 
       &__title {
-        font-size: var(--tf-text-md);
+        font-size: var(--tf-text-lead);
         font-weight: 600;
-        color: var(--tf-text-primary);
+        color: var(--tf-ink);
       }
 
       &__meta {
-        font-size: var(--tf-text-sm);
-        color: var(--tf-text-secondary);
+        font-size: var(--tf-text-caption);
+        color: var(--tf-ink-3);
       }
     }
 
     .ticket-lines {
       list-style: none;
-      margin: 20px 0 0;
+      margin: 22px 0 0;
       padding: 0;
-      border-top: 1px solid var(--tf-border);
+      border-top: 1px solid var(--tf-line);
 
       &__empty {
         margin: 20px 0 0;
         padding-top: 16px;
-        border-top: 1px solid var(--tf-border);
-        font-size: var(--tf-text-sm);
-        color: var(--tf-text-muted);
+        border-top: 1px solid var(--tf-line);
+        font-size: var(--tf-text-caption);
+        color: var(--tf-ink-3);
       }
     }
 
@@ -405,71 +400,67 @@ function payOrder(orderNumber: string): void {
       gap: 12px;
       align-items: center;
       padding: 12px 0;
-      border-bottom: 1px solid var(--tf-border);
-      font-size: var(--tf-text-base);
+      border-bottom: 1px solid var(--tf-line);
+      font-size: var(--tf-text-caption);
 
       &__seat {
-        color: var(--tf-text-primary);
+        color: var(--tf-ink);
       }
 
       &__price,
       &__qty {
-        color: var(--tf-text-secondary);
+        font-family: var(--tf-font-mono);
+        color: var(--tf-ink-3);
         text-align: right;
       }
 
       &__subtotal {
-        color: var(--tf-primary);
+        font-family: var(--tf-font-mono);
+        color: var(--tf-stamp-text);
         font-weight: 600;
         text-align: right;
       }
     }
 
-    /* 购票人卡片 */
     .ticket-users {
-      display: flex;
-      gap: 20px;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
 
       .user-card {
-        width: 280px;
-        border: 1px solid var(--tf-border);
-        border-radius: var(--tf-radius-md);
+        border: 1px solid var(--tf-line);
+        border-radius: var(--tf-radius-sm);
         overflow: hidden;
 
         &__header {
-          background: var(--tf-bg);
-          padding: 12px 16px;
+          background: var(--tf-paper-sunken);
+          padding: 10px 14px;
           font-weight: 600;
-          color: var(--tf-text-primary);
-          border-bottom: 1px solid var(--tf-border);
+          font-size: var(--tf-text-caption);
+          color: var(--tf-ink);
+          border-bottom: 1px solid var(--tf-line);
         }
 
         &__body {
-          padding: 16px;
+          padding: 14px;
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 8px;
         }
       }
     }
 
-    /* 窄屏：本页原本一个断点都没有。
-       .status-header 恒为 flex row，右侧「需付款：￥760.00 + 去支付 + 取消订单」
-       在 390px 视口下 right 到 521px，把整页撑出 286px 横向滚动；
-       .info-grid 固定 4 列同样放不下。 */
     @media (max-width: 767px) {
-      width: min(1200px, 100% - 24px);
-      margin: 16px auto 40px;
+      width: calc(100% - 32px);
+      margin: 20px auto 40px;
 
       .status-header {
         flex-direction: column;
         align-items: stretch;
         gap: 16px;
-        padding: 20px;
 
         &__left .status-title {
-          font-size: 22px;
+          font-size: 26px;
         }
 
         &__right .price-action-group {
@@ -477,7 +468,7 @@ function payOrder(orderNumber: string): void {
           gap: 8px;
 
           .price {
-            font-size: 22px;
+            font-size: 26px;
           }
 
           .action-btn {
@@ -486,47 +477,15 @@ function payOrder(orderNumber: string): void {
         }
       }
 
-      .detail-card {
-        padding: 16px 12px;
-
-        &__title {
-          font-size: 16px;
-          margin-bottom: 12px;
-          padding-bottom: 10px;
-        }
-      }
-
-      .info-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-
-        .info-card {
-          padding: 16px;
-        }
-      }
-
-      .info-item label {
-        width: 64px;
-      }
-
-      /* 4 字标签（配送方式/订单编号）在 2 列网格里 64px 放不下，窄屏改为上下排 */
-      .info-item {
-        flex-direction: column;
-        gap: 2px;
-
-        label {
-          width: auto;
-        }
-      }
-
-      .ticket-users .user-card {
-        width: 100%;
+      .info-grid,
+      .ticket-users {
+        grid-template-columns: 1fr;
+        gap: 20px;
       }
 
       .ticket-line {
         grid-template-columns: minmax(0, 1fr) auto;
         row-gap: 4px;
-        font-size: var(--tf-text-sm);
 
         &__price {
           grid-column: 2;

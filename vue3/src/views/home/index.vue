@@ -5,13 +5,15 @@
     <HomeSkeleton v-if="loading" :sections="2" />
 
     <template v-else-if="hasData">
-      <HomeSection
-        v-for="item in sections"
-        :key="item.categoryId"
-        :category="item"
-        :fallback="posterFallback"
-
-      />
+      <div class="home-sections">
+        <HomeSection
+          v-for="(item, idx) in sections"
+          :key="item.categoryId"
+          :category="item"
+          :fallback="posterFallback"
+          :section-index="String(idx + 1).padStart(2, '0')"
+        />
+      </div>
     </template>
 
     <div v-else class="empty-state-box">
@@ -61,31 +63,37 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .home-page {
-  max-width: var(--tf-max-width, 1200px);
   width: 100%;
-  margin: 0 auto;
-  padding: 0 20px 40px;
+  padding-bottom: 48px;
   box-sizing: border-box;
-  /* 用 clip 而不是 hidden：overflow-x: hidden 会把 overflow-y 计算成 auto，
-     本容器变成滚动容器，里面任何 position: sticky 都会相对它吸顶而失效
-     （详情页 .app-container 踩过同一个坑）。这里只需要裁掉横向溢出。 */
   overflow-x: clip;
 }
 
+.home-sections {
+  max-width: var(--tf-max-width);
+  margin: 0 auto;
+  padding: 0 var(--tf-grid-margin);
+}
+
 .empty-state-box {
-  margin: 40px auto;
-  padding: 60px 20px;
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  box-shadow: var(--tf-shadow-sm);
+  max-width: var(--tf-max-width);
+  margin: 48px auto;
+  padding: 64px 24px;
+  border-top: 1px solid var(--tf-line);
+  border-bottom: 1px solid var(--tf-line);
 }
 
 @media (max-width: 767px) {
   .home-page {
-    padding: 0 12px 24px;
+    padding-bottom: 24px;
+  }
+
+  .home-sections {
+    padding: 0 16px;
   }
 
   .empty-state-box {
+    margin: 24px 16px;
     padding: 40px 16px;
   }
 }

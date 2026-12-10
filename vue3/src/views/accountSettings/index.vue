@@ -161,23 +161,23 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--tf-text-md);
+    font-weight: var(--tf-weight-semibold);
     color: var(--tf-text-primary);
 
     .icon-success {
       color: var(--tf-success);
-      font-size: 18px;
+      font-size: var(--tf-text-lg);
     }
 
     .icon-warning {
       color: var(--tf-warning);
-      font-size: 18px;
+      font-size: var(--tf-text-lg);
     }
   }
 
   &__desc {
-    font-size: 13px;
+    font-size: var(--tf-text-sm);
     color: var(--tf-text-secondary);
     padding-left: 26px; /* 与图标后的文字对齐 */
   }

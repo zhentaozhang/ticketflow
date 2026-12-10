@@ -14,10 +14,10 @@ export const SEAT_STATUS_AVAILABLE = 1
 /** 每笔订单最多可选座位数的兜底值（真实上限由节目详情接口下发） */
 export const DEFAULT_MAX_SEATS = 6
 
-/** 价位色板：区分票档的功能色，不随主题变化 */
+/** 价位色板：高辨识度现代中明度色板，亮/暗主题均清晰可辨 */
 const PRICE_PALETTE = [
-  '#8CD790', '#FFD966', '#F4A460', '#FF9EAA', '#87CEEB',
-  '#DDA0DD', '#B8D4E3', '#F0E68C', '#98D8C8', '#F7CAC9',
+  '#10B981', '#F59E0B', '#3B82F6', '#8B5CF6',
+  '#EC4899', '#06B6D4', '#84CC16', '#F97316',
 ]
 
 export interface SeatMapSource {
@@ -89,9 +89,9 @@ export function useSeatMap(
         let opacity = 1
         if (!isSelected && isAvailable) {
           if (priceFilter === '') {
-            opacity = 0.4
+            opacity = 0.92
           } else {
-            opacity = String(seat.price) === String(priceFilter) ? 1 : 0.3
+            opacity = String(seat.price) === String(priceFilter) ? 1 : 0.22
           }
         }
 

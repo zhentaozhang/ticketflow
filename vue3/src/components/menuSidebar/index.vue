@@ -69,26 +69,25 @@ const activePath = computed<string>(() => {
 
 <style scoped lang="scss">
 .tf-sidebar {
-  width: 220px;
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-xs);
-  overflow: hidden;
+  width: 204px;
+  padding-right: 24px;
+  border-right: 1px solid var(--tf-line);
 
   &__header {
-    padding: 16px 18px;
-    font-size: var(--tf-text-md);
-    font-weight: 700;
-    color: var(--tf-text-primary);
-    border-bottom: 1px solid var(--tf-border);
+    padding-bottom: 16px;
+    font-family: var(--tf-font-display);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
+    border-bottom: 1px solid var(--tf-line-strong);
+    margin-bottom: 20px;
   }
 
   &__nav {
-    padding: 12px 10px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 24px;
   }
 
   &__group {
@@ -98,52 +97,39 @@ const activePath = computed<string>(() => {
   }
 
   &__group-title {
-    padding: 4px 10px 6px;
-    font-size: var(--tf-text-xs);
+    padding: 0 10px 8px;
+    font-family: var(--tf-font-mono);
+    font-size: var(--tf-text-label);
     font-weight: 600;
-    color: var(--tf-text-muted);
+    letter-spacing: 0.1em;
+    color: var(--tf-ink-3);
   }
 
   &__link {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 9px 12px;
-    border-radius: var(--tf-radius-control);
-    font-size: var(--tf-text-base);
+    gap: 10px;
+    padding: 8px 10px;
+    border-left: 2px solid transparent;
+    font-size: var(--tf-text-caption);
     font-weight: 500;
-    color: var(--tf-text-secondary);
+    color: var(--tf-ink-2);
     text-decoration: none;
-    transition: color var(--tf-duration-fast) var(--tf-ease),
-      background-color var(--tf-duration-fast) var(--tf-ease);
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 8px;
-      bottom: 8px;
-      width: 2.5px;
-      border-radius: 2px;
-      background: var(--tf-primary);
-      transform: scaleY(0);
-      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
+    transition: color var(--tf-dur-fast) var(--tf-ease),
+      border-color var(--tf-dur-fast) var(--tf-ease),
+      background-color var(--tf-dur-fast) var(--tf-ease);
 
     &:hover {
-      color: var(--tf-text-primary);
-      background: var(--tf-surface-sunken);
+      color: var(--tf-ink);
+      background: var(--tf-paper-sunken);
     }
 
     &.is-active {
-      color: var(--tf-primary-text);
-      background: var(--tf-primary-light);
+      color: var(--tf-ink);
+      border-left-color: var(--tf-ink);
+      background: var(--tf-paper-sunken);
       font-weight: 600;
-
-      &::before {
-        transform: scaleY(1);
-      }
     }
   }
 
@@ -155,15 +141,19 @@ const activePath = computed<string>(() => {
 @media (max-width: 991px) {
   .tf-sidebar {
     width: 100%;
+    padding-right: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--tf-line);
+    padding-bottom: 12px;
 
     &__header {
-      padding: 12px 16px;
-      font-size: var(--tf-text-base);
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      font-size: 18px;
     }
 
     &__nav {
       flex-direction: row;
-      padding: 8px 10px;
       gap: 6px;
       overflow-x: auto;
       scrollbar-width: none;
@@ -185,12 +175,14 @@ const activePath = computed<string>(() => {
 
     &__link {
       flex: 0 0 auto;
-      padding: 7px 12px;
-      font-size: var(--tf-text-sm);
+      padding: 6px 12px;
+      border-left: 0;
+      border-bottom: 2px solid transparent;
       white-space: nowrap;
 
-      &::before {
-        display: none;
+      &.is-active {
+        border-left-color: transparent;
+        border-bottom-color: var(--tf-ink);
       }
     }
   }

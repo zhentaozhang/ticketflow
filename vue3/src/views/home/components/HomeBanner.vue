@@ -1,70 +1,90 @@
 <template>
   <div class="home-banner">
-    <!-- 现代消费级 Hero 横幅：克制、高对比排版，替代原白底技术架构图 -->
-    <section v-if="images.length <= 1" class="hero-showcase">
-      <div class="hero-showcase__content">
-        <span class="hero-showcase__eyebrow">精选演艺 · 现场直达</span>
-        <h1 class="hero-showcase__title">为热爱，赴每一场现场</h1>
-        <p class="hero-showcase__desc">
-          覆盖演唱会、话剧歌剧、体育赛事与沉浸展览，实时选座、极速配票与电子票夹一站直达。
-        </p>
-        <div class="hero-showcase__actions">
-          <router-link to="/allType/index" class="hero-cta-primary">
-            探索全部演出
-            <el-icon :size="14"><ArrowRight /></el-icon>
-          </router-link>
-          <router-link to="/help/buy-guide" class="hero-cta-secondary">
-            购票指南
-          </router-link>
-        </div>
-      </div>
-      <div class="hero-showcase__visual" aria-hidden="true">
-        <div class="hero-ticket-card">
-          <div class="hero-ticket-card__top">
-            <span class="badge-live">LIVE PASS</span>
-            <span class="badge-seat">在线选座</span>
+    <section v-if="images.length <= 1" class="hero-editorial">
+      <div class="hero-editorial__inner">
+        <div class="hero-editorial__content">
+          <div class="hero-editorial__eyebrow">
+            <span class="tf-label">BOX OFFICE · 2026 SEASON</span>
+            <TfStatus label="实时开票中" tone="stamp" />
           </div>
-          <div class="hero-ticket-card__title">热门现场 · 巡演季</div>
-          <div class="hero-ticket-card__meta">北京 / 上海 / 广州 / 深圳 · 同步开售</div>
-          <div class="hero-ticket-card__divider" />
-          <div class="hero-ticket-card__bottom">
-            <span class="code tf-tabular">TF-2026-LIVE</span>
-            <span class="status">官方直连出票</span>
+          <h1 class="hero-editorial__title tf-display">为热爱，赴每一场现场</h1>
+          <p class="hero-editorial__desc">
+            覆盖演唱会、话剧歌剧、体育赛事与沉浸展览，实时选座、极速配票与电子票夹一站直达。
+          </p>
+          <div class="hero-editorial__actions">
+            <router-link to="/allType/index" class="tf-btn tf-btn--stamp tf-btn--lg">
+              <span>探索全部演出</span>
+              <span aria-hidden="true">→</span>
+            </router-link>
+            <router-link to="/help/buy-guide" class="tf-btn tf-btn--outline tf-btn--lg">
+              购票指南
+            </router-link>
+          </div>
+        </div>
+
+        <div class="hero-editorial__visual" aria-hidden="true">
+          <div class="hero-stub-stack">
+            <div class="hero-stub-ghost" />
+            <TfTicketStub eyebrow="ADMIT ONE · LIVE PASS" code="TF-2026-0815" class="hero-stub-main">
+              <div class="stub-show-title tf-display">热门现场 · 巡演季</div>
+              <p class="stub-show-meta">北京 · 上海 · 广州 · 深圳 · 同步开售</p>
+              <dl class="stub-specs">
+                <div class="stub-specs__item">
+                  <dt>SEAT</dt>
+                  <dd class="tf-mono">在线选座</dd>
+                </div>
+                <div class="stub-specs__item">
+                  <dt>DELIVERY</dt>
+                  <dd class="tf-mono">电子票夹</dd>
+                </div>
+                <div class="stub-specs__item">
+                  <dt>GATE</dt>
+                  <dd class="tf-mono">A-01</dd>
+                </div>
+              </dl>
+              <template #footer>
+                <div class="stub-foot-row">
+                  <TfStatus label="官方直连出票" tone="success" />
+                  <span class="tf-mono stub-foot-tag">VERIFIED</span>
+                </div>
+              </template>
+            </TfTicketStub>
           </div>
         </div>
       </div>
     </section>
 
-    <el-carousel
-      v-else
-      :height="bannerHeight"
-      :autoplay="true"
-      :interval="5000"
-      arrow="hover"
-      class="carousel-lamp"
-    >
-      <el-carousel-item v-for="item in images" :key="item">
-        <div class="carousel-item-wrapper">
-          <img :src="item" alt="" aria-hidden="true" class="carousel-bg-blur" />
-          <img :src="item" :alt="imageAlt" class="carousel-img" fetchpriority="high" />
-        </div>
-      </el-carousel-item>
-    </el-carousel>
+    <div v-else class="carousel-wrap">
+      <el-carousel
+        :height="bannerHeight"
+        :autoplay="true"
+        :interval="5000"
+        arrow="hover"
+        class="carousel-lamp"
+      >
+        <el-carousel-item v-for="item in images" :key="item">
+          <div class="carousel-item-wrapper">
+            <img :src="item" alt="" aria-hidden="true" class="carousel-bg-blur" />
+            <img :src="item" :alt="imageAlt" class="carousel-img" fetchpriority="high" />
+          </div>
+        </el-carousel-item>
+      </el-carousel>
+    </div>
 
-    <nav v-if="categories.length" class="category">
-      <ul>
-        <li v-for="(item, ind) in categories" :key="item.id ?? ind">
-          <router-link
-            :to="{ path: '/allType/index', query: { type: item.type, name: item.name, id: item.id } }"
-            class="category-card"
-          >
-            <div class="category-card__icon" :class="'icon-bg--' + ((ind % 5) + 1)">
-              <el-icon :size="26"><component :is="categoryIcon(item.name)" /></el-icon>
-            </div>
-            <span class="category-card__name">{{ item.name }}</span>
-          </router-link>
-        </li>
-      </ul>
+    <nav v-if="categories.length" class="category-rail" aria-label="演出分类">
+      <div class="category-rail__inner">
+        <ul class="category-rail__list">
+          <li v-for="(item, ind) in categories" :key="item.id ?? ind">
+            <router-link
+              :to="{ path: '/allType/index', query: { type: item.type, name: item.name, id: item.id } }"
+              class="category-rail__item"
+            >
+              <span class="category-rail__num tf-mono">{{ String(ind + 1).padStart(2, '0') }}</span>
+              <span class="category-rail__name">{{ item.name }}</span>
+            </router-link>
+          </li>
+        </ul>
+      </div>
     </nav>
   </div>
 </template>
@@ -90,6 +110,8 @@ import {
   Star,
   Tickets,
 } from '@element-plus/icons-vue'
+import TfTicketStub from '@/components/ui/TfTicketStub.vue'
+import TfStatus from '@/components/ui/TfStatus.vue'
 import type { ProgramCategoryItem } from '@/types/api'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
@@ -165,202 +187,149 @@ function categoryIcon(name: string): unknown {
   width: 100%;
 }
 
-.hero-showcase {
-  margin-top: 20px;
-  padding: 36px 40px;
-  border-radius: var(--tf-radius-lg);
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-xs);
+.hero-editorial {
+  width: 100%;
+  border-bottom: 1px solid var(--tf-line);
+}
+
+.hero-editorial__inner {
+  max-width: var(--tf-max-width-wide);
+  margin: 0 auto;
+  padding: 64px var(--tf-grid-margin) 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: 56px;
+}
+
+.hero-editorial__content {
+  min-width: 0;
+}
+
+.hero-editorial__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.hero-editorial__title {
+  margin: 0 0 22px;
+  font-size: var(--tf-text-hero);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--tf-ink);
+}
+
+.hero-editorial__desc {
+  margin: 0 0 36px;
+  max-width: 44ch;
+  font-size: var(--tf-text-lead);
+  line-height: 1.7;
+  color: var(--tf-ink-2);
+}
+
+.hero-editorial__actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hero-editorial__visual {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hero-stub-stack {
+  position: relative;
+  width: 100%;
+  max-width: 396px;
+  padding-top: 12px;
+  padding-right: 12px;
+}
+
+.hero-stub-ghost {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  bottom: 14px;
+  background: var(--tf-paper-sunken);
+  border: 1px solid var(--tf-line);
+  border-radius: var(--tf-radius-sm);
+}
+
+.hero-stub-main {
+  position: relative;
+  z-index: 1;
+}
+
+.stub-show-title {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--tf-ink);
+  margin-bottom: 6px;
+}
+
+.stub-show-meta {
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
+  margin: 0 0 18px;
+}
+
+.stub-specs {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--tf-line);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stub-specs__item {
+  dt {
+    font-family: var(--tf-font-mono);
+    font-size: var(--tf-text-label);
+    letter-spacing: 0.1em;
+    color: var(--tf-ink-3);
+    margin-bottom: 4px;
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--tf-text-caption);
+    font-weight: 500;
+    color: var(--tf-ink);
+  }
+}
+
+.stub-foot-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 32px;
-
-  &__content {
-    flex: 1;
-    min-width: 0;
-    max-width: 560px;
-  }
-
-  &__eyebrow {
-    display: inline-block;
-    font-size: var(--tf-text-xs);
-    font-weight: 600;
-    color: var(--tf-primary-text);
-    background: var(--tf-primary-light);
-    padding: 4px 10px;
-    border-radius: var(--tf-radius-sm);
-    margin-bottom: 12px;
-  }
-
-  &__title {
-    margin: 0 0 10px;
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    line-height: 1.25;
-    color: var(--tf-text-primary);
-  }
-
-  &__desc {
-    margin: 0 0 22px;
-    font-size: var(--tf-text-base);
-    line-height: 1.65;
-    color: var(--tf-text-secondary);
-  }
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  &__visual {
-    flex-shrink: 0;
-  }
+  gap: 12px;
 }
 
-.hero-cta-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 20px;
-  border-radius: var(--tf-radius-control);
-  background: var(--tf-primary-strong);
-  color: var(--tf-on-primary);
-  font-size: var(--tf-text-base);
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
-
-  &:hover {
-    background: var(--tf-primary-hover);
-    color: var(--tf-on-primary);
-  }
-
-  &:active {
-    transform: scale(0.97);
-  }
+.stub-foot-tag {
+  font-size: var(--tf-text-label);
+  letter-spacing: 0.12em;
+  color: var(--tf-ink-3);
 }
 
-.hero-cta-secondary {
-  display: inline-flex;
-  align-items: center;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: var(--tf-radius-control);
-  border: 1px solid var(--tf-border);
-  background: var(--tf-surface);
-  color: var(--tf-text-primary);
-  font-size: var(--tf-text-base);
-  font-weight: 500;
-  text-decoration: none;
-  transition: border-color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease);
-
-  &:hover {
-    border-color: var(--tf-border-strong);
-    background: var(--tf-surface-sunken);
-    color: var(--tf-text-primary);
-  }
-}
-
-.hero-ticket-card {
-  width: 300px;
-  padding: 20px;
-  border-radius: var(--tf-radius-md);
-  background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #f8fafc;
-  box-shadow: var(--tf-shadow-md);
-
-  &__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
-  }
-
-  .badge-live {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    color: #ffffff;
-    background: var(--tf-primary-strong);
-    padding: 3px 8px;
-    border-radius: 4px;
-  }
-
-  .badge-seat {
-    font-size: 12px;
-    color: #cbd5e1;
-  }
-
-  &__title {
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 6px;
-  }
-
-  &__meta {
-    font-size: 12px;
-    color: #94a3b8;
-  }
-
-  &__divider {
-    margin: 16px 0;
-    border-top: 1px dashed rgba(255, 255, 255, 0.16);
-  }
-
-  &__bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-
-    .code {
-      color: #cbd5e1;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    .status {
-      color: #34d399;
-      font-weight: 600;
-    }
-  }
-}
-
-@media (max-width: 991px) {
-  .hero-showcase {
-    padding: 28px 24px;
-
-    &__visual {
-      display: none;
-    }
-  }
-}
-
-@media (max-width: 767px) {
-  .hero-showcase {
-    margin-top: 14px;
-    padding: 22px 18px;
-
-    &__title {
-      font-size: 22px;
-    }
-  }
+.carousel-wrap {
+  max-width: var(--tf-max-width-wide);
+  margin: 24px auto 0;
+  padding: 0 var(--tf-grid-margin);
 }
 
 .carousel-lamp {
   width: 100%;
-  margin-top: 20px;
-  border-radius: var(--tf-radius-lg);
+  border-radius: var(--tf-radius-sm);
   overflow: hidden;
-  box-shadow: var(--tf-shadow-md);
+  border: 1px solid var(--tf-line);
 }
 
 .carousel-item-wrapper {
@@ -371,7 +340,7 @@ function categoryIcon(name: string): unknown {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--tf-text-primary);
+  background: var(--tf-ink);
 }
 
 .carousel-bg-blur {
@@ -395,111 +364,128 @@ function categoryIcon(name: string): unknown {
   display: block;
 }
 
-.category {
-  margin-top: 24px;
-  padding: 20px 24px;
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  box-shadow: var(--tf-shadow-sm);
-  border: 1px solid var(--tf-border);
-  box-sizing: border-box;
+/* 分类编号轨：无框通栏 + 细线 */
+.category-rail {
   width: 100%;
+  border-bottom: 1px solid var(--tf-line);
+}
 
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(10, 1fr);
-    gap: 10px;
-  }
+.category-rail__inner {
+  max-width: var(--tf-max-width-wide);
+  margin: 0 auto;
+  padding: 0 var(--tf-grid-margin);
+}
 
-  li {
-    text-align: center;
+.category-rail__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
-.category-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 4px;
-  border-radius: var(--tf-radius-control);
-  transition: background-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
-  cursor: pointer;
+.category-rail__item {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 18px 8px;
   text-decoration: none;
+  color: var(--tf-ink-2);
+  white-space: nowrap;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    background: var(--tf-ink);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--tf-dur-base) var(--tf-ease);
+  }
 
   &:hover {
-    background: var(--tf-surface-sunken);
+    color: var(--tf-ink);
 
-    .category-card__icon {
-      transform: translateY(-2px);
+    .category-rail__num {
+      color: var(--tf-ink);
     }
 
-    .category-card__name {
-      color: var(--tf-primary-text);
+    &::after {
+      transform: scaleX(1);
     }
-  }
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  &__icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform var(--tf-duration) var(--tf-ease);
-  }
-
-  &__name {
-    font-size: var(--tf-text-sm);
-    color: var(--tf-text-primary);
-    font-weight: 500;
-    transition: color var(--tf-duration-fast) var(--tf-ease);
-    white-space: nowrap;
   }
 }
 
-.icon-bg--1 { background: var(--tf-tint-blue); color: #2563eb; }
-.icon-bg--2 { background: var(--tf-tint-red); color: #dc2626; }
-.icon-bg--3 { background: var(--tf-tint-green); color: #059669; }
-.icon-bg--4 { background: var(--tf-tint-amber); color: #d97706; }
-.icon-bg--5 { background: var(--tf-tint-violet); color: #7c3aed; }
-
-html[data-theme='dark'] {
-  .icon-bg--1 { color: #60a5fa; }
-  .icon-bg--2 { color: #f87171; }
-  .icon-bg--3 { color: #34d399; }
-  .icon-bg--4 { color: #fbbf24; }
-  .icon-bg--5 { color: #a78bfa; }
+.category-rail__num {
+  font-size: var(--tf-text-label);
+  color: var(--tf-ink-3);
+  letter-spacing: 0.06em;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
 }
 
-@media (max-width: 991px) {
-  .category ul {
-    grid-template-columns: repeat(5, 1fr);
+.category-rail__name {
+  font-size: var(--tf-text-body);
+  font-weight: 500;
+}
+
+@media (max-width: 1024px) {
+  .hero-editorial__inner {
+    grid-template-columns: 1fr;
+    padding: 48px 24px 52px;
+    gap: 36px;
+  }
+
+  .hero-editorial__visual {
+    justify-content: flex-start;
+  }
+
+  .category-rail__inner {
+    padding: 0 24px;
   }
 }
 
 @media (max-width: 767px) {
-  .category {
-    padding: 16px 12px;
-
-    ul {
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
+  .hero-editorial__inner {
+    padding: 36px 16px 40px;
+    gap: 28px;
   }
 
-  .category-card__icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+  .hero-editorial__title {
+    font-size: 36px;
+  }
+
+  .hero-editorial__desc {
+    font-size: var(--tf-text-body);
+    margin-bottom: 24px;
+  }
+
+  .hero-editorial__visual {
+    display: none;
+  }
+
+  .category-rail__inner {
+    padding: 0 16px;
+  }
+
+  .category-rail__item {
+    padding: 14px 6px;
+  }
+
+  .category-rail__name {
+    font-size: var(--tf-text-caption);
   }
 }
 </style>

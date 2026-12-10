@@ -173,18 +173,17 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 24px 28px;
+  padding: 20px 24px;
   background: var(--tf-surface);
   border: 1px solid var(--tf-border);
   border-radius: var(--tf-radius-lg);
   margin-bottom: 20px;
-  box-shadow: var(--tf-shadow-sm);
   flex-wrap: wrap;
 
   .user-hero-avatar img {
     width: 56px;
     height: 56px;
-    border-radius: 50%;
+    border-radius: var(--tf-radius-full);
     border: 1px solid var(--tf-border);
     display: block;
     object-fit: cover;
@@ -196,14 +195,14 @@ onMounted(() => {
 
     .user-hero-name {
       margin: 0 0 4px;
-      font-size: 20px;
-      font-weight: 700;
+      font-size: var(--tf-text-xl);
+      font-weight: var(--tf-weight-bold);
       color: var(--tf-text-primary);
     }
 
     .user-hero-sub {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--tf-text-sm);
       color: var(--tf-text-secondary);
     }
   }

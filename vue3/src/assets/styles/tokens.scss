@@ -1,0 +1,237 @@
+/* ============================================================================
+   TicketFlow「票根 / Box Office」设计令牌
+   Paper, not panel · Ink first, red as stamp · Type does the work
+   ============================================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* 1. 纸面与墨色体系 (Warm Paper) */
+  --tf-paper:        #FAF8F4;
+  --tf-paper-raised: #FFFFFF;
+  --tf-paper-sunken: #F1ECE3;
+  --tf-paper-hover:  #EDE7DC;
+
+  --tf-ink:          #17140F; /* 18.6:1 on paper */
+  --tf-ink-2:        #4C463C; /* 8.9:1 on paper */
+  --tf-ink-3:        #736B5E; /* 4.9:1 on paper (AA) */
+  --tf-on-ink:       #FAF8F4;
+
+  --tf-line:         rgba(23, 20, 15, 0.10);
+  --tf-line-strong:  rgba(23, 20, 15, 0.24);
+  --tf-line-solid:   #17140F;
+
+  /* 2. 印章朱（仅用于价格 / 主 CTA / 开票热售，一屏 ≤4 处） */
+  --tf-stamp:        #C3352B; /* 白字 5.4:1 (AA) */
+  --tf-stamp-hover:  #A62920;
+  --tf-stamp-text:   #A0261D; /* 浅底 6.6:1 (AA) */
+  --tf-stamp-soft:   rgba(195, 53, 43, 0.08);
+  --tf-stamp-border: rgba(195, 53, 43, 0.26);
+  --tf-on-stamp:     #FFFFFF;
+
+  /* 3. 功能状态色（低饱和、克制点缀） */
+  --tf-success:        #1F7A54;
+  --tf-success-soft:   rgba(31, 122, 84, 0.09);
+  --tf-success-text:   #196545;
+  --tf-warning:        #B4690E;
+  --tf-warning-soft:   #FBF3E4;
+  --tf-warning-border: rgba(180, 105, 14, 0.25);
+  --tf-warning-text:   #9A5608;
+  --tf-warning-strong: #7C4406;
+  --tf-danger:         #B92B22;
+  --tf-danger-soft:    rgba(185, 43, 34, 0.09);
+  --tf-neutral-soft:   #EFEAE0;
+  --tf-neutral-text:   #4C463C;
+
+  --tf-seat-sold:      #DFD8CC;
+
+  /* 4. 三轨字体栈 */
+  --tf-font-display: "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --tf-font-body:    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --tf-font-mono:    "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* 5. 字阶体系（建立清晰尺度差：15 正文 → 20 卡片 → 26 分区 → 34 页题 → 44-72 Hero） */
+  --tf-text-label:   11px;
+  --tf-text-2xs:     11px;
+  --tf-text-micro:   12px;
+  --tf-text-xs:      12px;
+  --tf-text-caption: 13px;
+  --tf-text-sm:      13px;
+  --tf-text-body:    15px;
+  --tf-text-base:    15px;
+  --tf-text-lead:    17px;
+  --tf-text-md:      17px;
+  --tf-text-card:    20px;
+  --tf-text-lg:      20px;
+  --tf-text-xl:      20px;
+  --tf-text-section: 26px;
+  --tf-text-2xl:     26px;
+  --tf-text-page:    34px;
+  --tf-text-3xl:     34px;
+  --tf-text-4xl:     42px;
+  --tf-text-hero:    clamp(44px, 5.2vw, 68px);
+
+  /* 字重与行高 */
+  --tf-weight-regular:  400;
+  --tf-weight-medium:   500;
+  --tf-weight-semibold: 600;
+  --tf-weight-bold:     700;
+
+  --tf-leading-display: 1.15;
+  --tf-leading-tight:   1.25;
+  --tf-leading-snug:    1.45;
+  --tf-leading-normal:  1.7;
+  --tf-leading-relaxed: 1.75;
+
+  /* 6. 硬朗纸边圆角（告别圆润 SaaS 区间） */
+  --tf-radius-poster:  2px;
+  --tf-radius-xs:      2px;
+  --tf-radius-sm:      4px;
+  --tf-radius-control: 4px;
+  --tf-radius-md:      4px;
+  --tf-radius-lg:      6px;
+  --tf-radius-overlay: 6px;
+  --tf-radius-full:    999px;
+  --tf-radius-pill:    999px;
+
+  /* 7. 两级克制阴影（删除主色辉光） */
+  --tf-shadow-1:       0 1px 0 rgba(23, 20, 15, 0.04);
+  --tf-shadow-2:       0 18px 40px -16px rgba(23, 20, 15, 0.18);
+  --tf-shadow-xs:      0 1px 0 rgba(23, 20, 15, 0.04);
+  --tf-shadow-sm:      0 1px 0 rgba(23, 20, 15, 0.04);
+  --tf-shadow-md:      0 18px 40px -16px rgba(23, 20, 15, 0.18);
+  --tf-shadow-lg:      0 18px 40px -16px rgba(23, 20, 15, 0.18);
+  --tf-shadow-primary: none;
+  --tf-shadow-bar-up:  0 -1px 0 rgba(23, 20, 15, 0.10);
+  --tf-focus-ring:     0 0 0 2px rgba(23, 20, 15, 0.22);
+
+  /* 8. 间距与栅格 */
+  --tf-space-1:  4px;
+  --tf-space-2:  8px;
+  --tf-space-3:  12px;
+  --tf-space-4:  16px;
+  --tf-space-5:  24px;
+  --tf-space-6:  32px;
+  --tf-space-7:  48px;
+  --tf-space-8:  64px;
+  --tf-space-9:  80px;
+  --tf-space-10: 96px;
+
+  --tf-max-width:      1200px;
+  --tf-max-width-wide: 1360px;
+  --tf-wide-width:     1360px;
+  --tf-gutter:         24px;
+  --tf-page-pad:       32px;
+  --tf-grid-margin:    32px;
+  --tf-section-gap:    80px;
+  --tf-header-height:  64px;
+
+  /* 9. 动效 */
+  --tf-dur-fast:       120ms;
+  --tf-dur-base:       200ms;
+  --tf-dur-slow:       320ms;
+  --tf-duration-fast:  120ms;
+  --tf-duration:       200ms;
+  --tf-duration-slow:  320ms;
+  --tf-duration-enter: 560ms;
+  --tf-ease:           cubic-bezier(0.2, 0.7, 0.1, 1);
+  --tf-ease-spring:    cubic-bezier(0.2, 0.7, 0.1, 1);
+
+  /* 10. 层级 */
+  --tf-z-sticky:   100;
+  --tf-z-dock:     900;
+  --tf-z-header:   1000;
+  --tf-z-dropdown: 1050;
+  --tf-z-modal:    1100;
+
+  /* 11. 向下兼容语义别名（映射到新纸墨印章体系） */
+  --tf-bg:             var(--tf-paper);
+  --tf-surface:        var(--tf-paper-raised);
+  --tf-surface-sunken: var(--tf-paper-sunken);
+  --tf-surface-hover:  var(--tf-paper-hover);
+  --tf-text-primary:   var(--tf-ink);
+  --tf-text-secondary: var(--tf-ink-2);
+  --tf-text-muted:     var(--tf-ink-3);
+  --tf-border:         var(--tf-line);
+  --tf-border-strong:  var(--tf-line-strong);
+  --tf-primary:        var(--tf-stamp);
+  --tf-primary-strong: var(--tf-stamp);
+  --tf-primary-hover:  var(--tf-stamp-hover);
+  --tf-primary-text:   var(--tf-stamp-text);
+  --tf-primary-light:  var(--tf-stamp-soft);
+  --tf-primary-border: var(--tf-stamp-border);
+  --tf-on-primary:     var(--tf-on-stamp);
+  --tf-header-bg:      #FAF8F4;
+  --tf-header-shadow:  none;
+  --brand-color:       var(--tf-stamp);
+  --brand-color-rgb:   195, 53, 43;
+}
+
+/* ============================================================================
+   Night Stage 暗色主题（剧场夜幕暖墨）
+   ============================================================================ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tf-paper:        #0E0D0B;
+  --tf-paper-raised: #171510;
+  --tf-paper-sunken: #201D17;
+  --tf-paper-hover:  #29251E;
+
+  --tf-ink:          #F4EFE6;
+  --tf-ink-2:        #B8B0A2;
+  --tf-ink-3:        #8C8477;
+  --tf-on-ink:       #0E0D0B;
+
+  --tf-line:         rgba(244, 239, 230, 0.12);
+  --tf-line-strong:  rgba(244, 239, 230, 0.28);
+  --tf-line-solid:   #F4EFE6;
+
+  --tf-stamp:        #FF5C46;
+  --tf-stamp-hover:  #E64B36;
+  --tf-stamp-text:   #FF8570;
+  --tf-stamp-soft:   rgba(255, 92, 70, 0.14);
+  --tf-stamp-border: rgba(255, 92, 70, 0.34);
+  --tf-on-stamp:     #FFFFFF;
+
+  --tf-success:        #34D399;
+  --tf-success-soft:   rgba(52, 211, 153, 0.14);
+  --tf-success-text:   #34D399;
+  --tf-warning:        #F59E0B;
+  --tf-warning-soft:   rgba(245, 158, 11, 0.14);
+  --tf-warning-border: rgba(245, 158, 11, 0.30);
+  --tf-warning-text:   #FBBF24;
+  --tf-warning-strong: #FCD34D;
+  --tf-danger:         #F87171;
+  --tf-danger-soft:    rgba(248, 113, 113, 0.15);
+  --tf-neutral-soft:   #242019;
+  --tf-neutral-text:   #D6CFC2;
+
+  --tf-seat-sold:      #2C2821;
+
+  --tf-shadow-1:       0 1px 0 rgba(0, 0, 0, 0.35);
+  --tf-shadow-2:       0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --tf-shadow-xs:      0 1px 0 rgba(0, 0, 0, 0.35);
+  --tf-shadow-sm:      0 1px 0 rgba(0, 0, 0, 0.35);
+  --tf-shadow-md:      0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --tf-shadow-lg:      0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  --tf-shadow-bar-up:  0 -1px 0 rgba(244, 239, 230, 0.12);
+  --tf-focus-ring:     0 0 0 2px rgba(244, 239, 230, 0.32);
+
+  --tf-header-bg:      #0E0D0B;
+  --brand-color-rgb:   255, 92, 70;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --tf-line: rgba(23, 20, 15, 0.26);
+    --tf-line-strong: rgba(23, 20, 15, 0.48);
+    --tf-ink-3: #4C463C;
+  }
+
+  html[data-theme="dark"] {
+    --tf-line: rgba(244, 239, 230, 0.28);
+    --tf-line-strong: rgba(244, 239, 230, 0.5);
+    --tf-ink-3: #C9C1B4;
+  }
+}

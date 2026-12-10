@@ -19,14 +19,14 @@
         class="theme-btn"
         :class="{ 'theme-btn--dark': isDark }"
         :aria-pressed="isDark"
+        :title="isDark ? '切换为亮色模式' : '切换为暗色模式'"
         aria-label="切换暗黑或亮色主题"
         @click="toggleTheme"
       >
-        <el-icon :size="14">
+        <el-icon :size="15">
           <Moon v-if="isDark" />
           <Sunny v-else />
         </el-icon>
-        <span class="theme-btn__label">{{ isDark ? '暗黑' : '亮色' }}</span>
       </button>
 
       <HeaderUserMenu />
@@ -62,23 +62,22 @@ const { isDark, toggleTheme } = useTheme()
 .tf-header {
   position: sticky;
   top: 0;
-  z-index: 1000;
+  z-index: var(--tf-z-header);
   width: 100%;
   height: var(--tf-header-height);
   background: var(--tf-header-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--tf-border);
-  box-shadow: var(--tf-header-shadow);
+  border-bottom: 1px solid var(--tf-line);
+  transition: height var(--tf-dur-base) var(--tf-ease),
+    border-color var(--tf-dur-base) var(--tf-ease);
 
   &__inner {
-    max-width: var(--tf-max-width);
+    max-width: var(--tf-max-width-wide);
     margin: 0 auto;
     height: 100%;
     display: flex;
     align-items: center;
     gap: 20px;
-    padding: 0 24px;
+    padding: 0 var(--tf-grid-margin);
   }
 
   &__logo {
@@ -86,37 +85,78 @@ const { isDark, toggleTheme } = useTheme()
     display: inline-flex;
     align-items: center;
     text-decoration: none;
+    color: var(--tf-ink);
 
     &:hover {
-      color: var(--tf-text-primary);
+      color: var(--tf-ink);
     }
   }
 
   &__nav {
     display: flex;
-    gap: 4px;
+    align-items: center;
+    gap: 8px;
     flex-shrink: 0;
+    height: 100%;
 
     &-item {
-      font-size: var(--tf-text-base);
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      height: 100%;
+      font-size: var(--tf-text-body);
       font-weight: 500;
-      color: var(--tf-text-secondary);
+      color: var(--tf-ink-2);
       text-decoration: none;
-      padding: 6px 14px;
-      border-radius: var(--tf-radius-control);
-      transition: color var(--tf-duration-fast) var(--tf-ease),
-        background-color var(--tf-duration-fast) var(--tf-ease);
+      padding: 0 10px;
+      transition: color var(--tf-dur-fast) var(--tf-ease);
+
+      &::after {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 0;
+        height: 2px;
+        background: var(--tf-ink);
+        transform: scaleX(0);
+        transform-origin: left center;
+        transition: transform var(--tf-dur-base) var(--tf-ease);
+      }
 
       &:hover {
-        color: var(--tf-text-primary);
-        background: var(--tf-surface-sunken);
+        color: var(--tf-ink);
       }
 
       &.router-link-active {
-        color: var(--tf-primary-text);
-        background: var(--tf-primary-light);
+        color: var(--tf-ink);
         font-weight: 600;
+
+        &::after {
+          transform: scaleX(1);
+        }
       }
+    }
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  @keyframes tf-header-shrink {
+    from {
+      height: 64px;
+      border-bottom-color: var(--tf-line);
+    }
+    to {
+      height: 56px;
+      border-bottom-color: var(--tf-line-strong);
+    }
+  }
+
+  @media (min-width: 992px) {
+    .tf-header {
+      animation: tf-header-shrink linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 120px;
     }
   }
 }
@@ -125,56 +165,31 @@ const { isDark, toggleTheme } = useTheme()
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-family: inherit;
-  font-size: var(--tf-text-sm);
-  font-weight: 500;
-  color: var(--tf-text-secondary);
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--tf-ink-2);
   cursor: pointer;
-  padding: 6px 12px;
-  border-radius: var(--tf-radius-full);
-  border: 1px solid var(--tf-border);
-  background: var(--tf-surface);
+  border-radius: var(--tf-radius-sm);
+  border: 1px solid var(--tf-line);
+  background: transparent;
   user-select: none;
-  transition: border-color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease),
-    color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    border-color: var(--tf-border-strong);
-    color: var(--tf-text-primary);
-    background: var(--tf-surface-sunken);
+    border-color: var(--tf-line-strong);
+    color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
   }
 
   &:active {
-    transform: scale(0.96);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
-  }
-
-  &--dark {
-    background: var(--tf-surface-sunken);
-    border-color: var(--tf-border);
-    color: var(--tf-text-primary);
+    transform: translateY(1px);
   }
 }
 
-/*
- * 窄屏改造说明
- *
- * 窄屏不能靠 display:none 藏功能：把导航藏掉会丢掉「分类」入口，把搜索框
- * 藏掉等于砍掉「找演出」这条主路径，把 HeaderUserMenu 藏掉会让未登录用户
- * 只剩「注册」。
- *
- * 所以 991 以下统一改两行：
- *   第一行 Logo / 城市 / 主题 / 用户
- *   第二行 导航 + 搜索框（占满剩余宽度）
- * 顶栏高度随之从固定 64px 变为自适应，各区块不再互相挤压。
- */
 @media (max-width: 991px) {
   .tf-header {
     height: auto;
@@ -187,9 +202,6 @@ const { isDark, toggleTheme } = useTheme()
     padding: 8px 16px;
   }
 
-  /* 在第一行末尾插入一个「占满整行的空项」强制换行：
-     否则导航会被塞在第一行右侧（紧跟在用户菜单后面），第二行只剩一条搜索框。
-     伪元素在 flex 里是第一个子项，同 order 时排在最前，正好卡在导航之前。 */
   .tf-header__inner::before {
     content: '';
     order: 3;
@@ -200,6 +212,7 @@ const { isDark, toggleTheme } = useTheme()
   .tf-header__nav {
     order: 4;
     flex-shrink: 0;
+    height: 34px;
   }
 
   .tf-header__logo :deep(.tf-logo) {
@@ -209,15 +222,28 @@ const { isDark, toggleTheme } = useTheme()
 
 @media (max-width: 767px) {
   .tf-header__inner {
-    padding: 8px 12px;
+    padding: 8px 14px;
+    gap: 6px 8px;
   }
 
   .tf-header__logo :deep(.tf-logo) {
-    height: 26px !important;
+    height: 24px !important;
   }
 
-  .theme-btn__label {
-    display: none;
+  .tf-header__nav-item {
+    height: 32px;
+    padding: 0 8px;
+    font-size: var(--tf-text-caption);
+
+    &::after {
+      left: 8px;
+      right: 8px;
+    }
+  }
+
+  .theme-btn {
+    width: 32px;
+    height: 32px;
   }
 }
 </style>

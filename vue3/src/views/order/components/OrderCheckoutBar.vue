@@ -39,19 +39,18 @@ const emit = defineEmits<{ (e: 'submit'): void }>()
 
 <style scoped lang="scss">
 .checkout-bar {
-  margin-top: 12px;
   padding-top: 24px;
-  border-top: 1px solid var(--tf-border);
+  border-top: 1px solid var(--tf-line-strong);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 32px;
+  gap: 28px;
 
   &__terms {
     flex: 1;
-    font-size: 12px;
-    color: var(--tf-text-secondary);
-    line-height: 1.6;
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
+    line-height: 1.65;
   }
 
   &__actions {
@@ -62,28 +61,32 @@ const emit = defineEmits<{ (e: 'submit'): void }>()
 }
 
 .total-price {
-  font-size: 14px;
-  color: var(--tf-text-primary);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
   white-space: nowrap;
+  font-family: var(--tf-font-mono);
+  font-variant-numeric: tabular-nums;
 
   .currency {
-    color: var(--tf-primary);
-    font-weight: 700;
+    font-size: 16px;
+    color: var(--tf-stamp-text);
+    font-weight: 600;
   }
 
   .amount {
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--tf-primary);
+    font-size: 32px;
+    font-weight: 600;
+    color: var(--tf-stamp-text);
+    letter-spacing: -0.02em;
   }
 }
 
 .submit-btn {
-  padding: 0 36px;
-  font-size: 16px;
-  font-weight: 600;
-  height: 48px;
-  border-radius: var(--tf-radius-full);
+  padding: 0 28px;
+  font-size: var(--tf-text-body);
+  font-weight: 500;
+  height: 44px;
+  border-radius: var(--tf-radius-sm);
 }
 
 @media (max-width: 767px) {

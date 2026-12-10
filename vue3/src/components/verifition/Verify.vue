@@ -169,7 +169,7 @@ defineExpose({ show, refresh })
 .mask {
   position: fixed;
   inset: 0;
-  z-index: 1001;
+  z-index: var(--tf-z-modal);
   width: 100%;
   height: 100vh;
   background: rgba(0, 0, 0, 0.3);
@@ -244,7 +244,7 @@ defineExpose({ show, refresh })
   line-height: inherit;
   text-align: center;
   color: var(--tf-text-secondary, #606266);
-  font-size: 13px;
+  font-size: var(--tf-text-sm);
   z-index: 3;
 }
 
@@ -274,6 +274,6 @@ defineExpose({ show, refresh })
 
 .tips-enter-active,
 .tips-leave-active {
-  transition: bottom 0.3s;
+  transition: bottom var(--tf-duration-slow) var(--tf-ease);
 }
 </style>

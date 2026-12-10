@@ -317,18 +317,11 @@ const seatBuy = (): void => {
 
 <style scoped lang="scss">
 .app-container {
-  max-width: var(--tf-max-width, 1200px);
+  max-width: var(--tf-max-width);
   width: 100%;
-  margin: 24px auto 40px;
-  padding: 0 20px;
+  margin: 28px auto 64px;
+  padding: 0 var(--tf-grid-margin);
   box-sizing: border-box;
-  /*
-   * 用 clip 而不是 hidden。
-   * overflow-x: hidden 会让 overflow-y 计算成 auto，容器因此变成「滚动容器」，
-   * 里面 .box-menu 的 position: sticky 就只相对这个容器吸顶 —— 而容器自身
-   * 并不滚动（高度由内容撑开、跟着页面一起走），结果是吸顶栏跟着内容一起滚出屏幕。
-   * overflow-x: clip 只是裁掉溢出，不建立滚动容器，sticky 才相对视口生效。
-   */
   overflow-x: clip;
 }
 
@@ -336,27 +329,28 @@ const seatBuy = (): void => {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 20px;
+  padding-bottom: 20px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--tf-line);
 
   .back-btn {
-    border-radius: var(--tf-radius-full);
+    border-radius: var(--tf-radius-sm);
     font-weight: 500;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 4px;
   }
 
   :deep(.el-breadcrumb__separator) {
     margin: 0 8px;
-    color: var(--tf-text-muted);
+    color: var(--tf-ink-3);
   }
 
   :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-    color: var(--tf-text-primary);
-    font-weight: 600;
+    color: var(--tf-ink);
+    font-weight: 500;
   }
 
-  /* Element Plus 的最后一项同样渲染了分隔符，页面上会多出一个孤零零的「/」 */
   :deep(.el-breadcrumb__item:last-child .el-breadcrumb__separator) {
     display: none;
   }
@@ -364,9 +358,10 @@ const seatBuy = (): void => {
 
 .wrapper {
   display: flex;
-  gap: 24px;
+  gap: 48px;
   width: 100%;
   box-sizing: border-box;
+  align-items: flex-start;
 }
 
 .box-left {
@@ -378,6 +373,7 @@ const seatBuy = (): void => {
 @media (max-width: 991px) {
   .wrapper {
     flex-direction: column;
+    gap: 40px;
   }
 
   .box-left {
@@ -387,8 +383,13 @@ const seatBuy = (): void => {
 
 @media (max-width: 767px) {
   .app-container {
-    padding: 0 12px;
+    padding: 0 16px;
     margin-top: 16px;
+  }
+
+  .breadcrumb-bar {
+    margin-bottom: 20px;
+    padding-bottom: 14px;
   }
 }
 </style>

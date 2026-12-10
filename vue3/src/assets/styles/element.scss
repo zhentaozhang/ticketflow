@@ -1,0 +1,241 @@
+/* ============================================================================
+   Element Plus 全组件「票根 / Box Office」覆写
+   抹除默认圆润蓝灰 SaaS 外观，统一到暖纸 + 墨黑 + 印章朱 + 4px 硬朗圆角
+   ============================================================================ */
+
+:root {
+  --el-font-family:            var(--tf-font-body);
+  --el-font-size-base:         var(--tf-text-base);
+  --el-border-radius-base:     var(--tf-radius-control);
+  --el-border-radius-small:    var(--tf-radius-sm);
+  --el-border-radius-round:    var(--tf-radius-full);
+  --el-component-size-large:   44px;
+
+  --el-bg-color:               var(--tf-paper-raised);
+  --el-bg-color-page:          var(--tf-paper);
+  --el-bg-color-overlay:       var(--tf-paper-raised);
+  --el-fill-color-blank:       var(--tf-paper-raised);
+  --el-fill-color-light:       var(--tf-paper-sunken);
+  --el-fill-color-lighter:     var(--tf-paper-hover);
+  --el-border-color:           var(--tf-line-strong);
+  --el-border-color-light:     var(--tf-line);
+  --el-border-color-lighter:   var(--tf-line);
+  --el-text-color-primary:     var(--tf-ink);
+  --el-text-color-regular:     var(--tf-ink-2);
+  --el-text-color-secondary:   var(--tf-ink-3);
+  --el-box-shadow-light:       var(--tf-shadow-md);
+  --el-box-shadow:             var(--tf-shadow-md);
+
+  /* Element Plus 主色收敛为墨黑（checkbox/radio/tabs/link 不再满屏红） */
+  --el-color-primary:          #17140F;
+  --el-color-primary-light-3:  #4C463C;
+  --el-color-primary-light-5:  #736B5E;
+  --el-color-primary-light-7:  #B5AEA2;
+  --el-color-primary-light-8:  #D3CEC4;
+  --el-color-primary-light-9:  #F1ECE3;
+  --el-color-primary-dark-2:   #000000;
+  --el-color-primary-rgb:      23, 20, 15;
+}
+
+html[data-theme="dark"] {
+  --el-mask-color:             rgba(8, 7, 5, 0.76);
+  --el-color-primary:          #F4EFE6;
+  --el-color-primary-light-3:  #C9C1B4;
+  --el-color-primary-light-5:  #9C9486;
+  --el-color-primary-light-7:  #565047;
+  --el-color-primary-light-8:  #3A352E;
+  --el-color-primary-light-9:  #242019;
+  --el-color-primary-dark-2:   #FFFFFF;
+  --el-color-primary-rgb:      244, 239, 230;
+
+  @each $type in success, warning, danger, info {
+    @each $level in 3, 5, 7, 8, 9 {
+      --el-color-#{$type}-light-#{$level}: color-mix(
+        in srgb,
+        var(--el-color-#{$type}) #{100 - $level * 9}%,
+        #14120E
+      );
+    }
+  }
+}
+
+/* Form Label */
+.el-form .el-form-item__label {
+  font-size: var(--tf-text-caption);
+  font-weight: var(--tf-weight-medium);
+  color: var(--tf-ink-2);
+}
+
+/* Button：墨黑与印章朱分明，硬朗 4px 圆角 */
+.el-button {
+  font-weight: var(--tf-weight-medium);
+  border-radius: var(--tf-radius-control);
+  transition: background-color var(--tf-duration-fast) var(--tf-ease),
+    border-color var(--tf-duration-fast) var(--tf-ease),
+    color var(--tf-duration-fast) var(--tf-ease),
+    transform var(--tf-duration-fast) var(--tf-ease);
+
+  &:active:not(.is-disabled):not(.is-loading) {
+    transform: translateY(1px);
+  }
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--tf-stamp) !important;
+  --el-button-border-color: var(--tf-stamp) !important;
+  --el-button-text-color: var(--tf-on-stamp) !important;
+  --el-button-hover-bg-color: var(--tf-stamp-hover) !important;
+  --el-button-hover-border-color: var(--tf-stamp-hover) !important;
+  --el-button-hover-text-color: var(--tf-on-stamp) !important;
+  --el-button-active-bg-color: var(--tf-stamp-hover) !important;
+  --el-button-active-border-color: var(--tf-stamp-hover) !important;
+}
+
+.el-button--primary.is-plain {
+  --el-button-text-color: var(--tf-ink) !important;
+  --el-button-bg-color: transparent !important;
+  --el-button-border-color: var(--tf-line-strong) !important;
+  --el-button-hover-bg-color: var(--tf-ink) !important;
+  --el-button-hover-border-color: var(--tf-ink) !important;
+  --el-button-hover-text-color: var(--tf-on-ink) !important;
+}
+
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover,
+.el-button--primary.is-disabled:focus,
+.el-button--primary.is-disabled:active {
+  --el-button-disabled-bg-color: var(--tf-neutral-soft) !important;
+  --el-button-disabled-border-color: var(--tf-line) !important;
+  --el-button-disabled-text-color: var(--tf-ink-3) !important;
+}
+
+/* Input / Select / DatePicker */
+.el-input__wrapper,
+.el-select__wrapper {
+  border-radius: var(--tf-radius-control);
+  box-shadow: 0 0 0 1px var(--tf-line-strong) inset;
+  background-color: var(--tf-paper-raised);
+  transition: box-shadow var(--tf-duration-fast) var(--tf-ease),
+    background-color var(--tf-duration-fast) var(--tf-ease);
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--tf-ink-2) inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1.5px var(--tf-ink) inset !important;
+}
+
+/* Tag：极简纸标 */
+.el-tag {
+  border-radius: var(--tf-radius-xs);
+  font-weight: var(--tf-weight-medium);
+}
+
+html:not([data-theme='dark']) {
+  .el-tag--primary {
+    --el-tag-text-color: var(--tf-stamp-text);
+    --el-tag-bg-color: var(--tf-stamp-soft);
+    --el-tag-border-color: var(--tf-stamp-border);
+  }
+  .el-tag--success {
+    --el-tag-text-color: var(--tf-success-text);
+    --el-tag-bg-color: var(--tf-success-soft);
+    --el-tag-border-color: rgba(31, 122, 84, 0.24);
+  }
+  .el-tag--warning {
+    --el-tag-text-color: var(--tf-warning-text);
+    --el-tag-bg-color: var(--tf-warning-soft);
+    --el-tag-border-color: var(--tf-warning-border);
+  }
+  .el-tag--danger,
+  .el-tag--error {
+    --el-tag-text-color: var(--tf-danger);
+    --el-tag-bg-color: var(--tf-danger-soft);
+    --el-tag-border-color: rgba(185, 43, 34, 0.25);
+  }
+  .el-tag--info {
+    --el-tag-text-color: var(--tf-ink-2);
+    --el-tag-bg-color: var(--tf-paper-sunken);
+    --el-tag-border-color: var(--tf-line);
+  }
+}
+
+/* Breadcrumb */
+.el-breadcrumb__inner,
+.el-breadcrumb__inner.is-link {
+  font-weight: var(--tf-weight-regular);
+  color: var(--tf-ink-3);
+}
+.el-breadcrumb__inner.is-link:hover {
+  color: var(--tf-ink);
+}
+
+/* Dialog / Drawer / Popover */
+.el-dialog {
+  border-radius: var(--tf-radius-overlay) !important;
+  border: 1px solid var(--tf-line);
+  box-shadow: var(--tf-shadow-md) !important;
+  overflow: hidden;
+}
+
+.el-dialog:not(.is-fullscreen) {
+  margin-top: 6vh !important;
+}
+
+.el-dialog.scrollbar .el-dialog__body {
+  overflow: auto;
+  overflow-x: hidden;
+  max-height: 70vh;
+  padding: 10px 20px 0;
+}
+
+.el-drawer {
+  border-left: 1px solid var(--tf-line);
+  background: var(--tf-paper);
+}
+
+.el-popper.tf-user-popover {
+  padding: 6px;
+  border-radius: var(--tf-radius-overlay);
+  border: 1px solid var(--tf-line-strong);
+  box-shadow: var(--tf-shadow-md);
+}
+
+/* Skeleton：暖纸微脉冲 */
+.el-skeleton__item {
+  border-radius: var(--tf-radius-xs);
+}
+
+/* Pagination */
+.el-pagination.is-background .el-pager li {
+  border-radius: var(--tf-radius-sm);
+  font-family: var(--tf-font-mono);
+  font-weight: var(--tf-weight-medium);
+  background: transparent;
+  border: 1px solid var(--tf-line);
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--tf-ink) !important;
+  border-color: var(--tf-ink) !important;
+  color: var(--tf-on-ink) !important;
+}
+
+/* Toast 轻提示：纯纸面墨线，无玻璃拟态 */
+.el-message.tf-toast {
+  border-radius: var(--tf-radius-sm);
+  border: 1px solid var(--tf-line-strong);
+  background: var(--tf-paper-raised);
+  box-shadow: var(--tf-shadow-md);
+}
+
+@media (max-width: 767px) {
+  .el-message.tf-toast {
+    max-width: calc(100vw - 24px);
+  }
+}

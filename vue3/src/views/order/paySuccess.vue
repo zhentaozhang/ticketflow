@@ -57,7 +57,7 @@ sessionStorage.removeItem(PAYING_ORDER_KEY)
 
 <style scoped lang="scss">
 .pay-success-page {
-  background: var(--tf-bg);
+  background: var(--tf-paper);
 }
 
 .pay-success-container {
@@ -65,15 +65,15 @@ sessionStorage.removeItem(PAYING_ORDER_KEY)
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 60px 20px;
+  padding: 64px 20px;
 }
 
 .success-card {
   width: min(520px, 100%);
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-md);
+  background: var(--tf-paper-raised);
+  border-radius: var(--tf-radius-sm);
+  border: 1px solid var(--tf-line-strong);
+  box-shadow: var(--tf-shadow-1);
   padding: 48px 40px;
   text-align: center;
   display: flex;
@@ -81,11 +81,11 @@ sessionStorage.removeItem(PAYING_ORDER_KEY)
   align-items: center;
 
   &__icon {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    background: var(--tf-success-soft);
-    color: var(--tf-success-text);
+    width: 52px;
+    height: 52px;
+    border-radius: var(--tf-radius-sm);
+    background: var(--tf-paper-sunken);
+    color: var(--tf-success);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -93,44 +93,44 @@ sessionStorage.removeItem(PAYING_ORDER_KEY)
   }
 
   &__title {
-    font-size: var(--tf-text-2xl);
-    font-weight: 700;
-    color: var(--tf-text-primary);
-    margin: 0 0 10px 0;
+    font-family: var(--tf-font-display);
+    font-size: var(--tf-text-page);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
+    margin: 0 0 14px 0;
   }
 
   .order-no-tip {
-    font-size: var(--tf-text-sm);
-    color: var(--tf-text-secondary);
-    background: var(--tf-surface-sunken);
-    border: 1px solid var(--tf-border);
-    padding: 5px 14px;
-    border-radius: var(--tf-radius-control);
-    margin: 0 0 16px 0;
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
+    padding: 6px 14px;
+    border-top: 1px dashed var(--tf-line-strong);
+    border-bottom: 1px dashed var(--tf-line-strong);
+    margin: 0 0 18px 0;
 
     strong {
-      color: var(--tf-text-primary);
+      color: var(--tf-ink);
       font-weight: 600;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--tf-font-mono);
     }
   }
 
   &__desc {
-    font-size: 14px;
-    color: var(--tf-text-secondary);
-    line-height: 1.6;
+    font-size: var(--tf-text-body);
+    color: var(--tf-ink-2);
+    line-height: 1.7;
     margin: 0 0 32px 0;
   }
 
   &__actions {
     display: flex;
-    gap: 16px;
+    gap: 12px;
     width: 100%;
     justify-content: center;
 
     .el-button {
-      min-width: 130px;
-      font-weight: 600;
+      min-width: 136px;
     }
   }
 }

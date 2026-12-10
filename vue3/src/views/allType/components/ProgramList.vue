@@ -46,13 +46,13 @@
           </div>
 
           <div class="item-footer">
-            <div class="price-range tf-tabular">
-              <span class="price-symbol">￥</span><strong>{{ item.minPrice }}</strong><span v-if="item.maxPrice"> - {{ item.maxPrice }}</span> <span class="unit">元起</span>
+            <div class="price-range">
+              <TfPrice :value="item.minPrice" :suffix="item.maxPrice ? `- ${item.maxPrice} 元` : '起'" size="lg" />
             </div>
             <div class="item-actions">
-              <el-tag type="success" size="small" round class="status-tag">售票中</el-tag>
-              <router-link :to="{ name: 'detail', params: { id: item.id } }" class="buy-btn">
-                抢票
+              <TfStatus label="售票中" tone="success" />
+              <router-link :to="{ name: 'detail', params: { id: item.id } }" class="buy-link">
+                选座 →
               </router-link>
             </div>
           </div>
@@ -74,6 +74,8 @@ import { formatDateWithWeekday } from '@/utils/date'
 import { onImageError } from "@/utils/image"
 import { Calendar, Location } from '@element-plus/icons-vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
+import TfPrice from '@/components/ui/TfPrice.vue'
+import TfStatus from '@/components/ui/TfStatus.vue'
 
 import type { ProgramItem } from '@/types/api'
 
@@ -116,53 +118,56 @@ function sanitizeHighlightHtml(content: string | undefined): string {
   .program-state {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 16px;
-    background: var(--tf-surface);
-    border: 1px solid var(--tf-border);
-    border-radius: var(--tf-radius-md);
+    gap: 24px;
+    padding: 28px 0;
   }
 
   ul {
     margin: 0;
-    padding: 16px;
+    padding: 0;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 20px;
 
     li {
       display: flex;
-      gap: 20px;
-      padding: 16px;
-      border-radius: var(--tf-radius-md);
-      border: 1px solid var(--tf-border);
-      background: var(--tf-surface);
-      transition: all 0.25s;
+      gap: 24px;
+      padding: 24px 0;
+      border-bottom: 1px solid var(--tf-line);
+      background: transparent;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 210px;
+      transition: background-color var(--tf-dur-fast) var(--tf-ease);
 
       &:hover {
-        box-shadow: var(--tf-shadow-md);
-        border-color: var(--tf-primary-light);
-        
         .poster-img {
           transform: scale(1.03);
+        }
+
+        .title-link {
+          color: var(--tf-stamp-text);
+        }
+
+        .buy-link {
+          color: var(--tf-ink);
         }
       }
 
       .poster-link {
         flex-shrink: 0;
-        width: 140px;
-        height: 186px;
-        border-radius: var(--tf-radius-md);
+        width: 120px;
+        height: 160px;
+        border-radius: var(--tf-radius-xs);
         overflow: hidden;
         display: block;
-        border: 1px solid var(--tf-border);
+        background: var(--tf-paper-sunken);
 
         .poster-img {
           width: 100%;
           height: 100%;
           object-fit: cover;
-          transition: transform 0.3s ease;
+          display: block;
+          transition: transform var(--tf-dur-slow) var(--tf-ease);
         }
       }
 
@@ -171,93 +176,58 @@ function sanitizeHighlightHtml(content: string | undefined): string {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
 
         .item-title {
-          font-size: 16px;
-          font-weight: 700;
+          font-size: var(--tf-text-lead);
+          font-weight: 600;
           line-height: 1.4;
 
           .title-link {
-            color: var(--tf-text-primary);
+            color: var(--tf-ink);
             text-decoration: none;
-            transition: color 0.2s;
-
-            &:hover {
-              color: var(--tf-primary-text);
-            }
+            transition: color var(--tf-dur-fast) var(--tf-ease);
           }
         }
 
         .meta-line {
           display: flex;
           align-items: center;
-          gap: 4px;
-          font-size: 13px;
-          color: var(--tf-text-secondary);
+          gap: 6px;
+          font-size: var(--tf-text-caption);
+          color: var(--tf-ink-3);
           overflow: hidden;
           white-space: nowrap;
           text-overflow: ellipsis;
+
+          .el-icon {
+            font-size: 13px;
+            flex-shrink: 0;
+          }
         }
 
         .item-footer {
           margin-top: auto;
           display: flex;
-          align-items: center;
+          align-items: baseline;
           justify-content: space-between;
+          gap: 16px;
           padding-top: 12px;
-          border-top: 1px dashed var(--tf-border);
-
-          .price-range {
-            font-size: 13px;
-            color: var(--tf-text-secondary);
-
-            .price-symbol {
-              font-size: 14px;
-              color: var(--tf-primary);
-              font-weight: 700;
-            }
-
-            strong {
-              font-size: 22px;
-              color: var(--tf-primary);
-              font-weight: 800;
-            }
-
-            .unit {
-              font-size: 12px;
-              color: var(--tf-text-muted);
-            }
-          }
 
           .item-actions {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 18px;
             flex-shrink: 0;
+          }
 
-            .buy-btn {
-              display: inline-flex;
-              align-items: center;
-              white-space: nowrap;
-              padding: 7px 16px;
-              background: var(--tf-primary-strong);
-              color: var(--tf-on-primary);
-              font-size: var(--tf-text-sm);
-              font-weight: 600;
-              border-radius: var(--tf-radius-control);
-              text-decoration: none;
-              transition: background-color var(--tf-duration-fast) var(--tf-ease),
-                transform var(--tf-duration-fast) var(--tf-ease);
-
-              &:hover {
-                background: var(--tf-primary-hover);
-              }
-
-              &:active {
-                transform: scale(0.97);
-              }
-            }
+          .buy-link {
+            font-size: var(--tf-text-caption);
+            font-weight: 500;
+            color: var(--tf-ink-2);
+            text-decoration: none;
+            white-space: nowrap;
+            transition: color var(--tf-dur-fast) var(--tf-ease);
           }
         }
       }
@@ -265,37 +235,24 @@ function sanitizeHighlightHtml(content: string | undefined): string {
   }
 }
 
-/*
- * 窄屏
- *
- * 卡片不能始终是「海报 140px + 文字」的横向两列：宽度不足时文字区只剩 ~160px，
- * 底部的价格与「抢票」按钮被挤到换行 —— 按钮里的「抢票 →」折成三行并溢出卡片。
- * 窄屏下卡片竖排（海报在上、信息在下），底部价格与按钮各占一行。
- */
 @media (max-width: 767px) {
-  .program-list ul {
-    padding: 12px;
-    gap: 14px;
+  .program-list ul li {
+    gap: 16px;
+    padding: 18px 0;
 
-    li {
-      flex-direction: column;
-      gap: 12px;
-      padding: 12px;
+    .poster-link {
+      width: 92px;
+      height: 124px;
+    }
 
-      .poster-link {
-        width: 100%;
-        height: 180px;
+    .item-info {
+      .item-title {
+        font-size: var(--tf-text-body);
       }
 
-      .item-info {
-        .item-footer {
-          flex-wrap: wrap;
-          gap: 10px;
-
-          .item-actions {
-            margin-left: auto;
-          }
-        }
+      .item-footer {
+        flex-wrap: wrap;
+        gap: 10px;
       }
     }
   }

@@ -31,27 +31,23 @@
 
 <style scoped lang="scss">
 .box-detail {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  padding: 28px 24px;
-  margin-bottom: 24px;
+  padding-bottom: 44px;
+  margin-bottom: 40px;
+  border-bottom: 1px solid var(--tf-line);
   box-sizing: border-box;
   width: 100%;
-  overflow: hidden;
 }
 
 .detail-hero-skeleton {
   display: flex;
-  gap: 24px;
+  gap: 36px;
   width: 100%;
 }
 
 .poster-skeleton {
-  width: 230px;
-  height: 310px;
-  border-radius: var(--tf-radius-md);
+  width: 280px;
+  height: 373px;
+  border-radius: var(--tf-radius-xs);
   flex-shrink: 0;
 }
 
@@ -65,11 +61,12 @@
 @media (max-width: 767px) {
   .detail-hero-skeleton {
     flex-direction: column;
+    gap: 24px;
   }
 
   .poster-skeleton {
-    width: 100%;
-    height: 200px;
+    width: 180px;
+    height: 240px;
   }
 }
 </style>

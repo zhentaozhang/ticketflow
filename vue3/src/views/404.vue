@@ -1,8 +1,9 @@
 <template>
   <div class="not-found">
     <div class="not-found__content">
-      <span class="not-found__badge tf-tabular">404 · PAGE NOT FOUND</span>
-      <h1 class="not-found__title">页面走丢了</h1>
+      <div class="not-found__num tf-display" aria-hidden="true">404</div>
+      <span class="not-found__badge tf-mono">ERROR 404 · PAGE NOT FOUND</span>
+      <h1 class="not-found__title tf-display">页面走丢了</h1>
       <p class="not-found__desc">您要找的演出可能已下架，或访问的链接地址已变更</p>
       <div class="not-found__actions">
         <el-button type="primary" size="large" @click="goHome">
@@ -46,14 +47,14 @@ function goBack(): void {
 <style scoped lang="scss">
 .not-found {
   flex: 1;
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 20px;
+  padding: 48px 20px;
 
   &__content {
-    max-width: 460px;
+    max-width: 520px;
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -61,37 +62,43 @@ function goBack(): void {
     gap: 14px;
   }
 
-  &__badge {
-    display: inline-block;
-    padding: 4px 12px;
-    border-radius: var(--tf-radius-sm);
-    background: var(--tf-primary-light);
-    color: var(--tf-primary-text);
-    font-size: var(--tf-text-xs);
+  &__num {
+    font-size: clamp(104px, 16vw, 176px);
     font-weight: 700;
-    letter-spacing: 0.5px;
+    line-height: 0.95;
+    letter-spacing: -0.04em;
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--tf-ink);
+    user-select: none;
+    margin-bottom: 4px;
+  }
+
+  &__badge {
+    font-size: var(--tf-text-label);
+    letter-spacing: 0.14em;
+    color: var(--tf-ink-3);
   }
 
   &__title {
-    font-size: var(--tf-text-2xl);
-    font-weight: 700;
-    color: var(--tf-text-primary);
-    margin: 4px 0 0;
+    font-size: var(--tf-text-page);
+    font-weight: 600;
+    color: var(--tf-ink);
+    margin: 0;
   }
 
   &__desc {
-    font-size: var(--tf-text-base);
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-body);
+    color: var(--tf-ink-2);
     margin: 0;
-    line-height: 1.6;
+    line-height: 1.7;
   }
 
   &__actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 10px;
-    margin-top: 12px;
+    gap: 12px;
+    margin-top: 16px;
   }
 }
 </style>
