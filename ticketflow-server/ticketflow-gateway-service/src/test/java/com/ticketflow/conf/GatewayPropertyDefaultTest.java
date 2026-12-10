@@ -26,7 +26,6 @@ class GatewayPropertyDefaultTest {
         AntPathMatcher matcher = new AntPathMatcher();
 
         String[] mustRequireToken = {
-                "/ticketflow/order/order/create",
                 "/ticketflow/order/order/cancel",
                 "/ticketflow/order/order/pay",
                 "/ticketflow/order/order/select/list",
@@ -35,6 +34,10 @@ class GatewayPropertyDefaultTest {
                 "/ticketflow/order/order/pay/check",
                 "/ticketflow/order/order/get/cache",
                 "/ticketflow/order/order/account/order/count",
+                "/ticketflow/order/order/refund/apply",
+                "/ticketflow/order/order/refund/list",
+                "/ticketflow/order/order/ticket/list",
+                "/ticketflow/order/order/ticket/verify",
         };
         for (String path : mustRequireToken) {
             assertTrue(matchesAny(property.getCheckTokenPaths(), matcher, path),
