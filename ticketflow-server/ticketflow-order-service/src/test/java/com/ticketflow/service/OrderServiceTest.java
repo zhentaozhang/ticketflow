@@ -701,9 +701,9 @@ class OrderServiceTest {
                 eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
                 eq(ProgramOrderVersion.V1_VERSION.getValue()));
         verify(programClient, never()).operateProgramData(any());
-        // V1 走延迟消息收敛 DB，不进 outbox（本次改造只覆盖 V2）
-        verify(orderProgramSyncMapper, never()).enqueue(any(), any(), any());
-        verify(orderProgramSyncService, never()).flushAfterCommit(any());
+        // V1 也走 outbox：延迟消息只有一次机会，失败会让节目 DB 永久停在旧状态
+        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
+        verify(orderProgramSyncService).flushAfterCommit(any());
     }
 
     @Test
@@ -760,14 +760,17 @@ class OrderServiceTest {
     }
 
     @Test
-    void updateOrderRelatedDataV1支付时不登记outbox走延迟消息() {
+    void updateOrderRelatedDataV1支付时同样登记outbox() {
         stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), ProgramOrderVersion.V1_VERSION.getValue());
 
         orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
 
-        // V1 由延迟消息收敛 DB（延迟链路未纳入本次 outbox，属已知边界）
-        verify(orderProgramSyncMapper, never()).enqueue(any(), any(), any());
-        verify(orderProgramSyncService, never()).flushAfterCommit(any());
+        // V1 与 V2 共用 outbox：DB 收敛不再依赖一次性延迟消息
+        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
+        ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);
+        assertEquals(SellStatus.SOLD.getCode(), enqueuedPayload.getSellStatus());
+        verify(orderProgramSyncService).flushAfterCommit(any());
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), anyMap(),
                 eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
                 eq(ProgramOrderVersion.V1_VERSION.getValue()));

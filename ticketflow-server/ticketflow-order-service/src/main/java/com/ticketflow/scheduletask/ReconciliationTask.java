@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -49,6 +50,15 @@ public class ReconciliationTask {
     private final MeterRegistry meterRegistry;
     private final ServiceLockTool serviceLockTool;
     private static final String[] LOCK_KEYS = {"all"};
+
+    /** 单页对账任务条数：避免一次 Feign 拉回整表。 */
+    private static final int PAGE_SIZE = 500;
+
+    /**
+     * 单轮最多翻多少页。积压超过这个量时本轮只处理前 5000 条，
+     * 剩下的下一分钟继续——宁可慢一轮，也不让一次对账把堆和 Feign 响应打爆。
+     */
+    private static final int MAX_PAGES = 10;
 
     /**
      * 单轮执行骨架：单线程 + 不排队 + 多实例互斥 + 跳过记指标。
@@ -84,12 +94,11 @@ public class ReconciliationTask {
             programRecordTaskListDto.setHandleStatus(HandleStatus.NO_HANDLE.getCode());
             //查询当前时间前3分钟的对账记录
             programRecordTaskListDto.setCreateTime(DateUtils.addMinute(DateUtils.now(), -3));
-            ApiResponse<List<ProgramRecordTaskVo>> listApiResponse = programClient.select(programRecordTaskListDto);
-            if (!Objects.equals(listApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
-                log.error("获取节目对账记录任务集合失败 dto : {} message: {}", JSON.toJSONString(programRecordTaskListDto), listApiResponse.getMessage());
+            programRecordTaskListDto.setLimit(PAGE_SIZE);
+            List<ProgramRecordTaskVo> programRecordTaskVoList = selectAllPendingTasks(programRecordTaskListDto);
+            if (programRecordTaskVoList == null) {
                 return;
             }
-            List<ProgramRecordTaskVo> programRecordTaskVoList = listApiResponse.getData();
             // 兜底触发源不依赖对账记录：先把 DISCARD_ORDER / ORDER_CREATE_PENDING 涉及的节目并入触发集合，
             // 再判断对账记录是否为空——否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
             Set<Long> programIdSet = new HashSet<>();
@@ -112,11 +121,19 @@ public class ReconciliationTask {
                 return;
             }
             for (Long programId : programIdSet) {
-                BusinessMetrics.increment(meterRegistry, Metrics.RECONCILIATION_COMPENSATE_TOTAL);
-                orderTaskService.reconciliationTask(programId);
-                orderTaskService.discardOrderCompensation(programId);
-                //PENDING 发送超时订单补偿：已建单则移除，未建单则回滚 Redis 座位
-                orderTaskService.pendingOrderCompensation(programId);
+                // 按节目隔离：单个节目的脏数据/超时不能让其余节目本轮全部停摆。
+                try {
+                    BusinessMetrics.increment(meterRegistry, Metrics.RECONCILIATION_COMPENSATE_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_SUCCESS);
+                    orderTaskService.reconciliationTask(programId);
+                    orderTaskService.discardOrderCompensation(programId);
+                    //PENDING 发送超时订单补偿：已建单则移除，未建单则回滚 Redis 座位
+                    orderTaskService.pendingOrderCompensation(programId);
+                } catch (Exception e) {
+                    BusinessMetrics.increment(meterRegistry, Metrics.RECONCILIATION_COMPENSATE_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_ERROR);
+                    log.error("节目对账补偿失败，继续处理其余节目 programId : {}", programId, e);
+                }
             }
             //修改对账记录任务集合为已处理（按主键 id 精确更新，避免时间戳精度/时区导致误更）
             if (CollectionUtil.isNotEmpty(programRecordTaskIdSet)) {
@@ -136,6 +153,40 @@ public class ReconciliationTask {
                     Metrics.RESULT, Metrics.RESULT_ERROR);
             log.error("reconciliation task error", e);
         }
+    }
+
+    /**
+     * 按主键游标分页拉取全部待处理对账记录。
+     * <p>
+     * 不用 offset 深分页：分片广播下 offset 越大，每个物理表都要先丢弃前 N 行。
+     * 单轮翻页数封顶 {@link #MAX_PAGES}，积压更多时留下轮继续，避免一轮对账吃满内存。
+     *
+     * @return 对账记录；Feign 失败返回 null（调用方跳过本轮，不能把失败当成"没有待处理"）
+     */
+    private List<ProgramRecordTaskVo> selectAllPendingTasks(ProgramRecordTaskListDto programRecordTaskListDto) {
+        List<ProgramRecordTaskVo> all = new ArrayList<>();
+        long lastId = 0L;
+        for (int page = 0; page < MAX_PAGES; page++) {
+            programRecordTaskListDto.setLastId(lastId);
+            ApiResponse<List<ProgramRecordTaskVo>> listApiResponse = programClient.select(programRecordTaskListDto);
+            if (!Objects.equals(listApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
+                log.error("获取节目对账记录任务集合失败 dto : {} message: {}",
+                        JSON.toJSONString(programRecordTaskListDto), listApiResponse.getMessage());
+                return null;
+            }
+            List<ProgramRecordTaskVo> data = listApiResponse.getData();
+            if (CollectionUtil.isEmpty(data)) {
+                return all;
+            }
+            all.addAll(data);
+            lastId = data.get(data.size() - 1).getId();
+            if (data.size() < PAGE_SIZE) {
+                return all;
+            }
+        }
+        log.warn("对账记录单轮翻页达到上限 {} 页，剩余记录留待下一轮 dto : {}",
+                MAX_PAGES, JSON.toJSONString(programRecordTaskListDto));
+        return all;
     }
 
     /**

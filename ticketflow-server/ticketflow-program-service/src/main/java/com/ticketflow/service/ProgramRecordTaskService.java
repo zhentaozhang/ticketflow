@@ -2,7 +2,9 @@ package com.ticketflow.service;
 
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollectionUtil;
 import lombok.RequiredArgsConstructor;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.dto.ProgramRecordTaskListDto;
 import com.ticketflow.dto.ProgramRecordTaskUpdateDto;
@@ -12,7 +14,9 @@ import com.ticketflow.vo.ProgramRecordTaskVo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 节目对账记录任务服务。
@@ -22,7 +26,16 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ProgramRecordTaskService {
-    
+
+    /** 默认单页条数：单轮一次最多把 500 条任务带回来，避免 Feign 响应包被打爆。 */
+    private static final int DEFAULT_PAGE_SIZE = 500;
+
+    /** 单页硬上限：调用方传入再大也夹到 1000，防止一次拉全表。 */
+    private static final int MAX_PAGE_SIZE = 1000;
+
+    /** 状态更新按主键分批：IN 列表过长会让分片广播 SQL 解析/网络包变大。 */
+    private static final int UPDATE_BATCH_SIZE = 200;
+
     private final ProgramRecordTaskMapper programRecordTaskMapper;
     
     /**
@@ -32,10 +45,18 @@ public class ProgramRecordTaskService {
      * @return 对账记录 Vo 列表
      */
     public List<ProgramRecordTaskVo> select(ProgramRecordTaskListDto programRecordTaskListDto){
-        List<ProgramRecordTask> programRecordTaskList = 
-                programRecordTaskMapper.selectList(Wrappers.lambdaQuery(ProgramRecordTask.class)
+        int pageSize = programRecordTaskListDto.getLimit() == null
+                ? DEFAULT_PAGE_SIZE
+                : Math.min(Math.max(programRecordTaskListDto.getLimit(), 1), MAX_PAGE_SIZE);
+        Long lastId = programRecordTaskListDto.getLastId();
+        LambdaQueryWrapper<ProgramRecordTask> queryWrapper =
+                Wrappers.lambdaQuery(ProgramRecordTask.class)
                         .eq(ProgramRecordTask::getHandleStatus, programRecordTaskListDto.getHandleStatus())
-                        .le(ProgramRecordTask::getCreateTime, programRecordTaskListDto.getCreateTime()));
+                        .le(ProgramRecordTask::getCreateTime, programRecordTaskListDto.getCreateTime())
+                        .gt(lastId != null && lastId > 0, ProgramRecordTask::getId, lastId)
+                        .orderByAsc(ProgramRecordTask::getId)
+                        .last("limit " + pageSize);
+        List<ProgramRecordTask> programRecordTaskList = programRecordTaskMapper.selectList(queryWrapper);
         return programRecordTaskList.stream().map(programRecordTask -> {
             ProgramRecordTaskVo programRecordTaskVo = new ProgramRecordTaskVo();
             BeanUtil.copyProperties(programRecordTask, programRecordTaskVo);
@@ -52,11 +73,21 @@ public class ProgramRecordTaskService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Integer updateByCreateTime(ProgramRecordTaskUpdateDto programRecordTaskUpdateDto){
+        Set<Long> idSet = programRecordTaskUpdateDto.getIdSet();
+        if (CollectionUtil.isEmpty(idSet)) {
+            return 0;
+        }
         ProgramRecordTask updateProgramRecordTask = new ProgramRecordTask();
         updateProgramRecordTask.setHandleStatus(programRecordTaskUpdateDto.getAfterHandleStatus());
-        return programRecordTaskMapper.update(updateProgramRecordTask,Wrappers.lambdaUpdate(ProgramRecordTask.class)
-                        .eq(ProgramRecordTask::getHandleStatus, programRecordTaskUpdateDto.getBeforeHandleStatus())
-                        .in(ProgramRecordTask::getId, programRecordTaskUpdateDto.getIdSet()));
-        
+        List<Long> idList = new ArrayList<>(idSet);
+        int affected = 0;
+        for (int from = 0; from < idList.size(); from += UPDATE_BATCH_SIZE) {
+            int to = Math.min(from + UPDATE_BATCH_SIZE, idList.size());
+            affected += programRecordTaskMapper.update(updateProgramRecordTask,
+                    Wrappers.lambdaUpdate(ProgramRecordTask.class)
+                            .eq(ProgramRecordTask::getHandleStatus, programRecordTaskUpdateDto.getBeforeHandleStatus())
+                            .in(ProgramRecordTask::getId, idList.subList(from, to)));
+        }
+        return affected;
     }
 }

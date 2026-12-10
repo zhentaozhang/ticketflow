@@ -36,6 +36,7 @@ import com.ticketflow.entity.Program;
 import com.ticketflow.entity.ProgramCategory;
 import com.ticketflow.entity.ProgramGroup;
 import com.ticketflow.entity.ProgramJoinShowTime;
+import com.ticketflow.entity.OrderLockRecord;
 import com.ticketflow.entity.ProgramShowTime;
 import com.ticketflow.entity.Seat;
 import com.ticketflow.entity.TicketCategory;
@@ -47,6 +48,7 @@ import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.composite.CompositeContainer;
+import com.ticketflow.mapper.OrderLockRecordMapper;
 import com.ticketflow.mapper.ProgramCategoryMapper;
 import com.ticketflow.mapper.ProgramGroupMapper;
 import com.ticketflow.mapper.ProgramMapper;
@@ -86,6 +88,8 @@ import org.redisson.api.RLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -127,6 +131,7 @@ public class ProgramService {
     private final ProgramCategoryMapper programCategoryMapper;
     private final TicketCategoryMapper ticketCategoryMapper;
     private final SeatMapper seatMapper;
+    private final OrderLockRecordMapper orderLockRecordMapper;
     private final BaseDataClient baseDataClient;
     private final UserClient userClient;
     private final OrderClient orderClient;
@@ -682,12 +687,13 @@ public class ProgramService {
         }
 
         Long orderNumber = reduceRemainNumberDto.getOrderNumber();
-        RedisKeyBuild lockRecordKey = (orderNumber != null)
-                ? RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_ORDER_LOCK_RECORD, reduceRemainNumberDto.getProgramId(), orderNumber)
-                : null;
-        // 幂等核验：若同一订单号由于网络超时触发重试，且本单已成功锁定过 DB，直接返回 true，防止抛 40011 错误误弃订单
-        if (lockRecordKey != null && Boolean.TRUE.equals(redisCache.hasKey(lockRecordKey))) {
-            log.info("检测到订单锁定重试请求，凭据匹配，直接幂等返回成功 orderNumber: {}", orderNumber);
+        // 幂等核验：若同一订单号由于网络超时触发重试，且本单已成功锁定过 DB，直接返回 true，防止抛 40011 错误误弃订单。
+        // 凭据优先读 DB：DB 记录与座位状态在同一个事务里，天然不存在 Redis 那种"先写凭据后提交失败"的窗口。
+        if (orderNumber != null && orderLockRecordMapper.selectCount(Wrappers.lambdaQuery(OrderLockRecord.class)
+                .eq(OrderLockRecord::getProgramId, reduceRemainNumberDto.getProgramId())
+                .eq(OrderLockRecord::getOrderNumber, orderNumber)) > 0) {
+            log.info("检测到订单锁定重试请求，DB 凭据匹配，直接幂等返回成功 orderNumber: {}", orderNumber);
+            writeLockRecordRedisAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber);
             return Boolean.TRUE;
         }
 
@@ -736,10 +742,46 @@ public class ProgramService {
         if (updateRemainNumberCount != ticketCategoryCountDtoList.size()) {
             throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
         }
-        if (lockRecordKey != null) {
-            redisCache.set(lockRecordKey, "1", 10, TimeUnit.MINUTES);
+        if (orderNumber != null) {
+            // 与座位锁定同事务落 DB：事务回滚则记录不存在，事务提交则重试一定能查到。
+            OrderLockRecord lockRecord = new OrderLockRecord();
+            lockRecord.setOrderNumber(orderNumber);
+            lockRecord.setProgramId(reduceRemainNumberDto.getProgramId());
+            orderLockRecordMapper.insert(lockRecord);
+            // Redis 只作为跨服务（order-service PENDING 裁决）的快速信号，提交后再写。
+            writeLockRecordRedisAfterCommit(reduceRemainNumberDto.getProgramId(), orderNumber);
         }
         return true;
+    }
+
+    /**
+     * 事务提交后再写 Redis 锁座凭据。
+     * <p>
+     * 旧实现把 Redis 写在事务内：提交失败（连接断/回滚）时凭据已经存在，重试会被误判成"已经锁过"，
+     * 而 DB 座位其实还是未售。DB 凭据负责正确性，Redis 只负责给订单侧一个低延迟的"已锁座"信号；
+     * 写失败只告警，不影响已经提交的锁座结果。
+     */
+    private void writeLockRecordRedisAfterCommit(Long programId, Long orderNumber) {
+        RedisKeyBuild lockRecordKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_ORDER_LOCK_RECORD, programId, orderNumber);
+        Runnable writeRedis = () -> {
+            try {
+                redisCache.set(lockRecordKey, "1", 10, TimeUnit.MINUTES);
+            } catch (Exception e) {
+                log.error("锁座成功后写 Redis 凭据失败，PENDING 裁决将回落到订单存在性检查 programId : {} orderNumber : {}",
+                        programId, orderNumber, e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    writeRedis.run();
+                }
+            });
+        } else {
+            writeRedis.run();
+        }
     }
 
     /**

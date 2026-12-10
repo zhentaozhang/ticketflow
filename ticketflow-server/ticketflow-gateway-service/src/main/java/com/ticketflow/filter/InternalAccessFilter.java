@@ -56,6 +56,9 @@ public class InternalAccessFilter implements WebFilter {
             "/message/record/",
             "/order/reconciliation/",
             "/order/create",
+            // V1 同步下单已完成历史使命：它没有 outbox 兜底，DB 与 Redis/对账存在长期漂移窗口。
+            // 对外统一封死，V2 是唯一入口；保留策略 Bean 是给运维内部手工降级用的。
+            "/program/order/create/v1",
             "/order/account/order/count",
             "/user/get/user/ticket/list"
     );

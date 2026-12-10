@@ -29,6 +29,8 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_ROW_INDEX("d_mai_program_{%s}_seat_row_index_%s", "节目排级未售座位索引_节目id_票档id", "节目排级未售座位索引", "k"),
 
+    PROGRAM_SEAT_EMPTY_PLACEHOLDER("d_mai_program_{%s}_seat_empty_%s", "节目座位空结果占位_节目id_票档id", "DB 查空后的短 TTL 占位，防止重复打库", "k"),
+
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
 
     PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION("d_mai_program_{%s}_ticket_remain_number_hash_resolution_%s", "节目余票数量_节目id_节目票档id", "节目余票数量", "k"),

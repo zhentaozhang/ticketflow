@@ -16,9 +16,12 @@ import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderProgramMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
 import com.ticketflow.mapper.OrderTicketUserRecordMapper;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.util.SplitUtil;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -59,6 +62,7 @@ public class ProgramRecordHandler {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
     private final OrderProgramMapper orderProgramMapper;
+    private final MeterRegistry meterRegistry;
     /**
      * DB 落库用显式事务模板：每次重试开启独立事务，且 sleep/重试都在事务外完成，
      * 不要用 @Transactional + 自调用递归 + 事务内 Thread.sleep 的写法：会长时间占用 Hikari 连接，
@@ -106,6 +110,12 @@ public class ProgramRecordHandler {
         addKeyList(keyList, totalProgramRecordMap);
         for (final String key : keyList) {
             String[] split = SplitUtil.toSplit(key);
+            // addKeyList 已经过滤过一次，这里再做一次防御：keyList 也可能来自其他调用方/历史数据。
+            // 用 Long.valueOf 直接解析 null/空串会抛异常，整轮对账随之失败。
+            if (split.length != 2 || !isPositiveLong(split[0]) || !isPositiveLong(split[1])) {
+                recordInvalidKey(key, "doAdd");
+                continue;
+            }
             Long identifierId = Long.valueOf(split[0]);
             Long userId = Long.valueOf(split[1]);
             int result = updateDbOrderTicketUserRecordStatus(programId, identifierId, userId,
@@ -137,9 +147,37 @@ public class ProgramRecordHandler {
             return;
         }
         for (final Entry<String, ?> entry : map.entrySet()) {
-            String[] split = SplitUtil.toSplit(entry.getKey());
+            String key = entry.getKey();
+            // 正常键格式：记录类型_记录标识_用户id（三段，后两段必须是数字）。
+            // 历史脏数据里存在 reduce_null_1 / reduce__1：直接按下标取值会抛
+            // ArrayIndexOutOfBounds/NumberFormatException，把整轮对账打挂。
+            String[] split = key == null ? new String[0] : SplitUtil.toSplit(key);
+            if (split.length != 3 || !isPositiveLong(split[1]) || !isPositiveLong(split[2])) {
+                recordInvalidKey(key, "addKeyList");
+                continue;
+            }
             keyList.add(split[1] + GLIDE_LINE + split[2]);
         }
+    }
+
+    private static boolean isPositiveLong(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        try {
+            return Long.parseLong(value) > 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 非法键只跳过、不抛异常：对账的目标是把能对账的对掉，不能因为一条历史脏数据让整轮停摆。
+     * 指标用于告警和人工核对这些被跳过的订单（它们不会再被自动标记为已对账）。
+     */
+    private void recordInvalidKey(String key, String source) {
+        log.warn("跳过非法对账流水键 source : {} key : {}", source, key);
+        BusinessMetrics.increment(meterRegistry, Metrics.RECONCILE_INVALID_KEY_TOTAL);
     }
     
     @Transactional(rollbackFor = Exception.class)

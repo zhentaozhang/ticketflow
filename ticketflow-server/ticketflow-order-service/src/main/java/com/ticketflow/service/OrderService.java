@@ -45,9 +45,9 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.PayBillStatus;
 import com.ticketflow.enums.PayChannel;
-import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
+import com.ticketflow.exception.NonRetryableOrderException;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderProgramMapper;
@@ -96,6 +96,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -116,6 +117,34 @@ import static com.ticketflow.core.RepeatExecuteLimitConstants.CREATE_PROGRAM_ORD
 @Slf4j
 @Service
 public class OrderService extends ServiceImpl<OrderMapper, Order> {
+
+    /**
+     * 确定性业务失败码：重试不会改变结果，直接进 DISCARD_ORDER 留痕 + 对账。
+     * <p>
+     * 刻意不包含 {@code CACHE_NOT_READY(40039)} 与 {@code SERVICE_LOCK_FAIL(70005)}：
+     * 前者是缓存重建窗口，后者是并发争抢，两者都会在几百毫秒到几秒内自愈，
+     * 按不可重试处理等于把可恢复故障变成用户丢单。
+     */
+    private static final Set<Integer> NON_RETRYABLE_ORDER_CODES = Set.of(
+            BaseCode.SEAT_NOT_EXIST.getCode(),
+            BaseCode.SEAT_LOCK.getCode(),
+            BaseCode.SEAT_SOLD.getCode(),
+            BaseCode.SEAT_IS_NOT_NOT_SOLD.getCode(),
+            BaseCode.SEAT_IS_NOT_NOT_LOCK.getCode(),
+            BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode(),
+            BaseCode.TICKET_CATEGORY_NOT_EXIST_V2.getCode(),
+            BaseCode.PRICE_ERROR.getCode(),
+            BaseCode.ORDER_NOT_EXIST.getCode(),
+            BaseCode.ORDER_CANCEL.getCode(),
+            BaseCode.ORDER_PAY.getCode(),
+            BaseCode.ORDER_REFUND.getCode(),
+            BaseCode.ORDER_EXIST.getCode(),
+            BaseCode.TICKET_USER_ORDER_NOT_EXIST.getCode(),
+            BaseCode.PROGRAM_ORDER_STRATEGY_NOT_EXIST.getCode(),
+            BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
+            BaseCode.ORDER_STATUS_CHANGED.getCode(),
+            BaseCode.CAN_NOT_CANCEL.getCode()
+    );
 
     @Autowired
     private UidGenerator uidGenerator;
@@ -841,9 +870,10 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         // 真正的 Feign 调用放在事务提交后（见步骤 9），避免把外部调用塞进事务、拖住行锁。
         // payload 只由本事务已经写下的数据构造，不读 Redis：Redis 故障不得回滚已提交的订单状态。
         final ProgramSyncPayload programSyncPayload;
-        boolean syncProgramData = Objects.equals(order.getOrderVersion(), ProgramOrderVersion.V2_VERSION.getValue())
-                && (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())
-                || Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode()));
+        // V1 也走 outbox：延迟消息只有一次投递机会，失败只留日志，DB 会永久停在旧状态。
+        // outbox 与订单状态同事务登记，失败可重试，V1/V2 用同一套收敛语义。
+        boolean syncProgramData = Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())
+                || Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode());
         if (syncProgramData) {
             programSyncPayload = ProgramSyncPayload.of(
                     programId,
@@ -1128,13 +1158,25 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
                     return String.valueOf(existOrder.getOrderNumber());
                 }
             }
-            throw e;
+            // 只有确定性业务码才转成不可重试异常；40039/70005 这类瞬时失败继续走退避重试。
+            throw classifyCreateException(e);
         }
         // 建单完成标记：供前端 /order/get/cache 轮询终态，同时支撑 PENDING 对账的"已建单"判定。
         // TTL 10min > 对账 3min 滞后窗口（ReconciliationTask 按 3min 前的 ProgramRecordTask 触发），
         // 确保对账首次裁决该 PENDING 条目时标记尚未过期。放在事务提交之后写，避免回滚也留标记。
         redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_MQ, orderNumber), orderNumber, 10, TimeUnit.MINUTES);
         return orderNumber;
+    }
+
+    /**
+     * 建单异常分类：确定性业务失败 → {@link NonRetryableOrderException}（错误处理器直接留痕），
+     * 其余保持原类型（错误处理器退避重试）。
+     */
+    private RuntimeException classifyCreateException(TicketFlowFrameException e) {
+        if (Objects.nonNull(e.getCode()) && NON_RETRYABLE_ORDER_CODES.contains(e.getCode())) {
+            return new NonRetryableOrderException(e.getCode(), e.getMessage(), e);
+        }
+        return e;
     }
 
     /**

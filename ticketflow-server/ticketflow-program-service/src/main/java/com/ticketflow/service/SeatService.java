@@ -74,6 +74,12 @@ public class SeatService {
         if (CollectionUtil.isNotEmpty(seatVoList)) {
             return seatVoList;
         }
+        // DB 已确认该票档没有座位：短 TTL 占位，避免不存在的票档被反复回源打库。
+        RedisKeyBuild emptyKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_EMPTY_PLACEHOLDER, programId, ticketCategoryId);
+        if (Boolean.TRUE.equals(redisCache.hasKey(emptyKey))) {
+            return new ArrayList<>();
+        }
         RLock lock = serviceLockTool.getLock(LockType.Reentrant, GET_SEAT_LOCK, new String[]{String.valueOf(programId),
                 String.valueOf(ticketCategoryId)});
         if (!serviceLockTool.tryLock(lock, "GET_SEAT_LOCK:" + programId + ":" + ticketCategoryId)) {
@@ -94,6 +100,11 @@ public class SeatService {
                     Wrappers.lambdaQuery(Seat.class).eq(Seat::getProgramId, programId)
                             .eq(Seat::getTicketCategoryId, ticketCategoryId);
             List<Seat> seats = seatMapper.selectList(seatLambdaQueryWrapper);
+            if (CollectionUtil.isEmpty(seats)) {
+                // 30s：足够挡住同一波重复请求，又不至于让刚导入的座位长时间不可见。
+                redisCache.set(emptyKey, "1", 30, TimeUnit.SECONDS);
+                return new ArrayList<>();
+            }
             for (Seat seat : seats) {
                 SeatVo seatVo = new SeatVo();
                 BeanUtil.copyProperties(seat, seatVo);

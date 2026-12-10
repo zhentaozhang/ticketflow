@@ -51,6 +51,31 @@ local ticket_user_id_list = cjson.decode(ARGV[3])
 local per_account_limit = ARGV[4] and tonumber(ARGV[4]) or 0
 local current_purchase_count = ARGV[5] and tonumber(ARGV[5]) or 0
 
+-- 按票档聚合：同一票档在请求里出现多次时，先合并数量再校验/扣减。
+-- 旧实现直接遍历原始列表：重复票档会被扣两次库存，并在流水里生成两条同票档记录、
+-- 每条记录里挂同一批座位（N×N 重复），对账时座位集合与实际锁定集合对不上。
+do
+	local aggregated = {}
+	local order = {}
+	for _, ticket_count in ipairs(ticket_count_list) do
+		local category_key = tostring(ticket_count.ticketCategoryId)
+		if not aggregated[category_key] then
+			aggregated[category_key] = {
+				programTicketRemainNumberHashKey = ticket_count.programTicketRemainNumberHashKey,
+				ticketCategoryId = ticket_count.ticketCategoryId,
+				ticketCount = 0
+			}
+			table.insert(order, category_key)
+		end
+		aggregated[category_key].ticketCount =
+			aggregated[category_key].ticketCount + ticket_count.ticketCount
+	end
+	ticket_count_list = {}
+	for _, category_key in ipairs(order) do
+		table.insert(ticket_count_list, aggregated[category_key])
+	end
+end
+
 -- 派生 hash 的有效期（秒）。缺省取安全下限：座位/余票 30 分钟，流水 7 天。
 -- 这里唯一的职责是「新建 key 时补设期」，已有 TTL 一律不延长。
 local cache_expire_seconds = ARGV[6] and tonumber(ARGV[6]) or 0
@@ -74,6 +99,9 @@ end
 -- 保存最终可以购买的座位，同时构建票档和座位的变更记录。
 local purchase_seat_list = {}
 local ticket_category_record_list = {}
+
+-- 请求内座位去重：同一座位出现两次会被计成两张票，流水里也会出现两条相同座位记录。
+local seen_seat_ids = {}
 
 -- 用于校验请求价格不能高于 Redis 中的真实座位价格。
 local total_seat_dto_price = 0
@@ -155,6 +183,12 @@ if (type == 1) then
 
 			local id = seat_dto.id
 			local seat_dto_price = seat_dto.price
+
+			local seat_key = tostring(id)
+			if seen_seat_ids[seat_key] then
+				return string.format('{"%s": %d}', 'code', 40041)
+			end
+			seen_seat_ids[seat_key] = true
 
 			-- 从 Redis 获取当前座位。
 			local seat_vo_str =

@@ -236,7 +236,8 @@ public class ProgramOrderService {
         List<SeatVo> purchaseSeatList = createOrderTemporaryData.getPurchaseSeatList().stream()
                 .map(this::convertToSeatVo)
                 .collect(Collectors.toList());
-        return doCreate(programOrderCreateDto, purchaseSeatList, orderVersion);
+        return doCreate(programOrderCreateDto, purchaseSeatList, orderVersion,
+                createOrderTemporaryData.getIdentifierId());
     }
 
     private SeatVo convertToSeatVo(PurchaseSeat purchaseSeat) {
@@ -362,11 +363,31 @@ public class ProgramOrderService {
         Long programId = programOrderCreateDto.getProgramId();
         List<SeatDto> seatDtoList = programOrderCreateDto.getSeatDtoList();
         List<Long> ticketUserIdList = programOrderCreateDto.getTicketUserIdList();
+        if (CollectionUtil.isNotEmpty(seatDtoList)) {
+            // 座位去重与购票人数量校验前置到 Lua 之前：重复座位会被当成多张票扣库存，
+            // 购票人少一个则下面的 setTicketUserId 直接越界。
+            long distinctSeatCount = seatDtoList.stream().map(SeatDto::getId).distinct().count();
+            if (distinctSeatCount != seatDtoList.size()) {
+                throw new TicketFlowFrameException(BaseCode.SEAT_DUPLICATE);
+            }
+            if (CollectionUtil.isEmpty(ticketUserIdList) || ticketUserIdList.size() != seatDtoList.size()) {
+                throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
+            }
+        }
         int currentPurchaseCount = CollectionUtil.isNotEmpty(seatDtoList) ? seatDtoList.size() : programOrderCreateDto.getTicketCount();
 
+        // 限购配置必须 fail-closed：旧实现把"节目缓存缺失"当成 perAccountLimit=0（不限购），
+        // 一次缓存抖动就能让黄牛在限购节目上无限下单。这里先回源，仍拿不到就明确失败，
+        // 绝不允许把"未知"降级成"不限购"。
         ProgramVo programVo = programService.getLocalOnly(programId);
-        Integer perAccountLimit = (programVo != null && programVo.getPerAccountLimitPurchaseCount() != null)
-                ? programVo.getPerAccountLimitPurchaseCount() : 0;
+        if (programVo == null) {
+            programVo = programService.getWithCache(programId, programShowTime.getShowTime());
+        }
+        if (programVo == null || programVo.getPerAccountLimitPurchaseCount() == null) {
+            log.error("限购配置缺失，拒绝下单 programId : {}", programId);
+            throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY);
+        }
+        Integer perAccountLimit = programVo.getPerAccountLimitPurchaseCount();
         String accountOrderCountKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.ACCOUNT_ORDER_COUNT, programOrderCreateDto.getUserId(), programId).getRelKey();
 
@@ -580,10 +601,15 @@ public class ProgramOrderService {
      * 同步创建订单并发送延迟取消消息。
      * 构建订单参数 → RPC 调 order-service 建单 → 投递延迟队列（超时未支付自动取消）
      */
-    private String doCreate(ProgramOrderCreateDto programOrderCreateDto, List<SeatVo> purchaseSeatList, Integer orderVersion) {
+    private String doCreate(ProgramOrderCreateDto programOrderCreateDto, List<SeatVo> purchaseSeatList,
+                            Integer orderVersion, Long identifierId) {
         OrderCreateDto orderCreateDto = buildCreateOrderParam(programOrderCreateDto.getProgramId(),
                 programOrderCreateDto.getUserId(), programOrderCreateDto.getTicketUserIdList().size(),
                 purchaseSeatList, orderVersion);
+        // V1 同步链路必须在 DTO 上带记录标识：对账靠它把订单与 Redis 流水对上。
+        // 旧实现只在 V2 的 MQ 上补 identifierId，V1 落库的订单 identifier_id 为 null，
+        // 对账键退化成 reduce_null_<userId>，解析失败会把整轮对账打挂。
+        orderCreateDto.setIdentifierId(identifierId);
 
         String orderNumber = createOrderByRpc(orderCreateDto, purchaseSeatList);
 

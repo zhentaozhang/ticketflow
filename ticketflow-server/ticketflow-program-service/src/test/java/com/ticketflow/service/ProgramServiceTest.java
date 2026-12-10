@@ -102,7 +102,8 @@ class ProgramServiceTest {
         seatMapper = mock(SeatMapper.class);
         ticketCategoryMapper = mock(TicketCategoryMapper.class);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,
-                programCategoryMapper, ticketCategoryMapper, seatMapper, baseDataClient, mock(UserClient.class),
+                programCategoryMapper, ticketCategoryMapper, seatMapper, mock(com.ticketflow.mapper.OrderLockRecordMapper.class),
+                baseDataClient, mock(UserClient.class),
                 mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), programEs,
                 mock(ServiceLockTool.class), mock(RedisStreamPushHandler.class), mock(LocalCacheProgram.class),

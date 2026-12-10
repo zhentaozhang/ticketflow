@@ -19,14 +19,12 @@ import com.ticketflow.dto.TicketCategoryCountDto;
 import com.ticketflow.entity.Order;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.messaging.DelayOperateProgramDataSend;
 import com.ticketflow.vo.SeatVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +69,6 @@ public class OrderProgramCacheReverseService {
     private final ProgramClient programClient;
     private final RedisCache redisCache;
     private final OrderProgramCacheRollbackOperate orderProgramCacheRollbackOperate;
-    private final DelayOperateProgramDataSend delayOperateProgramDataSend;
 
     /**
      * 安全回减用户维度的限购计数（Lua 原子执行，下限 0 且保留原 TTL）。
@@ -120,43 +117,28 @@ public class OrderProgramCacheReverseService {
             log.warn("取消/支付回写没有需要迁移的座位，座位均已被其它流程占用 programId : {} seatMap : {}", programId, seatMap);
             return;
         }
-        List<TicketCategoryCountDto> ticketCategoryCountDtoList = new ArrayList<>(seatVoMap.size());
-        List<Long> unLockSeatIdList = new ArrayList<>();
-        seatVoMap.forEach((k, v) -> {
-            TicketCategoryCountDto ticketCategoryCountDto = new TicketCategoryCountDto();
-            ticketCategoryCountDto.setTicketCategoryId(k);
-            ticketCategoryCountDto.setCount((long) v.size());
-            ticketCategoryCountDtoList.add(ticketCategoryCountDto);
-            unLockSeatIdList.addAll(v.stream().map(SeatVo::getId).toList());
-        });
-
-        ProgramOperateDataDto programOperateDataDto = new ProgramOperateDataDto();
-        programOperateDataDto.setProgramId(programId);
-        programOperateDataDto.setOrderNumber(identifierId);
-        programOperateDataDto.setSeatIdList(unLockSeatIdList);
-        programOperateDataDto.setTicketCategoryCountDtoList(ticketCategoryCountDtoList);
-        programOperateDataDto.setOrderVersion(orderVersion);
-
         executeProgramCacheReverseLua(programId, seatVoMap, orderStatus, identifierId, userId,
                 seatIdAndTicketUserIdDomainList);
+        // 座位状态已经变化：排级未售索引是派生态，必须失效。
+        // 支付后索引里还留着已售座位 → 自动配座反复撞 40002；取消后回流座位不在索引里 → 明明有票却配不到。
+        // 删除而不是原地更新：这里只有"变化的座位集合"，缺少完整未售集合，删掉后由下次配座从 no_sold hash 重建。
+        invalidateRowSeatIndex(programId, seatVoMap.keySet().stream().toList());
+        // DB 侧收敛统一由订单事务里的 outbox（OrderProgramSyncService）推进：
+        // V1 原先走"延迟消息一次性投递"，失败只留日志，DB 会永久停在旧状态；现在 V1/V2 共用同一套重试。
+    }
 
-        // 如果创建订单版本是 V1
-        if (!orderVersion.equals(ProgramOrderVersion.V2_VERSION.getValue())) {
-            if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
-                programOperateDataDto.setSellStatus(SellStatus.SOLD.getCode());
-                if (!delayOperateProgramDataSend.sendMessage(JSON.toJSONString(programOperateDataDto))) {
-                    // V1 没有 DB 侧 outbox 兜底：消息没进队列，节目服务 DB 就永久停在
-                    // 「座位未售、余票没减」，订单侧却已经支付，只能人工按订单号补数据。
-                    log.error("支付后节目数据延迟消息投递失败，节目服务 DB 可能未收敛，需人工核对 orderNumber : {} programId : {}",
-                            identifierId, programId);
-                }
-            } else if (Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())) {
-                programOperateDataDto.setSellStatus(SellStatus.NO_SOLD.getCode());
-                if (!delayOperateProgramDataSend.sendMessage(JSON.toJSONString(programOperateDataDto))) {
-                    // 取消订单未投递成功时记录日志，提醒人工核对或由补偿任务收敛
-                    log.error("取消后节目数据延迟消息投递失败，节目服务 DB 可能未收敛，需人工核对 orderNumber : {} programId : {}",
-                            identifierId, programId);
-                }
+    /**
+     * 失效排级未售座位索引。失败只告警：索引本身有 TTL，最坏情况退化为短时自动配座不准，
+     * 不能因为一次 Redis 删除失败把已经提交的支付/取消流程标记成失败。
+     */
+    private void invalidateRowSeatIndex(Long programId, List<Long> ticketCategoryIdList) {
+        for (Long ticketCategoryId : ticketCategoryIdList) {
+            try {
+                redisCache.del(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_ROW_INDEX, programId, ticketCategoryId));
+            } catch (Exception e) {
+                log.error("失效排级座位索引失败 programId : {} ticketCategoryId : {}",
+                        programId, ticketCategoryId, e);
             }
         }
     }

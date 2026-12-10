@@ -73,8 +73,18 @@ public class OrderTaskService {
     /**
      * PENDING 裁决窗口：请求侧降级为已受理后，等待消费侧建单的最长时间。
      * 超过该窗口仍未建单，视为发送未落地，回滚 Redis 座位。
+     * <p>
+     * 从 60s 放宽到 90s：Feign 锁座 + 本地建单在尖峰期可能超过 60s，
+     * 提前裁决会把正在建单的订单 Redis 座位回滚掉，形成"订单在、座位没锁"的超卖窗口。
      */
-    private static final long PENDING_WINDOW_MS = 60_000L;
+    private static final long PENDING_WINDOW_MS = 90_000L;
+
+    /**
+     * 锁座凭据存在但订单迟迟不出现时的强制裁决上限。
+     * 超过 10 分钟仍然既没有订单、又只有锁座凭据，说明建单链路已经卡死；
+     * 此时继续等待只会让座位永久锁死，强制裁决并告警，交人工核对。
+     */
+    private static final long PENDING_LOCK_FORCE_DECIDE_MS = 10 * 60_000L;
 
     /**
      * 单轮补偿最多处理的条数。避免一次把整个 DISCARD_ORDER / PENDING 列表 load 进内存
@@ -217,6 +227,18 @@ public class OrderTaskService {
                         || orderService.count(Wrappers.lambdaQuery(Order.class)
                         .eq(Order::getOrderNumber, orderCreateMq.getOrderNumber())) > 0;
                 if (!orderCreated) {
+                    // 建单链路可能已经完成了 program 侧锁座，只是本地订单还没落库：
+                    // 先看锁座凭据，存在就再等一轮，避免把正在建单的座位回滚成"订单存在但座位没锁"。
+                    RedisKeyBuild lockRecordKey = RedisKeyBuild.createRedisKey(
+                            RedisKeyManage.PROGRAM_ORDER_LOCK_RECORD, programId, orderCreateMq.getOrderNumber());
+                    if (Boolean.TRUE.equals(redisCache.hasKey(lockRecordKey))) {
+                        if (age < PENDING_LOCK_FORCE_DECIDE_MS) {
+                            continue;
+                        }
+                        log.error("PENDING 订单锁座凭据存在但超过 {}ms 仍未建单，强制裁决并回滚 Redis 座位，需人工核对 "
+                                        + "programId : {} 订单号 : {}",
+                                PENDING_LOCK_FORCE_DECIDE_MS, programId, orderCreateMq.getOrderNumber());
+                    }
                     orderService.rollbackProgramSeatByDiscard(orderCreateMq);
                 }
                 // 裁决完成（建单成功 / 回滚成功含终态跳过）后移除记录，避免 PENDING 无限增长

@@ -191,8 +191,11 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         try {
             AlipayTradeRefundResponse response = alipayClient.execute(request);
             if (!response.isSuccess()) {
-                log.error("支付宝退款结果失败 response : {}", JSON.toJSONString(response));
-                return new RefundResult(false, response.getBody(), response.getMsg(), null);
+                // 失败响应里既有"业务明确拒绝"，也有"系统繁忙/网络抖动"。
+                // 在拿到可判定状态前一律按未知处理：退款单保持 0 态，由确认任务查询，
+                // 绝不能因为一次系统错误把可能已经退出去的钱记成失败。
+                log.error("支付宝退款结果未知，保持受理态待确认 response : {}", JSON.toJSONString(response));
+                return RefundResult.unknown(response.getBody(), response.getMsg());
             }
             // 支付宝退款同步返回结果，受理即成功
             return new RefundResult(true, response.getBody(), response.getMsg(), 2);
@@ -212,8 +215,10 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         try {
             AlipayTradeFastpayRefundQueryResponse response = alipayClient.execute(request);
             if (!response.isSuccess()) {
-                log.error("支付宝退款查询结果失败 response : {}", JSON.toJSONString(response));
-                return new RefundResult(false, response.getBody(), response.getMsg(), null);
+                // 查询失败 ≠ 退款失败：可能是查询接口自身超时/限流。
+                // 未知态必须保持退款单原状态，下一轮继续查；只有明确 REFUND_FAIL/REFUND_CLOSED 才置失败。
+                log.error("支付宝退款查询结果未知 response : {}", JSON.toJSONString(response));
+                return RefundResult.unknown(response.getBody(), response.getMsg());
             }
             JSONObject jsonResponse = JSON.parseObject(response.getBody());
             JSONObject alipayTradeFastpayRefundQueryResponse =
@@ -225,9 +230,14 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
             if ("REFUND_PROCESSING".equals(refundStatus)) {
                 return new RefundResult(true, response.getBody(), refundStatus, 1);
             }
-            // REFUND_FAIL / REFUND_CLOSED：退款失败或关闭
-            log.error("支付宝退款未成功 refundStatus : {}", refundStatus);
-            return new RefundResult(false, response.getBody(), refundStatus, null);
+            if ("REFUND_FAIL".equals(refundStatus) || "REFUND_CLOSED".equals(refundStatus)) {
+                // 渠道明确失败/关闭：钱没有退出去，可以置失败终态并允许同一幂等键重入。
+                log.error("支付宝退款明确失败 refundStatus : {}", refundStatus);
+                return new RefundResult(false, response.getBody(), refundStatus, null);
+            }
+            // 状态缺失或无法识别：未知，保持原状态继续查。
+            log.error("支付宝退款状态无法判定 refundStatus : {}", refundStatus);
+            return RefundResult.unknown(response.getBody(), refundStatus);
         } catch (AlipayApiException e) {
             log.error("alipay refund query error, outRefundNo : {}", outRefundNo, e);
             throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);

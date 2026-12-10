@@ -412,3 +412,35 @@ CREATE TABLE `d_ticket_category_1` (
 --
 --
 
+
+--
+-- Table structure for table `d_order_lock_record_0`
+--
+
+DROP TABLE IF EXISTS `d_order_lock_record_0`;
+CREATE TABLE `d_order_lock_record_0` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单号',
+  `program_id` bigint NOT NULL COMMENT '节目表id',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_lock_record_order_number` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单锁座幂等记录';
+
+--
+-- Table structure for table `d_order_lock_record_1`
+--
+
+DROP TABLE IF EXISTS `d_order_lock_record_1`;
+CREATE TABLE `d_order_lock_record_1` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单号',
+  `program_id` bigint NOT NULL COMMENT '节目表id',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_lock_record_order_number` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单锁座幂等记录';

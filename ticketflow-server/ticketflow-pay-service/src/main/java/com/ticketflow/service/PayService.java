@@ -405,6 +405,15 @@ public class PayService {
             }
             throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
         }
+        if (refundResult.isUnknown()) {
+            // 结果不可判定（系统繁忙/网络/返回体缺少状态）：保持 0 态受理待确认，
+            // 由 RefundCheckTask 查渠道；这里绝不能落失败终态。
+            log.error("退款渠道结果未知，退款单保持受理待确认 outRefundNo : {} message : {}",
+                    refundBill.getOutRefundNo(), refundResult.getMessage());
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_UNKNOWN);
+            throw new TicketFlowFrameException(BaseCode.REFUND_ERROR.getCode(), refundResult.getMessage());
+        }
         if (!refundResult.isSuccess()) {
             // 渠道明确拒绝/关闭：确认没退出去，落失败终态（可用同一幂等键重入）
             markRefundStatus(refundBill.getId(), RefundStatus.REFUND_FAIL);

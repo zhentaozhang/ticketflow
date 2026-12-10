@@ -144,6 +144,15 @@ public class RefundCheckTask {
                     Metrics.RESULT, Metrics.RESULT_SUCCESS);
             return;
         }
+        if (refundResult.isUnknown()) {
+            // 查询本身失败/返回不可判定：保持 0/1 态，下轮继续查。
+            // 旧实现把这种情况当"渠道明确失败"置 3，等于一次查询抖动就把可能已退出去的钱记成失败。
+            log.warn("退款查询结果未知，保持原状态待下轮确认 refundBillId : {} outRefundNo : {} message : {}",
+                    refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_UNKNOWN);
+            return;
+        }
         if (Objects.equals(refundResult.getRefundStatus(), RefundStatus.REFUND_PROCESSING.getCode())) {
             // 仍在处理中，留待下轮轮询
             log.info("退款仍在处理中 refundBillId : {} outRefundNo : {}",

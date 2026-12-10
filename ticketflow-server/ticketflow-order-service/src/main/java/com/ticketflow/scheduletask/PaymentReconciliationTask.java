@@ -77,6 +77,13 @@ public class PaymentReconciliationTask {
     @Value("${ticketflow.payment-reconcile-task.batch-size:50}")
     private int batchSize;
 
+    /**
+     * 存量补扫的时间下界（天）。分片广播下，没有下界的 backlog 查询会随订单量线性变慢；
+     * 超过保留期的订单由数据治理任务归档，不再参与实时对账。
+     */
+    @Value("${ticketflow.payment-reconcile-task.backlog-days:30}")
+    private int backlogDays;
+
     private final OrderRefundService orderRefundService;
     private final OrderMapper orderMapper;
     private final MeterRegistry meterRegistry;
@@ -156,6 +163,7 @@ public class PaymentReconciliationTask {
                 .eq(Order::getOrderStatus, OrderStatus.CANCEL.getCode())
                 .eq(Order::getPayReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode())
                 .lt(Order::getCancelOrderTime, DateUtils.addMinute(DateUtils.now(), -SCAN_WINDOW_MINUTES))
+                .ge(Order::getCancelOrderTime, DateUtils.addDay(DateUtils.now(), -Math.max(1, backlogDays)))
                 .orderByAsc(Order::getCancelOrderTime)
                 .last("limit " + Math.max(1, batchSize)));
         if (Objects.isNull(candidates) || candidates.isEmpty()) {

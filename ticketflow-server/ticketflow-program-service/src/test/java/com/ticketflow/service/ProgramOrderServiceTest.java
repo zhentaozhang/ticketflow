@@ -73,6 +73,11 @@ class ProgramOrderServiceTest {
     void setUp() {
         mockSpringUtil();
         mockSeatCacheExistsCheck(redisCache);
+        // 限购配置 fail-closed 后，节目缓存缺失会直接拒绝下单；
+        // 通用用例默认给一个"不限购(0)"的节目，避免每个用例都重复 stub。
+        ProgramVo programVo = createProgramVo();
+        programVo.setPerAccountLimitPurchaseCount(0);
+        lenient().when(programService.getLocalOnly(PROGRAM_ID)).thenReturn(programVo);
     }
 
     private static void mockSpringUtil() {

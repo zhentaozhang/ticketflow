@@ -1,7 +1,7 @@
 package com.ticketflow.messaging.inbound.kafka;
 
 import com.alibaba.fastjson.JSONException;
-import com.ticketflow.exception.TicketFlowFrameException;
+import com.ticketflow.exception.NonRetryableOrderException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -16,7 +16,7 @@ import org.springframework.util.backoff.ExponentialBackOff;
  * <ul>
  *   <li><b>可重试异常</b>（Feign 超时、SQL 异常、Redis 抖动等）→ 退避重试。
  *       这类故障往往几百毫秒后就恢复了，不重试就等于把一次可恢复的故障变成"用户丢单"；</li>
- *   <li><b>不可重试异常</b>（{@link TicketFlowFrameException}，业务性失败，例如"座位不是未售"）
+ *   <li><b>不可重试异常</b>（{@link NonRetryableOrderException}，确定性业务失败，例如"座位不是未售"）
  *       → 不浪费时间重试，直接进恢复回调；</li>
  *   <li><b>重试穷尽</b> → 恢复回调 {@link CreateOrderDiscardRecorder} 写 DISCARD_ORDER 留痕，
  *       资源回滚与状态收敛交给对账任务兜底。</li>
@@ -51,8 +51,9 @@ public class OrderKafkaErrorHandlerConfig {
         ExponentialBackOff backOff = new ExponentialBackOff(INITIAL_INTERVAL_MS, BACK_OFF_MULTIPLIER);
         backOff.setMaxElapsedTime(RETRY_MAX_ELAPSED_MS);
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(discardRecorder, backOff);
-        // 业务性失败重试没有意义：重试一百次结果一样，直接进留痕 + 对账
-        errorHandler.addNotRetryableExceptions(TicketFlowFrameException.class);
+        // 只把"确定性业务失败"标成不可重试；TicketFlowFrameException 太宽，
+        // 40039（缓存重建中）/70005（抢锁失败）也属于它，一刀切会把可恢复故障直接丢单。
+        errorHandler.addNotRetryableExceptions(NonRetryableOrderException.class);
         // 消息体本身就解析不了：也是确定性失败。而且不退避重试很重要——
         // 一条坏消息会在重试期间把这个分区堵住，后面的消息会被推迟，
         // 推过 60 秒就可能被消费端的丢弃闸误丢。

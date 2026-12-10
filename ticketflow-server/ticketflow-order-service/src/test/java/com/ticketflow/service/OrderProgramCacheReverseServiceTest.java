@@ -20,7 +20,6 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.messaging.DelayOperateProgramDataSend;
 import com.ticketflow.vo.SeatVo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,7 +55,6 @@ class OrderProgramCacheReverseServiceTest {
     private ProgramClient programClient;
     private RedisCache redisCache;
     private OrderProgramCacheRollbackOperate orderProgramCacheRollbackOperate;
-    private DelayOperateProgramDataSend delayOperateProgramDataSend;
 
     private static final Long ORDER_NUMBER = 1001L;
     private static final Long USER_ID = 1L;
@@ -85,9 +83,8 @@ class OrderProgramCacheReverseServiceTest {
         programClient = mock(ProgramClient.class);
         redisCache = mock(RedisCache.class);
         orderProgramCacheRollbackOperate = mock(OrderProgramCacheRollbackOperate.class);
-        delayOperateProgramDataSend = mock(DelayOperateProgramDataSend.class);
         service = new OrderProgramCacheReverseService(orderMapper, programClient, redisCache,
-                orderProgramCacheRollbackOperate, delayOperateProgramDataSend);
+                orderProgramCacheRollbackOperate);
     }
 
     // ==================== 限购计数回退 safeRollbackAccountOrderCount ====================
@@ -121,7 +118,7 @@ class OrderProgramCacheReverseServiceTest {
     }
 
     @Test
-    void syncProgramCacheV1支付时走缓存逆向操作并延迟发送() {
+    void syncProgramCacheV1支付时只收敛Redis不走一次性延迟消息() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
         when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
@@ -129,12 +126,12 @@ class OrderProgramCacheReverseServiceTest {
         service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.PAY,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
-        verify(delayOperateProgramDataSend).sendMessage(anyString());
+        // V1 的 DB 收敛同样交给 outbox，方法本身不再投递一次性延迟消息
         verify(programClient, never()).operateProgramData(any());
     }
 
     @Test
-    void syncProgramCacheV1取消时走缓存逆向操作并延迟发送归还库存() {
+    void syncProgramCacheV1取消时走缓存逆向操作归还库存() {
         SeatVo seatVo = new SeatVo();
         seatVo.setId(SEAT_ID);
         when(redisCache.getForHash(any(), anyString(), any())).thenReturn(seatVo);
@@ -142,9 +139,6 @@ class OrderProgramCacheReverseServiceTest {
         service.syncProgramCache(PROGRAM_ID, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
-        org.mockito.ArgumentCaptor<String> messageCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(delayOperateProgramDataSend).sendMessage(messageCaptor.capture());
-        assertTrue(messageCaptor.getValue().contains("\"sellStatus\":1")); // SellStatus.NO_SOLD 为 1
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -159,7 +153,6 @@ class OrderProgramCacheReverseServiceTest {
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         // DB 收敛已移交 outbox：本方法不再做"尽力而为"的 Feign 调用（丢了就没人补）
         verify(programClient, never()).operateProgramData(any());
-        verify(delayOperateProgramDataSend, never()).sendMessage(anyString());
     }
 
     @Test
@@ -172,8 +165,7 @@ class OrderProgramCacheReverseServiceTest {
                 IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         verify(programClient, never()).operateProgramData(any());
-        // V2 取消不延迟发消息，DB 收敛由 outbox 重试保证
-        verify(delayOperateProgramDataSend, never()).sendMessage(anyString());
+        // V2 取消不走一次性消息，DB 收敛由 outbox 重试保证
     }
 
     // ==================== 丢弃订单座位回滚 rollbackProgramSeatByDiscard ====================

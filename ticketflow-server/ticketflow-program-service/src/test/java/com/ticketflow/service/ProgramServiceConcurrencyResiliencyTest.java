@@ -87,7 +87,7 @@ class ProgramServiceConcurrencyResiliencyTest {
         areaVo.setName("北京");
         when(baseDataClient.getById(any(AreaGetDto.class))).thenReturn(ApiResponse.ok(areaVo));
 
-        programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), mock(TicketCategoryMapper.class), mock(SeatMapper.class), baseDataClient, mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class), mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class), serviceLockTool, mock(RedisStreamPushHandler.class), localCacheProgram, mock(LocalCacheProgramGroup.class), mock(LocalCacheProgramCategory.class), mock(LocalCacheProgramShowTime.class), mock(LocalCacheTicketCategory.class), mock(CompositeContainer.class));
+        programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), mock(TicketCategoryMapper.class), mock(SeatMapper.class), mock(com.ticketflow.mapper.OrderLockRecordMapper.class), baseDataClient, mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class), mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class), serviceLockTool, mock(RedisStreamPushHandler.class), localCacheProgram, mock(LocalCacheProgramGroup.class), mock(LocalCacheProgramCategory.class), mock(LocalCacheProgramShowTime.class), mock(LocalCacheTicketCategory.class), mock(CompositeContainer.class));
     }
 
     @Test
