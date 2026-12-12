@@ -110,7 +110,8 @@ groups:
       # ---- P2：消费延迟逼近丢弃闸 ----
       # 阈值是“推导”出来的，不是拍的：消费者在消息延迟超过 MESSAGE_DELAY_TIME 时主动丢弃并留痕。
       # 该常量当前是 20000ms（CreateOrderConsumer.java:90），所以闸门是 20 秒、预警取一半 10 秒。
-      # 历史注意：注释与阈值曾按 60 秒写（旧实现），改常量时这里必须一起改，否则预警永远晚于丢弃。
+      # 注意：闸门可用 ticketflow.order.message-delay-time-ms 覆盖，调大它时这里的阈值要同步上调；
+      # 历史教训：注释与阈值曾按 60 秒写（旧实现留档未清），预警因此永远晚于真实丢弃点。
       - alert: OrderCreateDelayHigh
         expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_order_create_delay_seconds_bucket[5m]))) > 10
         for: 5m
