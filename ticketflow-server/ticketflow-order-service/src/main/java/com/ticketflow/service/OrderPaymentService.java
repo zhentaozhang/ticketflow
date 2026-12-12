@@ -199,6 +199,15 @@ public class OrderPaymentService {
         // 锁外查渠道：这是整个方法里最慢的一步，绝不能持有订单锁。
         TradeCheckVo tradeCheckVo = queryTradeCheck(orderPayCheckDto, channel);
         Integer payBillStatus = tradeCheckVo.getPayBillStatus();
+        // 账单进入「退款中」时，订单不能再被按支付/取消去推进：
+        // 钱正在退回用户手里，此时若把订单推成 PAY 或 CANCEL 都会与退款链路打架。
+        // 注意这里必须早于下面的「订单状态与账单状态相等就返回」——两者 REFUNDING 同值(5)，
+        // 但订单侧可能还没跟上账单侧（退款由 pay-service 发起，订单侧靠确认任务收尾），
+        // 相等判断会掩盖「账单已在退、订单还停在 PAY」这个真实待收敛状态。
+        if (Objects.equals(payBillStatus, PayBillStatus.REFUNDING.getCode())) {
+            log.info("账单退款中，订单状态等待退款确认任务收敛 orderNumber : {}", order.getOrderNumber());
+            return orderPayCheckVo;
+        }
         if (Objects.equals(order.getOrderStatus(), payBillStatus)) {
             return orderPayCheckVo;
         }

@@ -171,6 +171,14 @@ public class PayService {
             notifyVo.setPayResult(successResult);
             return notifyVo;
         }
+        if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUNDING.getCode())) {
+            // 退款在途：渠道可能仍在发这笔支付的重复通知。此时绝不能按「未支付」往下走把账单补成 PAY——
+            // 那会让一笔正在退的钱重新变成「已收」，退款确认任务也再看不到它。
+            log.info("账单退款中，忽略支付通知 notifyDto : {}", JSON.toJSONString(notifyDto));
+            notifyVo.setOutTradeNo(payBill.getOutOrderNo());
+            notifyVo.setPayResult(successResult);
+            return notifyVo;
+        }
         // 第四步：数据验证（比较支付通知的金额与本地账单金额是否一致）
         boolean dataVerify = payStrategyHandler.dataVerify(notifyDto.getParams(), payBill);
         if (!dataVerify) {
@@ -236,9 +244,11 @@ public class PayService {
             //   若把本地 PAY 覆盖成 NO_PAY，PayService.refund 的前置校验（必须 PAY）就永远不通过，
             //   订单侧已经置已支付的订单将彻底退不了款，而账单只能等主动查单任务慢慢补回来。
             // 所以 PAY 也是不可回退的终态：渠道读取不是幂等写，不能拿它的旧快照覆盖本地已确认的收款。
-            if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUND.getCode())
-                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.CANCEL.getCode())
-                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.PAY.getCode())) {
+            // 终态保护：REFUND / CANCEL / PAY / REFUNDING 都不允许被渠道快照覆盖。
+            // REFUNDING 尤其危险：它可能被渠道的 TRADE_SUCCESS 覆盖回 PAY，于是「正在退的钱」
+            // 又变成「已收」，退款确认任务再也扫不到它。判断收敛到枚举方法，避免以后加状态时漏改。
+            PayBillStatus currentStatus = PayBillStatus.getRc(payBill.getPayBillStatus());
+            if (Objects.nonNull(currentStatus) && currentStatus.isLockedForChannelWriteback()) {
                 log.warn("账单已处于终态({})，忽略渠道状态({})回写 tradeCheckDto : {}",
                         payBill.getPayBillStatus(), payBillStatus, JSON.toJSONString(tradeCheckDto));
                 tradeCheckVo.setPayBillStatus(payBill.getPayBillStatus());
@@ -267,6 +277,11 @@ public class PayService {
             throw new TicketFlowFrameException(BaseCode.PAY_BILL_NOT_EXIST);
         }
 
+        if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUNDING.getCode())) {
+            // 退款在途：同一笔钱不能退第二次。这个判断必须在「是否 PAY」之前：
+            // 在途账单如果被放行，会绕过累计金额校验直接向渠道再发一次退款。
+            throw new TicketFlowFrameException(BaseCode.REFUNDING_NOT_ALLOWED);
+        }
         if (!Objects.equals(payBill.getPayBillStatus(), PayBillStatus.PAY.getCode())) {
             throw new TicketFlowFrameException(BaseCode.PAY_BILL_IS_NOT_PAY_STATUS);
         }

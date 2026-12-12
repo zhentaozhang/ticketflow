@@ -679,7 +679,7 @@ class PayServiceTest {
     }
 
     @Test
-    void refund_全额退款渠道处理中_账单保持已支付() {
+    void refund_全额退款渠道处理中_账单推进到退款中() {
         when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payBill(PayBillStatus.PAY.getCode()));
         when(payStrategyHandler.refund(anyString(), any(), any(), anyString(), anyString()))
                 .thenReturn(new RefundResult(true, "PROCESSING", "PROCESSING", 1));
@@ -688,8 +688,11 @@ class PayServiceTest {
         dto.setAmount(new BigDecimal("100.00"));
         payService.refund(dto);
 
-        // 处理中不置账单为已退款，待 RefundCheckTask 确认成功后翻转
-        verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
+        // 处理中不置账单为「已退款」（那要等 RefundCheckTask 确认），但必须推进到「退款中」：
+        // 全额退款在途时账单仍是 PAY 的话，同一笔钱可以被重复申请退款。
+        ArgumentCaptor<PayBill> payBillCaptor = ArgumentCaptor.forClass(PayBill.class);
+        verify(payBillMapper).update(payBillCaptor.capture(), any(LambdaUpdateWrapper.class));
+        assertEquals(PayBillStatus.REFUNDING.getCode(), payBillCaptor.getValue().getPayBillStatus());
         verify(refundBillMapper).insert(any(RefundBill.class));
     }
 
@@ -726,8 +729,12 @@ class PayServiceTest {
         ArgumentCaptor<RefundBill> updateCaptor = ArgumentCaptor.forClass(RefundBill.class);
         verify(refundBillMapper).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         assertEquals(RefundStatus.REFUND_PROCESSING.getCode(), updateCaptor.getValue().getRefundStatus());
-        // 处理中不置账单为已退款
-        verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
+        // 处理中不置账单为「已退款」，但必须推进到「退款中」：
+        // 账单若继续停在 PAY，「在途」与「已收妥」无法区分，重复申请也拦不住。
+        ArgumentCaptor<PayBill> payBillCaptor = ArgumentCaptor.forClass(PayBill.class);
+        verify(payBillMapper).update(payBillCaptor.capture(), any(LambdaUpdateWrapper.class));
+        assertEquals(PayBillStatus.REFUNDING.getCode(), payBillCaptor.getValue().getPayBillStatus(),
+                "渠道处理中时账单必须进入 REFUNDING，而不是保持 PAY");
     }
 
     @Test

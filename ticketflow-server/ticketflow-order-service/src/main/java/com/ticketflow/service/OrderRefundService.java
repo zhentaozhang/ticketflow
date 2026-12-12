@@ -147,6 +147,13 @@ public class OrderRefundService {
                     order.getOrderNumber(), JSON.toJSONString(tradeCheckResponse));
             return PaymentReconcileResult.CHECK_FAILED;
         }
+        // 账单已在退款中：这笔钱正在退，对账不能把它当成「渠道没收到钱」重来一遍，
+        // 否则会重复发起退款。REFUNDING 不是一个「Paid 与否」的答案，而是「已经在处理」，
+        // 单独返回，让调用方（PaymentReconciliationTask）知道这不是漏收而是已接管。
+        if (Objects.equals(tradeCheckVo.getPayBillStatus(), PayBillStatus.REFUNDING.getCode())) {
+            log.info("支付对账：账单已在退款中，跳过 orderNumber : {}", order.getOrderNumber());
+            return PaymentReconcileResult.REFUNDING;
+        }
         // 渠道没收到钱：这是绝大多数“取消了但从未支付”的订单，不用做任何事
         if (!tradeCheckVo.isSuccess()
                 || !Objects.equals(tradeCheckVo.getPayBillStatus(), PayBillStatus.PAY.getCode())) {

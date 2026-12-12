@@ -266,6 +266,13 @@ public enum BaseCode {
             Module.PAY, Category.DEPENDENCY),
     PAY_ERROR(500701, "支付异常", "pay.pay.failed", Module.PAY, Category.INCONSISTENCY),
     REFUND_ERROR(500702, "退款异常", "pay.refund.failed", Module.PAY, Category.INCONSISTENCY),
+    /**
+     * 账单退款在途，不允许再发起退款。
+     * <p>
+     * 归 CONFLICT（不可重试）：钱已经在退的路上，重试只会重复申请；调用方应等确认任务收敛。
+     */
+    REFUNDING_NOT_ALLOWED(500304, "该账单正在退款中，请勿重复申请", "pay.refund.in_flight",
+            Module.PAY, Category.CONFLICT),
 
     /* ==================== 60 票务 / 购票人 ==================== */
 

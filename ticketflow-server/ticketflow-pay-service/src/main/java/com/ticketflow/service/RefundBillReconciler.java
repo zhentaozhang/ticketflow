@@ -57,6 +57,10 @@ public class RefundBillReconciler {
             return false;
         }
         if (!Objects.equals(refundStatus, RefundStatus.REFUND_SUCCESS.getCode())) {
+            // 非成功结果：受理待确认(0)/处理中(1) 说明钱在途，把账单推进到 REFUNDING；
+            // 失败(3) 说明渠道明确没退成，账单应回到 PAY 让用户能重新申请。
+            // 以前这段完全不动账单，于是「在途」和「已收妥」在账单上长得一模一样。
+            syncPayBillStatusForRefundInFlight(refundStatus, payBill);
             return true;
         }
         BigDecimal confirmedRefundedAmount = refundBillMapper.selectList(
@@ -79,5 +83,25 @@ public class RefundBillReconciler {
                 .eq(PayBill::getOutOrderNo, payBill.getOutOrderNo())
                 .eq(PayBill::getPayBillStatus, PayBillStatus.PAY.getCode()));
         return true;
+    }
+    /**
+     * 退款在途/失败时同步账单状态。
+     * <p>
+     * <ul>
+     *   <li>受理待确认(0)、处理中(1) → {@link PayBillStatus#REFUNDING}：钱在途，挡住重复退款与渠道回写；</li>
+     *   <li>失败(3) → 回退 {@link PayBillStatus#PAY}：渠道明确没退成，账单必须恢复「已收款」，
+     *       否则用户看到的是「退款中」而其实一分钱没退，重新申请也进不来。</li>
+     * </ul>
+     * 都用 CAS（期望当前值是 PAY 或 REFUNDING），避免把并发推进到 REFUND 的账单拉回来。
+     */
+    private void syncPayBillStatusForRefundInFlight(Integer refundStatus, PayBill payBill) {
+        Integer targetStatus = Objects.equals(refundStatus, RefundStatus.REFUND_FAIL.getCode())
+                ? PayBillStatus.PAY.getCode() : PayBillStatus.REFUNDING.getCode();
+        PayBill updatePayBill = new PayBill();
+        updatePayBill.setPayBillStatus(targetStatus);
+        payBillMapper.update(updatePayBill, Wrappers.lambdaUpdate(PayBill.class)
+                .eq(PayBill::getOutOrderNo, payBill.getOutOrderNo())
+                .in(PayBill::getPayBillStatus,
+                        PayBillStatus.PAY.getCode(), PayBillStatus.REFUNDING.getCode()));
     }
 }

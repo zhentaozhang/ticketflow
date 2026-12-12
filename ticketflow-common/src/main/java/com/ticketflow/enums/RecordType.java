@@ -3,18 +3,29 @@ package com.ticketflow.enums;
 import java.util.Objects;
 
 /**
- * 余票操作记录类型。定义余票变更的三种操作：
- * REDUCE(-1)=扣减, CHANGE_STATUS(0)=改变状态, INCREASE(1)=增加
+ * 余票操作记录类型。定义余票变更的三种操作（REDUCE 扣减 / CHANGE_STATUS 改变状态 / INCREASE 增加）。
+ * <p>
+ * <b>码值为什么是 1/2/3 而不是 -1/0/1</b>：这一列落库到 {@code d_order_ticket_user_record.record_type_code}。
+ * 负值与 0 在 MySQL 索引、范围查询和跨语言（JS 的 falsy 判断、Go 的零值语义）里都是坑，
+ * 且原值里 {@code CHANGE_STATUS(0)} 恰好是 Java 的 int 默认值——写入时一旦漏赋值就会被误读成
+ * 「改变状态」，这是一条静默错分类路径。统一从 1 起编，与其它状态枚举一致。
+ * <p>
+ * <b>排序依赖</b>：{@code OrderTaskService} 用 {@code Comparator.comparingInt} 按
+ * {@link #getCodeByValue(String)} 排序补偿顺序（原始顺序是 reduce → changeStatus → increase）。
+ * 新码值 1/2/3 保持同样的相对大小，排序结果不变；且原顺序本身就是「时间顺序」，
+ * 与数值大小一致只是巧合——排序语义应看链路顺序，不要新增依赖数值大小的逻辑。
+ * <p>
+ * 迁移见 {@code sql/migration/} 中同名脚本：{@code record_type_code} 需从 -1/0/1 更新为 1/2/3。
  */
 public enum RecordType {
     /**
      * 记录类型
      * */
-    REDUCE(-1,"reduce","扣减余票"),
+    REDUCE(1,"reduce","扣减余票"),
 
-    CHANGE_STATUS(0,"changeStatus","改变状态"),
+    CHANGE_STATUS(2,"changeStatus","改变状态"),
 
-    INCREASE(1,"increase","增加余票"),
+    INCREASE(3,"increase","增加余票"),
 
     ;
 
@@ -43,6 +54,9 @@ public enum RecordType {
     }
 
     public static String getMsg(Integer code) {
+        if (code == null) {
+            return "";
+        }
         for (RecordType re : RecordType.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re.msg;
@@ -52,6 +66,9 @@ public enum RecordType {
     }
 
     public static RecordType getRecordType(Integer code) {
+        if (code == null) {
+            return null;
+        }
         for (RecordType re : RecordType.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re;

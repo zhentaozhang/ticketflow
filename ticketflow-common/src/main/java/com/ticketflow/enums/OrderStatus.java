@@ -39,6 +39,10 @@ public enum OrderStatus {
     }
 
     public static String getMsg(Integer code) {
+        if (code == null) {
+            // 列可能为 NULL（未赋值/历史数据），调用方不应因此 NPE
+            return "";
+        }
         for (OrderStatus re : OrderStatus.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re.msg;

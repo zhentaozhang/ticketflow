@@ -31,6 +31,10 @@ public enum SellStatus {
     }
 
     public static String getMsg(Integer code) {
+        if (code == null) {
+            // 列可能为 NULL（如座位尚未初始化状态），调用方不应因此 NPE
+            return "";
+        }
         for (SellStatus re : SellStatus.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re.msg;
@@ -40,6 +44,9 @@ public enum SellStatus {
     }
 
     public static SellStatus getRc(Integer code) {
+        if (code == null) {
+            return null;
+        }
         for (SellStatus re : SellStatus.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re;
