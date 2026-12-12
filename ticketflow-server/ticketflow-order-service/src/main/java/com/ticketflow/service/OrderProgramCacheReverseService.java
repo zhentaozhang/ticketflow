@@ -99,7 +99,8 @@ public class OrderProgramCacheReverseService {
      * V2 路径只负责 Lua 收敛 Redis；节目服务 DB 的收敛由订单事务里登记的 outbox 推动
      * （{@link OrderProgramSyncService}），推不动就退避重试，不再"推一次失败只看日志"。
      *
-     * @param orderVersion 见 ProgramOrderVersion：V1=1, V2=2
+     * @param orderVersion 见 ProgramOrderVersion。当前只有 V2(2) 在跑：V1 无策略实现，
+     *                      节目服务对非 V2 的座位操作会直接拒绝。
      */
     public void syncProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
                                                    OrderStatus orderStatus, Long identifierId, Long userId,

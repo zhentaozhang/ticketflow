@@ -3,6 +3,7 @@ package com.ticketflow.service;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.dto.SeatDto;
 import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.vo.SeatVo;
@@ -73,7 +74,8 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
                 seat(2L, NORMAL_TICKET_CATEGORY_ID, 1, 2, new BigDecimal("199")));
 
         String orderNumber = createV2Order(
-                request(PROGRAM_ID, userId, List.of(1001L, 1002L), seatDtoList, null, null), 1);
+                request(PROGRAM_ID, userId, List.of(1001L, 1002L), seatDtoList, null, null),
+                ProgramOrderVersion.V2_VERSION.getValue());
 
         assertNotNull(orderNumber);
 
@@ -113,7 +115,8 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
 
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class, () -> createV2Order(
                 request(PROGRAM_ID, 1L, List.of(2001L),
-                        List.of(seat(9001L, VIP_TICKET_CATEGORY_ID, 9, 1, new BigDecimal("299"))), null, null), 1));
+                        List.of(seat(9001L, VIP_TICKET_CATEGORY_ID, 9, 1, new BigDecimal("299"))), null, null),
+                ProgramOrderVersion.V2_VERSION.getValue()));
 
         assertEquals(BaseCode.SEAT_LOCK.getCode(), ex.getCode());
     }
@@ -141,7 +144,8 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
 
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class, () -> createV2Order(
                 request(PROGRAM_ID, 1L, List.of(2001L),
-                        List.of(seat(raceSeatId, VIP_TICKET_CATEGORY_ID, 10, 1, new BigDecimal("299"))), null, null), 1));
+                        List.of(seat(raceSeatId, VIP_TICKET_CATEGORY_ID, 10, 1, new BigDecimal("299"))), null, null),
+                ProgramOrderVersion.V2_VERSION.getValue()));
 
         assertEquals(BaseCode.SEAT_LOCK.getCode(), ex.getCode());
     }
@@ -157,7 +161,8 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
         }
 
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class, () -> createV2Order(
-                request(PROGRAM_ID, 1L, ticketUserIdList, seatDtoList, null, null), 1));
+                request(PROGRAM_ID, 1L, ticketUserIdList, seatDtoList, null, null),
+                ProgramOrderVersion.V2_VERSION.getValue()));
 
         assertEquals(BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode(), ex.getCode());
     }

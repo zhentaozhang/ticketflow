@@ -2,6 +2,7 @@ package com.ticketflow.service;
 
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.dto.SeatDto;
+import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisKeyBuild;
 import org.apache.kafka.common.KafkaException;
@@ -79,7 +80,8 @@ class ProgramOrderKafkaFailureIT extends ProgramOrderITBase {
         // prepareProgramCacheForCreate 会先预热 remain/seat 缓存（从 DB 读），
         // 预热后 remain=20（种子），座位 1/2 处于 NO_SOLD
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class, () -> createV2Order(
-                request(PROGRAM_ID, userId, List.of(1001L, 1002L), seatDtoList, null, null), 1));
+                request(PROGRAM_ID, userId, List.of(1001L, 1002L), seatDtoList, null, null),
+                ProgramOrderVersion.V2_VERSION.getValue()));
         assertNotNull(ex);
 
         // 回滚断言：余票恢复 20（扣减 2 后回补）
