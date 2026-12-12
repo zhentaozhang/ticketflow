@@ -86,6 +86,17 @@ public final class Metrics {
      */
     public static final String RECONCILE_INVALID_KEY_TOTAL = "ticketflow_reconcile_invalid_key_total";
 
+    /* ==================== 定时任务轮次（统一口径） ==================== */
+
+    /**
+     * 每个定时任务的轮次结果，tags：{@code task=<任务名>} + {@link #RESULT}（success/skipped/error）。
+     * <p>
+     * 由 {@code ScheduledRoundRunner} 统一产出。任务体自己的 metric 通常是"逐单/逐条"语义，
+     * 不能用来回答"任务还在不在跑"——缺了这个指标，只能写 absent_over_time(total)，
+     * 既分不清"没调度"和"调度了但没产出"，也分不清"跑成功"和"被跳过"。
+     */
+    public static final String SCHEDULED_ROUND_TOTAL = "ticketflow_scheduled_round_total";
+
     /* ==================== 数据治理（T2-2） ==================== */
 
     /** 数据治理任务处理行数/批次，tags：{@link #RESULT}（success/dry_run/skipped/error/logical_only） */

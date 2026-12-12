@@ -30,7 +30,8 @@ groups:
           description: "最近 15 分钟对账任务出现错误，补偿链路可能中断，需检查 order-service ReconciliationTask"
 
       - alert: ReconciliationTaskStalled
-        expr: absent_over_time(ticketflow_reconciliation_task_total[20m])
+        # 统一口径：轮次结果由 ScheduledRoundRunner 产出（success/skipped/error 三态齐全）
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="reconciliation-task"}[20m])
         for: 10m
         labels:
           severity: P0
@@ -207,3 +208,98 @@ groups:
         annotations:
           summary: "数据治理任务报错"
           description: "检查归档目录权限、分片表是否存在以及 retention 配置；任务默认 dry-run，确认后再打开真实执行"
+
+      # =========================================================================
+      # 以下是「已经埋了指标、但一直没有告警」的人工介入信号。
+      # 判据统一用 increase(...) > 0 —— 这类事件不存在"轻微发生"，出现即需人核对。
+      # =========================================================================
+
+      # ---- P0：延迟队列死信（消息已无法自动处理） ----
+      - alert: DelayQueueDeadLetter
+        expr: increase(ticketflow_delay_queue_dead_letter_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "延迟队列出现死信 {{ $value }} 条"
+          description: "重试已用尽，消息转入 death-letter list。按 topic 定位（redis-cli LRANGE <topic>:dead-letter 0 -1）并人工重放"
+
+      # ---- P0：丢弃订单留痕彻底失败（消息可能已丢） ----
+      - alert: OrderDiscardPersistFail
+        expr: increase(ticketflow_order_discard_persist_fail_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "丢弃订单留痕失败 {{ $value }} 次"
+          description: "Redis 与 Kafka DLQ 同时不可用，这批被丢弃的订单没有留下任何可对账痕迹，需按日志中的订单号人工核对库存"
+
+      # ---- P0：节目数据同步转人工（DB 与 Redis 分叉无法自动收敛） ----
+      - alert: OrderProgramSyncDead
+        expr: increase(ticketflow_order_program_sync_total{result="dead"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P0
+        annotations:
+          summary: "节目数据同步进入死信 {{ $value }} 条"
+          description: "按 d_order_program_sync.sync_status=3 定位订单，人工核对节目服务 DB 的座位与余票"
+
+      # ---- P0：退款已到渠道、本地收尾失败（钱退了但状态没推进） ----
+      - alert: RefundSettleError
+        expr: increase(ticketflow_order_refund_settle_total{result="error"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "退款收尾失败 {{ $value }} 笔"
+          description: "渠道已退款但本地订单未推进到已退单：限购额度不会释放、资金侧也没有退款流水，需人工核对"
+
+      # ---- P0：退款结果长期不确定（钱可能已出去） ----
+      - alert: RefundResultStale
+        expr: increase(ticketflow_pay_refund_check_total{result="stale"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "退款受理超过 24 小时仍未确认 {{ $value }} 笔"
+          description: "渠道持续不给结论，钱可能已经退出去了。按 d_refund_bill.refund_status in (0,1) 与 create_time 定位并人工对账"
+
+      # ---- P0：账单金额与渠道不一致（对账依据不可信） ----
+      - alert: PayBillAmountMismatch
+        expr: increase(ticketflow_pay_bill_reconcile_total{result="amount_mismatch"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "账单金额与渠道不一致 {{ $value }} 笔"
+          description: "账单金额是退款与对账的唯一依据，不一致时不自动改状态，必须人工核对 out_trade_no"
+
+      # ---- P1：孤儿锁座回收转人工（座位长期锁死） ----
+      - alert: OrphanReclaimDead
+        expr: increase(ticketflow_orphan_reclaim_total{result="dead"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "孤儿锁座回收失败转人工 {{ $value }} 条"
+          description: "连续回收失败的锁座已写入 DISCARD_ORDER，需按 orderNumber 人工释放"
+
+      # ---- P1：锁持有时长 P99 超过 1 秒（锁内混进了远程调用） ----
+      - alert: LockHoldP99High
+        expr: histogram_quantile(0.99, sum by (le, scene) (rate(ticketflow_lock_hold_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: P1
+        annotations:
+          summary: "锁场景 {{ $labels.scene }} 持锁 P99 超过 1s"
+          description: "锁内出现远程调用（Feign/Redis 批量/SQL 扫描），会把同订单的支付回调、取消、其它实例一起堵住"
+
+      # ---- P1：任意定时任务停摆（统一口径，覆盖所有 ScheduledRoundRunner 任务） ----
+      - alert: ScheduledTaskStalled
+        expr: absent_over_time(ticketflow_scheduled_round_total[30m])
+        for: 15m
+        labels:
+          severity: P1
+        annotations:
+          summary: "任务 {{ $labels.task }} 30 分钟没有任何轮次结果"
+          description: "任务可能未调度、单轮卡死或服务异常。ticketflow_scheduled_round_total 三态齐全，缺失即说明根本没跑完一轮"

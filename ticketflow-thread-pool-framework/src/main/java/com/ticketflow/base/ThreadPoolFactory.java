@@ -50,6 +50,21 @@ public final class ThreadPoolFactory {
      * <p>
      * 幂等：重复调用不会重复注册 gauge（Micrometer 按 name+tags 去重）。
      */
+    /**
+     * 释放某个池的 shutdown hook（池自己已经负责停机时调用，避免重复 awaitTermination 拖长停机）。
+     */
+    public static void releaseShutdownHook(String name) {
+        Thread hook = SHUTDOWN_HOOKS.remove(name);
+        if (hook == null) {
+            return;
+        }
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException shuttingDown) {
+            // JVM 已在关闭流程里：hook 正在/即将执行，remove 会抛这个异常，忽略即可
+        }
+    }
+
     public static void attachDefaultRegistry(MeterRegistry registry) {
         if (registry == null) {
             return;
