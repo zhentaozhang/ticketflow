@@ -70,6 +70,15 @@ public class MessageConsumerRecordService {
                 throw duplicate;
             }
             BeanUtil.copyProperties(existing, messageConsumerRecord);
+            // 冲突意味着"这条消息已经被另一个处理者写过一次"，本次是又一次消费。
+            // 直接把 existing 的 count 原样返回会让调用方少记一次（两次消费只记成 1 次），
+            // 所以这里 +1，并把 +1 后的值一并落到库里。
+            int consumedTimes = (Objects.isNull(existing.getMessageConsumerCount())
+                    ? 0 : existing.getMessageConsumerCount()) + 1;
+            messageConsumerRecord.setMessageConsumerCount(consumedTimes);
+            messageConsumerRecordMapper.update(null, Wrappers.lambdaUpdate(MessageConsumerRecord.class)
+                    .eq(MessageConsumerRecord::getMessageId, existing.getMessageId())
+                    .set(MessageConsumerRecord::getMessageConsumerCount, consumedTimes));
         }
         MessageConsumerRecordVo messageConsumerRecordVo = new MessageConsumerRecordVo();
         BeanUtil.copyProperties(messageConsumerRecord, messageConsumerRecordVo);

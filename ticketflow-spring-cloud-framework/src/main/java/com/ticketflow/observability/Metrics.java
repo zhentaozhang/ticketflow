@@ -131,6 +131,14 @@ public final class Metrics {
      */
     public static final String RESULT_LOGICAL_ONLY = "logical_only";
 
+    /**
+     * 提交后动作的派发结果，tags：{@link #RESULT}（dispatched / rejected / sync_fallback）。
+     * <p>
+     * 池满时"有兜底"的工作会被丢弃——这条计数是唯一能看见它的地方。
+     * 没有它，"异步化把活悄悄丢了"完全静默，而定时任务要等一整轮才发现。
+     */
+    public static final String POST_COMMIT_DISPATCH_TOTAL = "ticketflow_post_commit_dispatch_total";
+
     /* ==================== 业务 SLO（T2-3） ==================== */
 
     /** 下单受理量（program-service 扣减成功、进入建单流程），用于与落库量对比得到落库率 */
@@ -146,6 +154,11 @@ public final class Metrics {
     public static final String ORDER_REFUND_APPLY_TOTAL = "ticketflow_order_refund_apply_total";
     /** 审核通过 */
     public static final String RESULT_APPROVED = "approved";
+    /** 提交后动作正常入池 */
+    public static final String RESULT_DISPATCHED = "dispatched";
+    /** 提交后动作退回调用线程同步执行（guaranteed 语义） */
+    public static final String RESULT_SYNC_FALLBACK = "sync_fallback";
+
     /** 审核拒绝 */
     public static final String RESULT_REJECTED = "rejected";
 

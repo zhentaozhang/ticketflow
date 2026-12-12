@@ -110,24 +110,25 @@ public class TicketService {
      */
     public TicketVo verify(TicketVerifyDto ticketVerifyDto, String authenticatedOperator) {
         String decoded = decodeQrCode(ticketVerifyDto.getQrCode());
+        // 票面格式固定为 base64url(keyId|ticketNo|orderNumber|signature)，只有 4 段。
+        // 曾经还接受 3 段（无 keyId、逐个试历史密钥）以兼容"更早发出的票"，
+        // 但本项目从未上线，出票唯一入口 buildQrCode 一直产的就是 4 段——
+        // 那段兼容分支没有对应的历史数据，只在悄悄放大验签可试的密钥数量。
         String[] parts = decoded.split("\\|");
-        if (parts.length != 3 && parts.length != 4) {
+        if (parts.length != 4) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
-        boolean keyed = parts.length == 4;
-        String keyId = keyed ? parts[0] : null;
+        String keyId = parts[0];
         Long ticketNo;
         Long orderNumber;
         try {
-            ticketNo = Long.valueOf(keyed ? parts[1] : parts[0]);
-            orderNumber = Long.valueOf(keyed ? parts[2] : parts[1]);
+            ticketNo = Long.valueOf(parts[1]);
+            orderNumber = Long.valueOf(parts[2]);
         } catch (NumberFormatException e) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);
         }
-        String signature = keyed ? parts[3] : parts[2];
-        boolean signatureValid = keyed
-                ? signingKeyProvider.verify(keyId, ticketNo, orderNumber, signature)
-                : signingKeyProvider.verifyLegacy(ticketNo, orderNumber, signature);
+        String signature = parts[3];
+        boolean signatureValid = signingKeyProvider.verify(keyId, ticketNo, orderNumber, signature);
         if (!signatureValid) {
             BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
                     Metrics.RESULT, "signature_invalid");

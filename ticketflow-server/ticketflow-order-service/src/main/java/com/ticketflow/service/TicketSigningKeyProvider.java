@@ -17,8 +17,9 @@ import java.util.Map;
 /**
  * 票面 HMAC 密钥提供者，支持按 keyId 轮换。
  * <p>
- * 新票二维码携带 keyId；旧票（没有 keyId）在验签时逐个尝试配置中的历史密钥，
- * 因此轮换期间新旧票都能核销。生产 profile 使用默认密钥或过短密钥会直接启动失败。
+ * 票面二维码携带 keyId，验签时按 keyId 取对应密钥——<b>只取那一个</b>。
+ * 轮换期间旧票仍然可核销，因为旧密钥还在 {@code signing-keys} 配置里，而不是靠"逐个试"。
+ * 生产 profile 使用默认密钥或过短密钥会直接启动失败。
  */
 @Slf4j
 @Component
@@ -36,7 +37,6 @@ public class TicketSigningKeyProvider {
 
     private final Map<String, String> signingKeys = new LinkedHashMap<>();
     private String activeKeyId;
-    private boolean legacyFallbackEnabled;
 
     @Autowired
     public TicketSigningKeyProvider(
@@ -81,8 +81,6 @@ public class TicketSigningKeyProvider {
             throw new IllegalStateException("active-key-id 未在 signing-keys 中定义: " + activeKeyId);
         }
         validateProductionSecret();
-        // 生产环境不得再用开发默认密钥为历史旧票兜底。
-        legacyFallbackEnabled = !isProductionProfile() || !DEFAULT_SECRET.equals(legacySecret);
         log.info("票面签名密钥加载完成 activeKeyId={}, keys={}", activeKeyId, signingKeys.keySet());
     }
 
@@ -106,22 +104,6 @@ public class TicketSigningKeyProvider {
         }
         String expected = hmac(secret, keyId + "|" + ticketNo + "|" + orderNumber);
         return constantTimeEquals(expected, signature);
-    }
-
-    /**
-     * 兼容不含 keyId 的旧二维码：按配置顺序尝试当前与历史密钥。
-     */
-    public boolean verifyLegacy(Long ticketNo, Long orderNumber, String signature) {
-        String payload = ticketNo + "|" + orderNumber;
-        for (String secret : signingKeys.values()) {
-            if (constantTimeEquals(hmac(secret, payload), signature)) {
-                return true;
-            }
-        }
-        if (legacyFallbackEnabled && !signingKeys.containsValue(legacySecret)) {
-            return constantTimeEquals(hmac(legacySecret, payload), signature);
-        }
-        return false;
     }
 
     private void validateProductionSecret() {

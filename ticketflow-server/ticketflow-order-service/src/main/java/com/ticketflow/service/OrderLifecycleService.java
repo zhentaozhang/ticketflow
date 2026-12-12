@@ -251,30 +251,39 @@ public class OrderLifecycleService {
     /**
      * 提交后的远程/重活派发。
      * <p>
-     * 走 {@link PostCommitWorkDispatcher}：生产实现是业务线程池（有界 + 池满退回同步执行，
-     * 不静默丢任务）；单测注入同步实现，断言不必等线程。
+     * 两段工作分开派发，因为它们的失败后果不同：
+     * <ul>
+     *   <li><b>节目数据推送</b>走 guaranteed：outbox 记录已经在同一事务里写下了，
+     *       这里只是"尽早推一次"。池满时退回调用线程同步执行——宁可这次回调慢一点，
+     *       也要把它推进（不然要等一整轮定时任务）；</li>
+     *   <li><b>出票</b>走 best-effort：漏了由 {@code TicketIssueReconcileTask}（每 5 分钟）
+     *       按「票数 < 购票人数」补齐。池满时直接丢弃并计数，绝不在回调线程上跑 DB 写——
+     *       积压时刻恰好是尖峰时刻，在 Tomcat 回调线程上做出票正是要避免的事。</li>
+     * </ul>
+     * 以前两者共用一个 {@code dispatch}（池满即同步），等于把最重的那段又搬回了回调线程。
      */
     private void dispatchAfterCommitRemoteWork(Order order, OrderStatus orderStatus, Long orderNumber,
                                                List<OrderTicketUser> orderTicketUserList,
                                                ProgramSyncPayload programSyncPayload) {
-        Runnable work = () -> {
-            try {
-                if (Objects.nonNull(programSyncPayload)) {
+        if (Objects.nonNull(programSyncPayload)) {
+            postCommitWorkDispatcher.dispatchGuaranteed(() -> {
+                try {
                     orderProgramSyncService.flushAfterCommit(programSyncPayload);
+                } catch (Exception e) {
+                    log.error("支付/取消后远程同步失败，等待 outbox 重试 订单号 : {} 状态 : {}",
+                            orderNumber, orderStatus, e);
                 }
-                if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
-                    try {
-                        ticketService.issueForPaidOrder(order, orderTicketUserList);
-                    } catch (Exception e) {
-                        log.error("支付成功后出票失败，等待补票任务兜底 orderNumber : {}", orderNumber, e);
-                    }
+            });
+        }
+        if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
+            postCommitWorkDispatcher.dispatchBestEffort(() -> {
+                try {
+                    ticketService.issueForPaidOrder(order, orderTicketUserList);
+                } catch (Exception e) {
+                    log.error("支付成功后出票失败，等待补票任务兜底 orderNumber : {}", orderNumber, e);
                 }
-            } catch (Exception e) {
-                log.error("支付/取消后远程同步失败，等待 outbox 重试 订单号 : {} 状态 : {}",
-                        orderNumber, orderStatus, e);
-            }
-        };
-        postCommitWorkDispatcher.dispatch(work);
+            });
+        }
     }
 
     public void checkOrderStatus(Order order) {

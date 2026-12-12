@@ -180,8 +180,20 @@ class OrderServiceTest {
                 redisCache,
                 orderQueryService,
                 orderStateMachine,
-                // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败
-                Runnable::run);
+                // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败。
+                // 两种派发语义在测试里都退化为直接执行——测试关心的是"有没有被派发"，
+                // 池满时的差异（guaranteed 同步 / best-effort 丢弃）由 AsyncPostCommitWorkDispatcher 自己保证。
+                new PostCommitWorkDispatcher() {
+                    @Override
+                    public void dispatchGuaranteed(Runnable work) {
+                        work.run();
+                    }
+
+                    @Override
+                    public void dispatchBestEffort(Runnable work) {
+                        work.run();
+                    }
+                });
         OrderCreateService orderCreateService = new OrderCreateService(
                 uidGenerator,
                 orderMapper,

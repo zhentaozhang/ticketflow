@@ -137,6 +137,25 @@ class TicketServiceTest {
     }
 
     @Test
+    void 三段票面必须被拒绝() {
+        // 票面格式只有一种：keyId|ticketNo|orderNumber|signature。
+        // 以前还接受 3 段（无 keyId，逐个试历史密钥）以兼容"更早发出的票"，
+        // 但本项目从未上线，出票唯一入口一直产的就是 4 段。这里守住不再回退到宽松解析。
+        String threeSegment = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("11|1000001|abc123".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        TicketVerifyDto dto = new TicketVerifyDto();
+        dto.setQrCode(threeSegment);
+        dto.setVerifyBy("gate-1");
+
+        TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
+                () -> ticketService.verify(dto, "gate-1"));
+        assertEquals(BaseCode.TICKET_SIGNATURE_INVALID.getCode(), e.getCode());
+        // 3 段票面不该走到查库
+        verify(ticketMapper, never()).selectOne(any());
+    }
+
+    @Test
     void 已退款订单的票必须被拒绝核销() {
         Ticket ticket = buildTicket(1);
         when(ticketMapper.selectOne(any())).thenReturn(ticket);
