@@ -61,7 +61,7 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
 
     @Override
     public ResponseModel check(CaptchaVO captchaVO) {
-        String codeKey = String.format(REDIS_CAPTCHA_KEY, captchaVO.getToken());
+        String codeKey = String.format(checkKey(captchaVO.getToken()));
         if (!cacheService.exists(codeKey)) {
             return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
         }
@@ -93,8 +93,13 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             logger.error("AES加密失败", e);
             return ResponseModel.errorMsg(e.getMessage());
         }
-        String secondKey = String.format(REDIS_SECOND_CAPTCHA_KEY, value);
-        cacheService.set(secondKey, captchaVO.getToken(), EXPIRE_SIN_THREE);
+        String secondKey = secondKey(value);
+        // value 里带 captchaId：二次校验时要能验证"这张通行证是发给谁/哪个会话的"，
+        // 只写 token 的话任何人拿到 captchaVerification 都能在 3 分钟内复用。
+        String boundValue = StringUtils.isEmpty(captchaVO.getCaptchaId())
+                ? captchaVO.getToken()
+                : captchaVO.getCaptchaId() + "|" + captchaVO.getToken();
+        cacheService.set(secondKey, boundValue, EXPIRE_SIN_THREE);
         captchaVO.setResult(true);
         captchaVO.setCaptchaVerification(value);
         return ResponseModel.successData(captchaVO);
@@ -145,7 +150,7 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             dataVO.setSecretKey(point.getSecretKey());
 
             //将坐标信息存入redis中
-            String codeKey = String.format(REDIS_CAPTCHA_KEY, dataVO.getToken());
+            String codeKey = String.format(checkKey(dataVO.getToken()));
             cacheService.set(codeKey, JSON.toJSONString(point), EXPIRE_SIN_SECONDS);
             logger.debug("token：{},point:{}", dataVO.getToken(), JSON.toJSONString(point));
             return dataVO;

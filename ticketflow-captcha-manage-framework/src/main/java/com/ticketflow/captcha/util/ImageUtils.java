@@ -58,6 +58,17 @@ public class ImageUtils {
         logger.info("初始化底图:{}", com.alibaba.fastjson.JSON.toJSONString(FILE_NAME_MAP));
     }
 
+    /**
+     * 底图池是否为空。空池意味着每次 get 都会返回 API_CAPTCHA_BASEMAP_NULL，
+     * 而服务本身"启动成功、健康检查通过" —— 这种状态下所有人注册/登录都过不去验证码。
+     */
+    public static boolean hasAnyImage() {
+        String[] original = FILE_NAME_MAP.get(CaptchaBaseMapEnum.ORIGINAL.getCodeValue());
+        String[] sliding = FILE_NAME_MAP.get(CaptchaBaseMapEnum.SLIDING_BLOCK.getCodeValue());
+        return original != null && original.length > 0
+                && sliding != null && sliding.length > 0;
+    }
+
     public static BufferedImage getOriginal() {
         String[] strings = FILE_NAME_MAP.get(CaptchaBaseMapEnum.ORIGINAL.getCodeValue());
         if (null == strings || strings.length == 0) {
