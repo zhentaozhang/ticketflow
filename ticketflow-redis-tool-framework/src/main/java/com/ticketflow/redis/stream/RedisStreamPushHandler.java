@@ -37,10 +37,11 @@ public class RedisStreamPushHandler {
                 .ofObject(wrappedMsg)                             // 消息体（包含信封与 TraceContext）
                 .withId(RecordId.autoGenerate());                 // 自动生成消息ID（时间戳-序号）
         RecordId recordId = this.stringRedisTemplate.opsForStream().add(record);
-        // 近似裁剪：XADD + XTRIM 两步，不用 pipeline。失效通知本身很少（运营改数据才发），
-        // 多一次 Redis 往返换内存可控，值。
+        // 精确裁剪（approximate=false）：近似裁剪（XTRIM ~ MAXLEN）保留的条数可能低于上限，
+        // 而本项目的重放窗口完全依赖"stream 里还剩多少条"——近似裁剪会把可重放的历史缩短到不可预期。
+        // 代价是每次 push 多一次 O(裁剪量) 的 Redis 操作；失效通知本身很少（运营改数据才发），可接受。
         Long trimmed = this.stringRedisTemplate.opsForStream()
-                .trim(redisStreamConfigProperties.getStreamName(), STREAM_MAX_LENGTH, true);
+                .trim(redisStreamConfigProperties.getStreamName(), STREAM_MAX_LENGTH, false);
         log.info("redis streamName : {} message : {} trimmed : {}",
                 redisStreamConfigProperties.getStreamName(), msg, trimmed);
         return recordId;

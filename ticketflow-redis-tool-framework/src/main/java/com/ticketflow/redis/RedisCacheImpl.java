@@ -71,6 +71,8 @@ public class RedisCacheImpl implements RedisCache {
      * RedisCacheAutoConfig 里的 new RedisCacheImpl(stringRedisTemplate)。
      */
     private static final DefaultRedisScript<Long> PUT_HASH_WITH_EXPIRE_SCRIPT = buildPutHashWithExpireScript();
+    private static final DefaultRedisScript<Long> PUT_HASH_MAP_WITH_EXPIRE_SCRIPT =
+            buildPutHashMapWithExpireScript();
 
     @Override
     public <T> T get(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
@@ -289,6 +291,14 @@ public class RedisCacheImpl implements RedisCache {
         }
     }
 
+    private static DefaultRedisScript<Long> buildPutHashMapWithExpireScript() {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setScriptSource(new ResourceScriptSource(
+                new ClassPathResource("lua/putHashMapWithExpire.lua")));
+        script.setResultType(Long.class);
+        return script;
+    }
+
     private static DefaultRedisScript<Long> buildPutHashWithExpireScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setScriptSource(new ResourceScriptSource(
@@ -316,15 +326,32 @@ public class RedisCacheImpl implements RedisCache {
 
     @Override
     public void putHash(RedisKeyBuild redisKeyBuild, Map<String, ?> map, long ttl, TimeUnit timeUnit) {
-        // 批量写不做原子脚本（多字段 Lua 参数膨胀），退化为 HSET 全量 + 单次 EXPIRE：
-        // 与单键 putHash 的原子版本语义一致（写进去就带 TTL），失败只留一条告警而非无 TTL 的裸 key。
-        putHash(redisKeyBuild, map);
         CacheUtil.checkNotBlank(redisKeyBuild);
+        if (map == null || map.isEmpty()) {
+            return;
+        }
         long ttlSeconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
         if (ttlSeconds <= 0) {
             ttlSeconds = FALLBACK_TTL_SECONDS;
         }
-        redisTemplate.expire(redisKeyBuild.getRelKey(), ttlSeconds, TimeUnit.SECONDS);
+        String key = redisKeyBuild.getRelKey();
+        // HSET 多字段 + EXPIRE 一次脚本执行：拆成两次调用时，进程在中间崩溃会留下
+        // 一个写满数据却没有 TTL 的 Hash（永久残留）。单字段版早就这么修了，批量版此前一直没跟上。
+        Object[] args = new Object[map.size() * 2 + 1];
+        int index = 0;
+        for (Map.Entry<String, ?> entry : map.entrySet()) {
+            args[index++] = entry.getKey();
+            args[index++] = entry.getValue() instanceof String stringValue
+                    ? stringValue : JSON.toJSONString(entry.getValue());
+        }
+        args[index] = String.valueOf(ttlSeconds);
+        Long result = redisTemplate.execute(PUT_HASH_MAP_WITH_EXPIRE_SCRIPT,
+                java.util.Collections.singletonList(key), args);
+        if (result == null || result != 1L) {
+            log.warn("putHash 批量原子写失败（脚本返回 {}），降级为 HSET + EXPIRE key : {}", result, key);
+            putHash(redisKeyBuild, map);
+            redisTemplate.expire(key, ttlSeconds, TimeUnit.SECONDS);
+        }
     }
 
     @Override
