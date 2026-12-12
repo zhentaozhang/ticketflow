@@ -460,11 +460,15 @@ public class ProgramInventoryService {
                 Map<String, String> owners = seatIdList.stream()
                         .collect(Collectors.toMap(String::valueOf,
                                 ignored -> String.valueOf(orderNumber), (left, right) -> right));
-                // 单字段 putHash 是 HSET + EXPIRE 的原子脚本，会无条件刷新 TTL；
-                // 因此这里改用批量写（HSET 全量）后仅在没有 TTL 时补期。
-                redisCache.putHash(ownerKey, owners);
+                // 单字段 putHash 是 HSET + EXPIRE 的原子脚本，会无条件刷新 TTL；批量版同样会带 TTL。
+                // 所以先看现有 TTL 再决定走哪条：
+                //   - key 不存在或无 TTL（-2 / -1）：用带 TTL 的批量写，一次脚本内完成 HSET+EXPIRE；
+                //   - key 已有 TTL：用不带 TTL 的批量写，绝不延长（否则每来一单都把整场演出的
+                //     归属信息寿命重置成 30 分钟，30 分钟后 owner 全部消失、锁座再也释放不掉）。
                 if (redisCache.ttlSeconds(ownerKey) < 0) {
-                    redisCache.expire(ownerKey, SEAT_OWNER_EXPIRE_SECONDS, TimeUnit.SECONDS);
+                    redisCache.putHash(ownerKey, owners, SEAT_OWNER_EXPIRE_SECONDS, TimeUnit.SECONDS);
+                } else {
+                    redisCache.putHash(ownerKey, owners);
                 }
             } catch (Exception e) {
                 log.error("锁座成功后写 Redis 座位归属失败 programId : {} orderNumber : {}",
