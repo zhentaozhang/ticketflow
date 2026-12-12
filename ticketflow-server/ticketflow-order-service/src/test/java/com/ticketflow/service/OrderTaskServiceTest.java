@@ -137,7 +137,7 @@ class OrderTaskServiceTest {
         record.setTicketUserId(seatId + 1000);
         record.setSeatId(seatId);
         record.setTicketCategoryId(TICKET_CATEGORY_ID);
-        record.setRecordTypeValue(recordTypeValue);
+        // 库里只存 code（record_type_value 列已删），字符串由 code 派生
         record.setRecordTypeCode(RecordType.getCodeByValue(recordTypeValue));
         record.setReconciliationStatus(ReconciliationStatus.RECONCILIATION_NO.getCode());
         return record;

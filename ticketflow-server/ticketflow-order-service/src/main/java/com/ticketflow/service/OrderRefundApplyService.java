@@ -153,11 +153,10 @@ public class OrderRefundApplyService {
      * 审核退票申请。通过后先把订单推进到退款中，再调用渠道；拒绝只改申请单。
      */
     public RefundApplyVo audit(RefundAuditDto refundAuditDto) {
-        // 这里是唯一按 apply_no 单键查询的入口：审核 DTO 只带申请单号，没有 order_number。
-        // 所以这一次查询会广播到 16 张物理表。可以接受，因为审核是管理端的人工低频动作；
-        // 真正要避免广播的是每 2 分钟跑一轮的确认任务与每次状态收尾（见 reload(orderNumber, applyNo)）。
-        // 若将来审核变成批量/高频，应让 DTO 带上 orderNumber 或按 apply_no 建全局索引表。
+        // 带 order_number（分片键）精确路由到单张物理表。
+        // 这是全类最后一处只按 apply_no 查的地方——不带分片键会被广播到 16 张表再各取一条。
         OrderRefundApply apply = orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getOrderNumber, refundAuditDto.getOrderNumber())
                 .eq(OrderRefundApply::getApplyNo, refundAuditDto.getApplyNo()));
         if (Objects.isNull(apply)) {
             throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_NOT_EXIST);

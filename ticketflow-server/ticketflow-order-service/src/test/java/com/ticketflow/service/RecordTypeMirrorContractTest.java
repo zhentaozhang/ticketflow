@@ -41,38 +41,48 @@ class RecordTypeMirrorContractTest {
     }
 
     @Test
-    @DisplayName("写入点必须从 code 派生 value，不得手写 getValue()")
-    void writeSitesDeriveValueFromCode() throws Exception {
-        List<String> sources = List.of(
-                "OrderLifecycleService.java",
-                "OrderCreateService.java");
-        Path root = Path.of(System.getProperty("basedir", ".")).toAbsolutePath()
-                .resolve("src/main/java/com/ticketflow/service");
-        // 精确匹配"手写常量 value"：setRecordTypeValue(RecordType.XXX.getValue())。
-        // 不能用 contains("setRecordTypeValue(RecordType.")——那会把合法的
-        // setRecordTypeValue(RecordType.getValueByCode(code)) 也判成违规（静态方法调用形如
-        // RecordType.getValueByCode，与 RecordType.REDUCE 同前缀）。
-        java.util.regex.Pattern handwritten = java.util.regex.Pattern.compile(
-                "setRecordTypeValue\\(RecordType\\.[A-Z_]+\\.getValue\\(\\)\\)");
-        for (String name : sources) {
-            String text = Files.readString(root.resolve(name), StandardCharsets.UTF_8);
-            assertTrue(!handwritten.matcher(text).find(),
-                    name + " 应改为 setRecordTypeValue(RecordType.getValueByCode(code))："
-                            + "两列必须同源，否则加新类型时容易只改一处");
+    @DisplayName("DDL 里不应再有 record_type_value 列")
+    void ddlHasNoRecordTypeValueColumn() throws Exception {
+        Path root = Path.of(System.getProperty("basedir", ".")).toAbsolutePath();
+        while (root != null && !Files.isRegularFile(root.resolve("sql/cloud/ticketflow_order_0.sql"))) {
+            root = root.getParent();
+        }
+        assertTrue(root != null, "找不到仓库根目录（含 sql/cloud）");
+        for (String dump : List.of("ticketflow_order_0.sql", "ticketflow_order_1.sql")) {
+            String ddl = Files.readString(root.resolve("sql/cloud").resolve(dump), StandardCharsets.UTF_8);
+            assertTrue(!ddl.contains("record_type_value"),
+                    dump + " 里还有 record_type_value 列：同一概念不应有两处存储");
         }
     }
 
     @Test
-    @DisplayName("实体两列类型与可空性正确")
-    void entityDeclaresBothColumns() {
-        for (var field : OrderTicketUserRecord.class.getDeclaredFields()) {
-            String name = field.getName();
-            if ("recordTypeCode".equals(name)) {
-                assertEquals(Integer.class, field.getType(), "recordTypeCode 必须是 Integer（列可能为 NULL）");
-            }
-            if ("recordTypeValue".equals(name)) {
-                assertEquals(String.class, field.getType(), "recordTypeValue 必须是 String");
-            }
+    @DisplayName("任何地方都不许再写 recordTypeValue（该列已删）")
+    void noOneMaySetRecordTypeValue() throws Exception {
+        List<String> sources = List.of(
+                "OrderLifecycleService.java",
+                "OrderCreateService.java",
+                "OrderTaskService.java");
+        Path root = Path.of(System.getProperty("basedir", ".")).toAbsolutePath()
+                .resolve("src/main/java/com/ticketflow/service");
+        for (String name : sources) {
+            String text = Files.readString(root.resolve(name), StandardCharsets.UTF_8);
+            assertTrue(!text.contains("setRecordTypeValue"),
+                    name + " 里出现了 setRecordTypeValue：record_type_value 列已删除，"
+                            + "字符串只在拼 Redis key 的地方由 RecordType.getValueByCode(code) 派生，"
+                            + "不要恢复成第二个存储位置");
         }
+    }
+
+    @Test
+    @DisplayName("实体只保留 code，value 不再落库")
+    void entityKeepsOnlyCodeColumn() {
+        java.util.Set<String> fieldNames = java.util.Arrays.stream(
+                        OrderTicketUserRecord.class.getDeclaredFields())
+                .map(java.lang.reflect.Field::getName)
+                .collect(java.util.stream.Collectors.toSet());
+        assertTrue(fieldNames.contains("recordTypeCode"), "必须保留 recordTypeCode（记录类型的唯一存储）");
+        assertTrue(!fieldNames.contains("recordTypeValue"),
+                "recordTypeValue 字段应已删除：字符串只在使用点由 RecordType.getValueByCode(code) 派生，"
+                        + "不要恢复成第二个存储位置");
     }
 }

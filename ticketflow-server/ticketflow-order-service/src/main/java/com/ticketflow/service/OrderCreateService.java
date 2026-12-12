@@ -121,8 +121,6 @@ public class OrderCreateService {
             orderTicketUserRecord.setIdentifierId(orderCreateDomain.getIdentifierId());
             orderTicketUserRecord.setTicketUserOrderId(orderTicketUser.getId());
             orderTicketUserRecord.setRecordTypeCode(RecordType.REDUCE.getCode());
-            orderTicketUserRecord.setRecordTypeValue(
-                    RecordType.getValueByCode(RecordType.REDUCE.getCode()));
             orderTicketUserRecordList.add(orderTicketUserRecord);
         }
         //插入主订单

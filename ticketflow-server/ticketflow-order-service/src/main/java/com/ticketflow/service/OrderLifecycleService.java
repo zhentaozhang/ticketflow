@@ -132,9 +132,9 @@ public class OrderLifecycleService {
         OrderTicketUser updateOrderTicketUser = new OrderTicketUser();
         updateOrderTicketUser.setOrderStatus(orderStatus.getCode());
 
-        // 只决定码值；value 字符串一律从码值派生（见下方 setRecordTypeValue）。
-        // 两列是同一概念的两个表示，code 是权威——以前这里手工写两份，
-        // 加一种类型时漏改其中一处就会让 code 与 value 指向不同语义。
+        // 只决定码值。字符串形式（reduce/changeStatus/increase）不再落库——
+        // 它只在需要拼 Redis key 的地方由 RecordType.getValueByCode(code) 派生，
+        // 避免"同一概念两处存储、手写漂移"的问题。
         Integer recordTypeCode = RecordType.CHANGE_STATUS.getCode();
         if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
             updateOrder.setPayOrderTime(DateUtils.now());
@@ -172,7 +172,6 @@ public class OrderLifecycleService {
             orderTicketUserRecord.setIdentifierId(order.getIdentifierId());
             orderTicketUserRecord.setTicketUserOrderId(orderTicketUser.getId());
             orderTicketUserRecord.setRecordTypeCode(recordTypeCode);
-            orderTicketUserRecord.setRecordTypeValue(RecordType.getValueByCode(recordTypeCode));
             orderTicketUserRecordList.add(orderTicketUserRecord);
             seatIdAndTicketUserIdDomainList.add(new SeatIdAndTicketUserIdDomain(
                     orderTicketUser.getSeatId(), orderTicketUser.getTicketUserId()));

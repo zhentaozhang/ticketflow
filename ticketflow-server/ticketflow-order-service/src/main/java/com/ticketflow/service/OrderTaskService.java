@@ -272,8 +272,10 @@ public class OrderTaskService {
     private Map<String, String> loadRedisRecordMap(Long programId,
                                                    List<OrderTicketUserRecord> dbRecords) {
         LinkedHashSet<String> keys = dbRecords.stream()
-                .filter(record -> record.getRecordTypeValue() != null)
-                .map(record -> record.getRecordTypeValue() + GLIDE_LINE
+                // Redis field 前缀是 reduce/changeStatus/increase 这类字符串（需与 Lua 的 KEYS[5] 同串），
+                // 现在由码值派生：库里只存 record_type_code，不再有第二处存储。
+                .filter(record -> record.getRecordTypeCode() != null)
+                .map(record -> RecordType.getValueByCode(record.getRecordTypeCode()) + GLIDE_LINE
                         + record.getIdentifierId() + GLIDE_LINE + record.getUserId())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (keys.isEmpty()) {
@@ -383,7 +385,8 @@ public class OrderTaskService {
     private List<ProgramRecord> buildProgramRecordsForUser(List<OrderTicketUserRecord> userRecords, Map<String, String> redisRecordMap) {
         // 1. 按记录类型分组（reduce/changeStatus/increase）
         Map<String, List<OrderTicketUserRecord>> recordsByType = userRecords.stream()
-                .collect(Collectors.groupingBy(OrderTicketUserRecord::getRecordTypeValue));
+                .collect(Collectors.groupingBy(record ->
+                        RecordType.getValueByCode(record.getRecordTypeCode())));
         
         // 2. 遍历每种记录类型，构建ProgramRecord
         List<ProgramRecord> result = new ArrayList<>();

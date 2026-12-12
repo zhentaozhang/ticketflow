@@ -22,6 +22,17 @@ public class RefundAuditDto implements Serializable {
     @NotNull
     private Long applyNo;
 
+    /**
+     * 订单号（分片键）。
+     * <p>
+     * {@code d_order_refund_apply} 的分片键是 {@code order_number}，只带 {@code apply_no}
+     * 的查询会被广播到 16 张物理表再各取一条。审核是管理端动作，调用方本来就知道是哪一单，
+     * 没有理由让它只能按申请单号单键查。
+     */
+    @Schema(description = "订单号（分片键）")
+    @NotNull
+    private Long orderNumber;
+
     @Schema(description = "true 通过，false 拒绝")
     @NotNull
     private Boolean approved;

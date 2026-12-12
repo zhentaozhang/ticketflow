@@ -556,7 +556,10 @@ class OrderServiceTest {
         tradeCheckVo.setPayBillStatus(PayBillStatus.PAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
-        assertEquals(PayBillStatus.PAY.getCode(), vo.getOrderStatus());
+        // VO.orderStatus 是**订单**状态，断言必须用 OrderStatus。
+        // 这里原来写的是 PayBillStatus.PAY.getCode()——那时两者恰好都是 3 才通过，
+        // 数值一分开就暴露了：它断言的从来不是同一个东西。
+        assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         assertNotNull(vo.getPayOrderTime());
         verify(orderLifecycleServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
     }

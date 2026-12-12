@@ -35,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -414,6 +415,7 @@ public class OrderPaymentService {
             return ALIPAY_NOTIFY_FAILURE_RESULT;
         }
 
+        // 声明为可变：CANCEL 分支要在调渠道**之前**先释放锁（远程调用不能持锁）
         RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
                 new String[]{verifiedOutTradeNo});
         if (!tryLockOrderLock(lock, verifiedOutTradeNo, ORDER_LOCK_WAIT_SECONDS)) {
@@ -431,7 +433,18 @@ public class OrderPaymentService {
                             orderNumber, notifyVo.getPayResult());
                     return ALIPAY_NOTIFY_FAILURE_RESULT;
                 }
-                return orderRefundService.refundClosedOrder(verifiedOutTradeNo, order.getOrderPrice(),
+                // 锁内只判定"要不要退"，然后**先释放锁**再调退款。
+                // refundClosedOrder 内部会调 pay-service 进而调渠道，那是最慢的一步；
+                // 以前它直接在订单锁里跑：渠道一慢，这笔订单的支付回调、取消、其它实例的
+                // 状态推进全部排队等这把锁。PAY 分支早就是"锁外调渠道"的写法，CANCEL 分支漏了。
+                //
+                // 先把金额取出来（锁内读的值才是权威），再显式解锁，最后在锁外发起退款。
+                BigDecimal closedOrderAmount = order.getOrderPrice();
+                if (lock.isHeldByCurrentThread()) {
+                    lock.unlock();
+                }
+                lock = null;
+                return orderRefundService.refundClosedOrder(verifiedOutTradeNo, closedOrderAmount,
                         PayChannel.ALIPAY.getValue())
                         ? ALIPAY_NOTIFY_SUCCESS_RESULT : ALIPAY_NOTIFY_FAILURE_RESULT;
             }

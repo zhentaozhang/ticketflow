@@ -102,17 +102,24 @@ class PersistedEnumContractTest {
     }
 
     @Test
-    @DisplayName("PayBillStatus 必须有退款在途态，且与 OrderStatus.REFUNDING 数值对齐")
+    @DisplayName("PayBillStatus 必须有退款在途态，且与 OrderStatus 数值刻意错开")
     void payBillStatusMustExpressRefundInFlight() {
         // 账单缺「退款在途」时只能挂在 PAY，「在途」与「已收妥」无法区分：
         // 重复申请拦不住、对账也看不出差异。这条断言防止有人把 REFUNDING 删掉。
-        assertNotNull(PayBillStatus.getRc(5), "PayBillStatus 必须保留 REFUNDING(5)");
+        assertNotNull(PayBillStatus.REFUNDING, "PayBillStatus 必须保留 REFUNDING 在途态");
 
-        // OrderPaymentService.payCheck 直接比较 order.getOrderStatus() 与 payBillStatus，
-        // 两个枚举的这个值必须相等，否则该比较会永远不成立。
-        assertEquals(OrderStatus.REFUNDING.getCode(), PayBillStatus.REFUNDING.getCode(),
-                "PayBillStatus.REFUNDING 必须与 OrderStatus.REFUNDING 同值："
-                        + "payCheck 里直接比较两者的数值");
+        // 两组取值必须互不相交：数值相同会让人在排查时"看一眼数字就以为等价"，
+        // 也会让 == / equals 这种比较在缺映射时"恰好正确"，从而掩盖真正的耦合。
+        // 跨枚举等价判断一律走 PayBillStatus#toOrderStatus()。
+        java.util.Set<Integer> orderCodes = new java.util.HashSet<>();
+        for (OrderStatus status : OrderStatus.values()) {
+            orderCodes.add(status.getCode());
+        }
+        for (PayBillStatus status : PayBillStatus.values()) {
+            assertTrue(!orderCodes.contains(status.getCode()),
+                    "PayBillStatus." + status + "(" + status.getCode() + ") 与 OrderStatus 的码值重叠，"
+                            + "应当走 toOrderStatus() 做显式映射而不是靠数值巧合");
+        }
 
         assertTrue(PayBillStatus.REFUNDING.isLockedForChannelWriteback(),
                 "退款在途必须拒绝渠道状态回写，否则会被渠道的 TRADE_SUCCESS 覆盖回 PAY");
