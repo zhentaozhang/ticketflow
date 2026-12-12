@@ -62,12 +62,14 @@ public class Order extends BaseTableData implements Serializable {
      */
     private Integer payReconciliationStatus;
     
-    /** 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕 */
+    /** 对账状态，取值见 {@link com.ticketflow.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题 */
     private Integer reconciliationStatus;
     
     /**
-     * 创建订单的版本 1 2 3 4
-     * */
+     * 创建订单的接口版本，取值见 {@link com.ticketflow.enums.ProgramOrderVersion}：
+     * 1=V1（同步锁座，历史链路，当前无策略实现）、2=V2（异步锁座 + Kafka 建单，唯一在跑的实现）。
+     * 这个字段决定 {@code ProgramInventoryService} 走哪条座位收敛分支，不能随便写。
+     */
     private Integer orderVersion;
 
     /**
