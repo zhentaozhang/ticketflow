@@ -64,6 +64,16 @@ CALL tf_add_column_if_absent('ticketflow_program_1', 'd_order_lock_record_0', 'l
 CALL tf_add_column_if_absent('ticketflow_program_1', 'd_order_lock_record_1', 'lock_status',
     "tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:LOCKED 2:RELEASED 3:SOLD'");
 
+-- program 库：座位当前锁定订单号（G3 释放 CAS）
+CALL tf_add_column_if_absent('ticketflow_program_0', 'd_seat_0', 'lock_order_number',
+    "bigint DEFAULT NULL COMMENT '当前锁定订单号'");
+CALL tf_add_column_if_absent('ticketflow_program_0', 'd_seat_1', 'lock_order_number',
+    "bigint DEFAULT NULL COMMENT '当前锁定订单号'");
+CALL tf_add_column_if_absent('ticketflow_program_1', 'd_seat_0', 'lock_order_number',
+    "bigint DEFAULT NULL COMMENT '当前锁定订单号'");
+CALL tf_add_column_if_absent('ticketflow_program_1', 'd_seat_1', 'lock_order_number',
+    "bigint DEFAULT NULL COMMENT '当前锁定订单号'");
+
 -- program 库：查询索引
 CALL tf_add_index_if_absent('ticketflow_program_0', 'd_ticket_category_0', 'idx_ticket_category_program', '`program_id`,`status`', 0);
 CALL tf_add_index_if_absent('ticketflow_program_0', 'd_ticket_category_1', 'idx_ticket_category_program', '`program_id`,`status`', 0);

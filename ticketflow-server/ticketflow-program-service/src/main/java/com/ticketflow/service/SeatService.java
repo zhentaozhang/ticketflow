@@ -28,15 +28,18 @@ import com.ticketflow.vo.ProgramVo;
 import com.ticketflow.vo.SeatRelateInfoVo;
 import com.ticketflow.vo.SeatVo;
 import com.ticketflow.vo.TicketCategoryVo;
+import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -52,6 +55,7 @@ import static com.ticketflow.core.DistributedLockConstants.GET_SEAT_LOCK;
  * 数据写入路径：SeatService.add → DB insert → Redis HMSET → 余票初始化
  * 数据查询路径：getSeatVoByProgramAndTicket → Redis hvals → Java 合并（no_sold + lock + sold）
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SeatService {
@@ -140,6 +144,11 @@ public class SeatService {
                                 .collect(Collectors.toMap(s -> String.valueOf(s.getId()), s -> s, (v1, v2) -> v2))
                         , expireTime, timeUnit);
             }
+            // 排级座位 id 索引：选座页按可视排拉取时靠它定位座位 id。
+            // 与「未售排级索引」不同，这里包含全部状态的座位——已售座位也要画灰格子。
+            writeRowSeatIdIndex(programId, ticketCategoryId, seatVoList, expireTime, timeUnit);
+            // 版本号先落到 0：Lua 每次座位迁移 INCR，客户端拿到的就是稳定可比的值。
+            initSeatVersionIfAbsent(programId, ticketCategoryId, expireTime, timeUnit);
             seatVoList = seatVoList.stream().sorted(Comparator.comparingInt(SeatVo::getRowCode)
                     .thenComparingInt(SeatVo::getColCode)).collect(Collectors.toList());
             return seatVoList;
@@ -148,6 +157,104 @@ public class SeatService {
                 lock.unlock();
             }
         }
+    }
+
+    /**
+     * 写入排级座位 id 索引（field=排号，value=该排座位 id 的 JSON 数组）。
+     * <p>
+     * 与 {@code PROGRAM_SEAT_ROW_INDEX}（只含未售、供自动配座使用）不同，这里包含全部状态的座位：
+     * 选座页要把已售座位画成灰格子，缺了它们前端会以为「这排只有 3 个座」。
+     */
+    private void writeRowSeatIdIndex(Long programId, Long ticketCategoryId, List<SeatVo> seats,
+                                     Long expireTime, TimeUnit timeUnit) {
+        Map<String, List<String>> rowSeatIdMap = seats.stream()
+                .filter(seat -> seat.getRowCode() != null && seat.getId() != null)
+                .sorted(Comparator.comparingInt(SeatVo::getRowCode).thenComparingInt(SeatVo::getColCode))
+                .collect(Collectors.groupingBy(seat -> String.valueOf(seat.getRowCode()),
+                        LinkedHashMap::new,
+                        Collectors.mapping(seat -> String.valueOf(seat.getId()), Collectors.toList())));
+        if (rowSeatIdMap.isEmpty()) {
+            return;
+        }
+        Map<String, String> payload = rowSeatIdMap.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> JSON.toJSONString(entry.getValue())));
+        redisCache.putHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_ROW_SEAT_IDS,
+                programId, ticketCategoryId), payload, expireTime, timeUnit);
+    }
+
+    /**
+     * 座位图版本号不存在时落一个 0。
+     * <p>
+     * 不初始化的话版本号在第一次座位变更前是 null，客户端每次都得全量拉一遍；
+     * 初始化成 0 之后，第一次变更 INCR 到 1，前后版本都可比较。
+     */
+    private void initSeatVersionIfAbsent(Long programId, Long ticketCategoryId,
+                                         Long expireTime, TimeUnit timeUnit) {
+        try {
+            redisCache.setIfAbsent(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION,
+                    programId, "all"), "0", expireTime, timeUnit);
+            redisCache.setIfAbsent(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION,
+                    programId, ticketCategoryId), "0", expireTime, timeUnit);
+        } catch (Exception e) {
+            log.warn("初始化座位图版本号失败 programId : {} ticketCategoryId : {}",
+                    programId, ticketCategoryId, e);
+        }
+    }
+
+    /**
+     * 按排读取座位（选座页可视区域）。
+     * <p>
+     * 排级 id 索引缺失时回退 {@link #listSeat} 全量读并顺手补建索引：
+     * 老数据升级上来时第一次访问仍然是全量，但只慢这一次。
+     *
+     * @param programId        节目 id
+     * @param ticketCategoryId 票档 id
+     * @param rowCodes         需要读取的排号
+     * @param expireTime       缓存有效期
+     * @param timeUnit         有效期单位
+     * @return 这些排的座位
+     */
+    public List<SeatVo> listSeatByRows(Long programId, Long ticketCategoryId, List<Integer> rowCodes,
+                                       Long expireTime, TimeUnit timeUnit) {
+        if (CollectionUtil.isEmpty(rowCodes)) {
+            return listSeat(programId, ticketCategoryId, expireTime, timeUnit);
+        }
+        List<String> keys = new ArrayList<>(4);
+        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
+                programId, ticketCategoryId).getRelKey());
+        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
+                programId, ticketCategoryId).getRelKey());
+        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
+                programId, ticketCategoryId).getRelKey());
+        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_ROW_SEAT_IDS,
+                programId, ticketCategoryId).getRelKey());
+        List<SeatVo> seatVoList = programSeatCacheData.getDataByRows(keys, rowCodes.toArray(new Integer[0]));
+        if (CollectionUtil.isNotEmpty(seatVoList)) {
+            return seatVoList;
+        }
+        // 索引缺失（老数据/缓存重建中）：回退全量读，顺手把索引建出来，下一次就只读可视排。
+        List<SeatVo> allSeats = listSeat(programId, ticketCategoryId, expireTime, timeUnit);
+        if (CollectionUtil.isNotEmpty(allSeats)) {
+            writeRowSeatIdIndex(programId, ticketCategoryId, allSeats, expireTime, timeUnit);
+        }
+        Set<Integer> wanted = new HashSet<>(rowCodes);
+        return allSeats.stream()
+                .filter(seat -> seat.getRowCode() != null && wanted.contains(seat.getRowCode()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 读取座位图版本号（节目级）。
+     * <p>
+     * 版本号由三个写座位状态的 Lua 脚本在每次座位迁移后自增，
+     * 选座页把它当 ETag：版本没变就返回 304，前端继续用本地那份座位图。
+     *
+     * @param programId 节目 id
+     * @return 版本号；key 不存在时返回 null
+     */
+    public String getSeatVersion(Long programId) {
+        return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION,
+                programId, "all"), String.class);
     }
 
     /**
@@ -190,10 +297,18 @@ public class SeatService {
         List<TicketCategoryVo> ticketCategoryVoList = ticketCategoryService
                 .listTicketCategoryByProgramId(programVo.getId(), programShowTime.getShowTime());
 
+        long expireSeconds = CacheTtlUtil.calculateExpireSeconds(programShowTime.getShowTime());
+        List<Integer> rowCodes = seatListDto.getRowCodes();
         List<SeatVo> seatVos = new ArrayList<>();
         for (TicketCategoryVo ticketCategoryVo : ticketCategoryVoList) {
-            seatVos.addAll(listSeat(seatListDto.getProgramId(), ticketCategoryVo.getId(),
-                    CacheTtlUtil.calculateExpireSeconds(programShowTime.getShowTime()), TimeUnit.SECONDS));
+            if (CollectionUtil.isEmpty(rowCodes)) {
+                seatVos.addAll(listSeat(seatListDto.getProgramId(), ticketCategoryVo.getId(),
+                        expireSeconds, TimeUnit.SECONDS));
+            } else {
+                // 按排读：只取可视区域的座位，避免整场 HVALS（8000 座 × 5 票档 ≈ 5MB/次）。
+                seatVos.addAll(listSeatByRows(seatListDto.getProgramId(), ticketCategoryVo.getId(),
+                        rowCodes, expireSeconds, TimeUnit.SECONDS));
+            }
         }
 
         Map<String, List<SeatVo>> seatVoMap =
@@ -202,8 +317,21 @@ public class SeatService {
         seatRelateInfoVo.setPlace(programVo.getPlace());
         seatRelateInfoVo.setShowTime(programShowTime.getShowTime());
         seatRelateInfoVo.setShowWeekTime(programShowTime.getShowWeekTime());
-        seatRelateInfoVo.setPriceList(seatVoMap.keySet().stream().sorted().collect(Collectors.toList()));
+        // 价位图例：整场读取时就是座位价位的并集；
+        // 只读部分排时，某一档可能恰好不在这些排里——但图例不能因此缺一档，
+        // 所以把票档自身的价格也并进来（票档价格与座位价格同源，不会多出无效档位）。
+        java.util.TreeSet<String> priceSet = new java.util.TreeSet<>(seatVoMap.keySet());
+        if (CollectionUtil.isNotEmpty(rowCodes)) {
+            for (TicketCategoryVo ticketCategoryVo : ticketCategoryVoList) {
+                if (ticketCategoryVo.getPrice() != null) {
+                    priceSet.add(ticketCategoryVo.getPrice().toString());
+                }
+            }
+        }
+        seatRelateInfoVo.setPriceList(new ArrayList<>(priceSet));
         seatRelateInfoVo.setSeatVoMap(seatVoMap);
+        // 版本号给前端做 ETag：座位状态没变时下次请求可以走 304，省掉一次全量座位图传输。
+        seatRelateInfoVo.setSeatVersion(getSeatVersion(programVo.getId()));
         return seatRelateInfoVo;
     }
 

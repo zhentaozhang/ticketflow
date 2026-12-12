@@ -8,6 +8,7 @@
 --- ARGV[3]: 需新增/更新座位列表 [{seatHashKeyAdd, lockHashKey, seatDataList}]
 --- ARGV[4]: 座位/余票 hash 的有效期（秒）
 --- ARGV[5]: orderNumber
+--- ARGV[6]: 座位图版本号 key 模板（含 %s/%s，分别填 programId/ticketCategoryId，可空）
 ---
 --- 取消回滚只有在 owner hash 中仍记录当前 orderNumber 时才允许执行。
 --- 这样即使同一个 DISCARD/PENDING 记录被消费两次，或者座位已经被新订单锁定，
@@ -21,6 +22,7 @@ local del_seat_list = cjson.decode(ARGV[2])
 local add_seat_data_list = cjson.decode(ARGV[3])
 local cache_expire_seconds = ARGV[4] and tonumber(ARGV[4]) or 1800
 local order_number = ARGV[5]
+local seat_version_key_template = ARGV[6]
 
 if not cache_expire_seconds or cache_expire_seconds <= 0 then
     cache_expire_seconds = 1800
@@ -30,6 +32,21 @@ local function apply_expire_if_absent(hash_key, expire_seconds)
     if (redis.call('ttl', hash_key) < 0) then
         redis.call('expire', hash_key, expire_seconds)
     end
+end
+
+-- 座位图版本号自增：座位一旦在三个区之间迁移，版本就要变，
+-- 否则选座页带 If-None-Match 的增量拉取会一直拿到 304，看到的是过期座位图。
+local function bump_seat_version(ticket_category_id)
+    if not seat_version_key_template or seat_version_key_template == '' then
+        return
+    end
+    -- 节目级版本（选座页 ETag）与票档级版本一起自增。
+    local program_version_key = string.format(seat_version_key_template, program_id, 'all')
+    redis.call('incr', program_version_key)
+    apply_expire_if_absent(program_version_key, cache_expire_seconds)
+    local version_key = string.format(seat_version_key_template, program_id, ticket_category_id)
+    redis.call('incr', version_key)
+    apply_expire_if_absent(version_key, cache_expire_seconds)
 end
 
 if operate_status == 1 then
@@ -50,6 +67,9 @@ if operate_status == 1 then
             redis.call('HMSET', seat.seatHashKeyAdd, unpack(seat.seatDataList))
             apply_expire_if_absent(seat.seatHashKeyAdd, cache_expire_seconds)
         end
+    end
+    for _, increase_data in ipairs(ticket_category_list) do
+        bump_seat_version(increase_data.ticketCategoryId)
     end
     return 1
 end
@@ -103,6 +123,7 @@ for _, increase_data in ipairs(ticket_category_list) do
         redis.call('HINCRBY', increase_data.programTicketRemainNumberHashKey,
                 increase_data.ticketCategoryId, count)
         apply_expire_if_absent(increase_data.programTicketRemainNumberHashKey, cache_expire_seconds)
+        bump_seat_version(increase_data.ticketCategoryId)
     end
 end
 

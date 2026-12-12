@@ -6,6 +6,8 @@ import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.composite.CompositeContainer;
 import com.ticketflow.redisson.repeatexecutelimit.annotion.RepeatExecuteLimit;
+import com.ticketflow.observability.ProgramQpsMeter;
+import com.ticketflow.service.OrderRequestIdempotencyService;
 import com.ticketflow.service.ProgramOrderService;
 import com.ticketflow.service.domain.CreateOrderTemporaryData;
 import com.ticketflow.strategy.BaseProgramOrder;
@@ -23,8 +25,7 @@ import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_
  * 锁外调用 ProgramOrderService.createNewAsyncAfterLock()：
  * 校验通过后 → 将订单创建消息发往 Kafka → 异步消费完成 DB 写入。
  * <p>
- * 同步路径（V1）在 create() 中完成所有 DB 操作，RT 长；
- * 异步路径（V2）将写操作剥离到 Kafka 消费者，释放请求线程，RT 最短。
+ * V1 同步路径已关闭；V2 将写操作剥离到 Kafka 消费者，释放请求线程。
  **/
 @Slf4j
 @Component
@@ -34,6 +35,8 @@ public class ProgramOrderV2Strategy implements ProgramOrderStrategy {
     private final ProgramOrderService programOrderService;
     private final BaseProgramOrder baseProgramOrder;
     private final CompositeContainer compositeContainer;
+    private final OrderRequestIdempotencyService orderRequestIdempotencyService;
+    private final ProgramQpsMeter programQpsMeter;
     /**
      * 创建订单（V2 异步 Kafka 版本）
      *
@@ -53,6 +56,17 @@ public class ProgramOrderV2Strategy implements ProgramOrderStrategy {
             keys = {"#programOrderCreateDto.userId", "#programOrderCreateDto.programId"})  // ① 防重
     @Override
     public String createOrder(ProgramOrderCreateDto programOrderCreateDto) {
+        // 按节目计数（进程内 top-N 聚合，标签基数封顶）：判断"单个节目是否打满一个分片"的依据。
+        // 放在幂等闸之前：双击/重试同样占用分片容量，只统计真实下单会低估压力。
+        programQpsMeter.record(programOrderCreateDto.getProgramId());
+        // ① 幂等闸：同一个 requestId 只会真正下一次单，重复请求直接拿到原订单号。
+        //    放在最外层：双击/重试的重复请求连校验链和缓存预热都不该再跑一遍。
+        return orderRequestIdempotencyService.execute(
+                programOrderCreateDto.getUserId(), programOrderCreateDto.getRequestId(),
+                () -> doCreateOrder(programOrderCreateDto));
+    }
+
+    private String doCreateOrder(ProgramOrderCreateDto programOrderCreateDto) {
         compositeContainer.execute(CompositeCheckType.PROGRAM_ORDER_CREATE_CHECK.getValue(), programOrderCreateDto); // ② 复合校验链
         // ③ 锁外：先确保座位/余票缓存就绪。冷缓存时这一步要读整张座位表写进 Redis，
         //    是重活；放在锁内会让第一批请求占满锁，后面的请求全部 tryLock(3s) 失败。

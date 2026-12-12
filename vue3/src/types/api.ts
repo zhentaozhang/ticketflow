@@ -163,6 +163,10 @@ export interface SeatMapVo {
   priceList?: Array<string | number>;
   /** key 为排号，value 为该排座位列表 */
   seatVoMap?: Record<string, SeatInfo[]>;
+  /** 座位图版本（服务端每次座位状态变更自增），回传用于条件请求 */
+  seatVersion?: string;
+  /** 版本未变：服务端没有返回座位体，客户端应沿用本地那份 */
+  notModified?: boolean;
 }
 
 /* ────────────────────────── 订单 ────────────────────────── */

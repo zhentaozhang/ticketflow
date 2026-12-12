@@ -29,6 +29,10 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_ROW_INDEX("d_mai_program_{%s}_seat_row_index_%s", "节目排级未售座位索引_节目id_票档id", "节目排级未售座位索引", "k"),
 
+    PROGRAM_SEAT_ROW_SEAT_IDS("d_mai_program_{%s}_seat_row_seat_ids_%s", "节目排级座位id索引_节目id_票档id", "field=排号 value=该排全部座位id(JSON数组)，供选座页按可视排拉取", "k"),
+
+    PROGRAM_SEAT_VERSION("d_mai_program_{%s}_seat_version_%s", "节目座位图版本_节目id_票档id", "座位状态每变更一次自增，客户端据此做 If-None-Match 增量拉取", "k"),
+
     PROGRAM_SEAT_LOCK_OWNER("d_mai_program_{%s}_seat_lock_owner", "节目座位锁定归属_节目id", "座位id -> 订单号，释放锁座时校验归属", "k"),
 
     PROGRAM_SEAT_EMPTY_PLACEHOLDER("d_mai_program_{%s}_seat_empty_%s", "节目座位空结果占位_节目id_票档id", "DB 查空后的短 TTL 占位，防止重复打库", "k"),
@@ -70,6 +74,12 @@ public enum RedisKeyManage {
     PROGRAM_ORDER_LOCK_RECORD("d_mai_program_order_lock_record_%s_%s", "节目订单锁定DB记录_节目id_订单号", "标记该订单已完成DB锁座", "k"),
 
     IDEMPOTENT_KEY("d_mai_idempotent_%s_%s", "幂等执行键_场景_业务键", "同一业务键在 TTL 内只执行一次", "k"),
+
+    ORDER_REQUEST_IDEMPOTENT("d_mai_order_request_{%s}_%s", "下单幂等键_用户id_客户端requestId", "value=订单号；PENDING 表示首个请求仍在处理", "k"),
+
+    RECONCILIATION_CURSOR("d_mai_reconciliation_cursor_%s", "对账游标_节目id", "上一轮处理到的 d_order_program.id，避免毒数据把批次永久卡在头部", "k"),
+
+    ORPHAN_RECLAIM_ATTEMPT("d_mai_orphan_reclaim_attempt_%s_%s", "孤儿锁座回收失败次数_节目id_订单号", "value=失败次数（list 长度）；连续失败超过上限转人工", "k"),
 
     TICKET_VERIFY_LOCK("d_mai_ticket_verify_lock_%s", "票核销锁_票号", "票核销并发互斥，防止一票多核", "k");
 

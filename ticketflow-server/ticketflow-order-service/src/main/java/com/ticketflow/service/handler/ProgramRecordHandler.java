@@ -182,21 +182,33 @@ public class ProgramRecordHandler {
     
     @Transactional(rollbackFor = Exception.class)
     public int updateDbOrderTicketUserRecordStatus(Long programId, Long identifierId, Long userId, ReconciliationStatus reconciliationStatus) {
-        List<Order> orderList = orderMapper.selectList(Wrappers.lambdaQuery(Order.class).eq(Order::getProgramId, programId).eq(Order::getIdentifierId, identifierId).eq(Order::getUserId, userId).eq(Order::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
-        if (CollectionUtil.isEmpty(orderList)) {
-            return 0;
-        }
         Order updateOrder = new Order();
         updateOrder.setReconciliationStatus(reconciliationStatus.getCode());
-        //将订单的对账状态更新为已对账
-        orderMapper.update(updateOrder, Wrappers.lambdaUpdate(Order.class)
+        // 先按条件更新订单，影响行数就是“本次是否有待对账订单”的判据；
+        // 不再为了判断存在性先 selectList 一轮。
+        int updatedOrders = orderMapper.update(updateOrder, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getProgramId, programId)
                 .eq(Order::getIdentifierId, identifierId)
                 .eq(Order::getUserId, userId)
                 .eq(Order::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
+        if (updatedOrders <= 0) {
+            return 0;
+        }
+        List<Long> orderNumbers = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)
+                        .select(Order::getOrderNumber)
+                        .eq(Order::getProgramId, programId)
+                        .eq(Order::getIdentifierId, identifierId)
+                        .eq(Order::getUserId, userId))
+                .stream()
+                .map(Order::getOrderNumber)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (CollectionUtil.isEmpty(orderNumbers)) {
+            return 0;
+        }
         // 同一 (programId, identifierId, userId) 可能命中多笔订单：
         // 子表更新必须覆盖全部 orderNumber，只更新首单会让其余订单的子表永远停留在未对账状态。
-        List<Long> orderNumbers = orderList.stream().map(Order::getOrderNumber).distinct().toList();
         //将购票人订单的对账状态更新为已对账
         OrderTicketUser updateOrderTicketUser = new OrderTicketUser();
         updateOrderTicketUser.setReconciliationStatus(reconciliationStatus.getCode());

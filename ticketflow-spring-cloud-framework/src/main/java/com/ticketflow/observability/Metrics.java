@@ -307,4 +307,100 @@ public final class Metrics {
      * 只有单条重投指标时，任务整体停摆（锁抢不到、线程池拒绝、实例没起来）是完全静默的。
      */
     public static final String MESSAGE_RECORD_TASK_TOTAL = "ticketflow_message_record_task_total";
+
+    /* ==================== 孤儿锁座回收（program-service，每 5 分钟） ==================== */
+
+    /**
+     * 孤儿锁座回收的裁决结果总数，tags：{@link #RESULT}。
+     * <p>
+     * 取值：
+     * <ul>
+     *   <li>{@link #RESULT_SUCCESS}：本轮扫描完成 / 单条回收成功；</li>
+     *   <li>{@link #RESULT_DRY_RUN}：灰度期只统计不动作（<b>这个数字就是「一天有多少孤儿」</b>）；</li>
+     *   <li>{@link #RESULT_SKIPPED}：查到订单，不是孤儿；</li>
+     *   <li>{@link #RESULT_EMPTY}：本轮没有节目可扫；</li>
+     *   <li>{@link #RESULT_ERROR}：扫描或回收失败；</li>
+     *   <li>{@link #RESULT_DEAD}：单条连续失败超过上限，转人工——<b>要叫人的信号</b>。</li>
+     * </ul>
+     */
+    public static final String ORPHAN_RECLAIM_TOTAL = "ticketflow_orphan_reclaim_total";
+
+    /**
+     * 孤儿锁座扫描的<b>轮次</b>结果总数，tags：{@link #RESULT}（success/empty/skipped/error）。
+     * <p>
+     * 必须与 {@link #ORPHAN_RECLAIM_TOTAL} 分开：那个统计"单条候选被怎么裁决"，
+     * 这个统计"这一轮跑没跑、扫没扫到节目"。混在一个 counter 里会让
+     * {@code result=success} 同时表示"回收成功"和"本轮跑完"，数字无法解读。
+     */
+    public static final String ORPHAN_SCAN_ROUND_TOTAL = "ticketflow_orphan_scan_round_total";
+
+    /**
+     * 被判定为孤儿的锁座「年龄」（秒，Timer）。
+     * <p>
+     * 灰度第一阶段的核心产出：如果这个分布整体很大（比如集中在数小时），说明回收阈值
+     * 可以放宽、扫描频率可以降低；如果集中在 10~20 分钟，说明事故发生在「Lua 成功到发消息」
+     * 那一小段，扫描频率需要保持。
+     */
+    public static final String ORPHAN_LOCK_AGE_SECONDS = "ticketflow_orphan_lock_age_seconds";
+
+    /* ==================== 锁持有时间（容量决策依据） ==================== */
+
+    /**
+     * 分布式锁持有时间（Timer，单位秒），tags：{@link #SCENE}。
+     * <p>
+     * 为什么必须单独量它：锁内的远程调用（渠道查询、Feign 回写）不会报错、不会超时失败，
+     * 只会让持锁时间从毫秒级涨到秒级，表现为「并发一高就大面积 tryLock 超时」——
+     * 而超时指标只告诉你「锁抢不到」，不告诉你「锁被谁占了多久」。
+     * 没有这个分布，批次 2（锁内远程调用外移）的收益无法证明，也无法判断改完之后是否真的降下来了。
+     * <p>
+     * {@code scene} 取锁名的方法段（如 {@code payCheck} / {@code alipayNotify} / {@code confirm}），
+     * 是有限枚举，不会造成时间线爆炸。
+     */
+    public static final String LOCK_HOLD_SECONDS = "ticketflow_lock_hold_seconds";
+    /** 指标标签名：锁场景（取锁名的方法段） */
+    public static final String SCENE = "scene";
+
+    /* ==================== 订单列表分页深度（keyset 改造触发条件） ==================== */
+
+    /**
+     * 订单列表查询的页码分桶计数，tags：{@link #PAGE_BUCKET}。
+     * <p>
+     * 现在 {@code selectList} 用 {@code limit offset, size} 深分页：分片广播下 offset 越大，
+     * 每张物理表都要先丢弃前 N 行。是否值得改成 keyset 分页，取决于「用户实际翻到多深」——
+     * 这个指标就是那个依据。分桶而不是精确页码：精确页码是无界标签。
+     * <p>
+     * 取值见 {@link #PAGE_BUCKET_1} … {@link #PAGE_BUCKET_DEEP}。
+     */
+    public static final String ORDER_LIST_PAGE_BUCKET = "ticketflow_order_list_page_bucket";
+    /** 指标标签名：页码分桶 */
+    public static final String PAGE_BUCKET = "bucket";
+    /** 第 1 页（绝大多数请求） */
+    public static final String PAGE_BUCKET_1 = "1";
+    /** 第 2~3 页 */
+    public static final String PAGE_BUCKET_2_3 = "2-3";
+    /** 第 4~5 页 */
+    public static final String PAGE_BUCKET_4_5 = "4-5";
+    /** 第 6~10 页 */
+    public static final String PAGE_BUCKET_6_10 = "6-10";
+    /** 第 10 页以上：深分页，keyset 改造的真正目标 */
+    public static final String PAGE_BUCKET_DEEP = "10+";
+
+    /* ==================== 节目维度 QPS（单 slot 容量决策依据） ==================== */
+
+    /**
+     * 按节目统计的下单请求量（Counter），tags：{@link #PROGRAM}。
+     * <p>
+     * <b>基数保护</b>：programId 本身是无界标签，直接打上去会让 Prometheus 时间线爆炸
+     * （这也是其它指标刻意不带 programId 的原因）。这里用
+     * {@code ProgramQpsMeter} 做进程内 top-N 聚合：只把当前窗口内请求量最高的 N 个节目
+     * 暴露成标签，其余全部归入 {@code other}。这样标签基数被硬性封在 N+1 个，
+     * 又能回答「是不是某一个节目把单个分片打满了」这个问题。
+     * <p>
+     * 它对应的决策：单 slot 分桶 / 本地库存段改造是否值得做。
+     */
+    public static final String PROGRAM_SLOT_QPS = "ticketflow_program_slot_qps";
+    /** 指标标签名：节目 id（top-N，其余为 other） */
+    public static final String PROGRAM = "program";
+    /** 未进入 top-N 的节目统一归到这个标签值 */
+    public static final String PROGRAM_OTHER = "other";
 }

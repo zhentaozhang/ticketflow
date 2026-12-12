@@ -19,6 +19,8 @@
 --- ARGV[6]: 座位/余票 hash 的有效期（秒），仅在新建 key 时补设
 --- ARGV[7]: 流水 hash 的有效期（秒），仅在新建 key 时补设
 --- ARGV[8]: orderNumber（锁座归属）
+--- ARGV[9]: 座位图版本号 key（选座页 If-None-Match 增量拉取用，可空）
+--- ARGV[10]: userId（写入流水，供孤儿锁座回收按用户反查订单；可空）
 ---
 --- 错误码：
 --- 40001 — 座位不存在
@@ -55,6 +57,8 @@ local ticket_user_id_list = cjson.decode(ARGV[3])
 local per_account_limit = ARGV[4] and tonumber(ARGV[4]) or 0
 local current_purchase_count = ARGV[5] and tonumber(ARGV[5]) or 0
 local order_number = ARGV[8]
+local seat_version_key = ARGV[9]
+local record_user_id = ARGV[10]
 
 if not order_number or order_number == '' or order_number == 'null' then
 	return string.format('{"%s": %d}', 'code', 40044)
@@ -109,6 +113,13 @@ end
 local purchase_seat_list = {}
 local ticket_category_record_list = {}
 
+-- 按票档记录本次涉及的三区 hash key（key 由调用方拼好，避免在脚本里重复 format）。
+-- 必须声明在 if (type == 1) 之外：第五阶段的 HDEL/HMSET 要用到它们，而 Lua 的 local
+-- 作用域只到所在的 if/do 块——写在块内、在块外读取会拿到 nil，表现为「余票已扣、
+-- 座位未迁移」后 redis.call('hdel', nil, ...) 抛错，订单侧看到的是建单失败。
+local no_sold_hash_by_category = {}
+local lock_hash_by_category = {}
+
 -- 请求内座位去重：同一座位出现两次会被计成两张票，流水里也会出现两条相同座位记录。
 local seen_seat_ids = {}
 
@@ -124,7 +135,14 @@ local lock_status = 2
 if (type == 1) then
 	if (per_account_limit > 0 and account_order_count_key and account_order_count_key ~= "#") then
 		local history_count_str = redis.call('get', account_order_count_key)
-		local history_count = history_count_str and tonumber(history_count_str) or 0
+		if not history_count_str then
+			-- 限购计数缺失不能降级为“0 历史订单”，否则缓存抖动会绕过限购。
+			return string.format('{"%s": %d}', 'code', 40039)
+		end
+		local history_count = tonumber(history_count_str)
+		if not history_count then
+			return string.format('{"%s": %d}', 'code', 40039)
+		end
 		if (history_count + current_purchase_count > per_account_limit) then
 			return string.format('{"%s": %d}', 'code', 50009)
 		end
@@ -148,8 +166,7 @@ if (type == 1) then
 		-- 但只有在同票档「锁定集合」也为空时才认作缓存未就绪——否则重建会用 DB 里的未售
 		-- 数据把「已锁定但还没支付」的座位复活（DB 尚未扣减），这是超卖。
 		if not remain_number_str then
-			local lock_hash_key_for_remain =
-				string.format(placeholder_seat_lock_hash_key, program_id, tostring(ticket_category_id))
+			local lock_hash_key_for_remain = ticket_count.seatLockHashKey
 			if (redis.call('exists', ticket_remain_number_hash_key) == 0
 				and redis.call('exists', lock_hash_key_for_remain) == 0) then
 				return string.format('{"%s": %d}', 'code', 40039)
@@ -238,6 +255,14 @@ if (type == 1) then
 				return string.format('{"%s": %d}', 'code', 40003)
 			end
 
+			-- 用请求 DTO 的字符串 ID 覆盖缓存 JSON 中可能已经损失精度的 number。
+			-- 这是 G1 的关键：后续所有 HSET/HMSET/流水都只使用 seat_dto 的字符串值。
+			seat_vo.id = id
+			seat_vo.programId = program_id
+			seat_vo.ticketCategoryId = seat_dto.ticketCategoryId
+			no_sold_hash_by_category[tostring(seat_dto.ticketCategoryId)] = seat_no_sold_hash_key
+			lock_hash_by_category[tostring(seat_dto.ticketCategoryId)] = seat_lock_hash_key
+
 			-- 校验通过，加入最终购买座位列表。
 			table.insert(purchase_seat_list, seat_vo)
 
@@ -261,14 +286,14 @@ if (type == 1) then
 			end
 
 			for index3, ticket_category_record in pairs(ticket_category_record_list) do
-				if ticket_category_record.ticketCategoryId == seat_vo.ticketCategoryId then
+				if ticket_category_record.ticketCategoryId == seat_dto.ticketCategoryId then
 
 					if not ticket_category_record.seatRecordList then
 						ticket_category_record.seatRecordList = {}
 					end
 
 					local seat_record = {}
-					seat_record.ticketCategoryId = seat_vo.ticketCategoryId
+					seat_record.ticketCategoryId = seat_dto.ticketCategoryId
 					seat_record.seatId = id
 					seat_record.beforeStatus = seat_vo.sellStatus
 					seat_record.afterStatus = lock_status
@@ -354,18 +379,12 @@ end
 for ticket_category_id, seat_id_array in pairs(seat_id_list) do
 	redis.call(
 		'hdel',
-		string.format(
-			placeholder_seat_no_sold_hash_key,
-			program_id,
-			tostring(ticket_category_id)),
+		no_sold_hash_by_category[tostring(ticket_category_id)],
 		unpack(seat_id_array))
 end
 
 for ticket_category_id, seat_data_array in pairs(seat_data_list) do
-	local seat_lock_hash_key = string.format(
-		placeholder_seat_lock_hash_key,
-		program_id,
-		tostring(ticket_category_id))
+	local seat_lock_hash_key = lock_hash_by_category[tostring(ticket_category_id)]
 	redis.call('hmset', seat_lock_hash_key, unpack(seat_data_array))
 	for i = 1, #seat_data_array, 2 do
 		redis.call('hset', owner_hash_key, seat_data_array[i], order_number)
@@ -374,15 +393,34 @@ for ticket_category_id, seat_data_array in pairs(seat_data_list) do
 end
 apply_expire_if_absent(owner_hash_key, cache_expire_seconds)
 
+-- 座位图版本号：每次座位状态迁移都自增，选座页据此做 If-None-Match 增量拉取。
+-- 放在所有变更之后，保证版本号变化时数据一定已经可见。
+if seat_version_key and seat_version_key ~= '' and seat_version_key ~= 'null' then
+	-- 逐票档版本（精细失效）+ 节目级版本（选座页 ETag 一次读取即可覆盖全部票档）。
+	redis.call('incr', string.format(seat_version_key, program_id, 'all'))
+	apply_expire_if_absent(string.format(seat_version_key, program_id, 'all'), cache_expire_seconds)
+	for ticket_category_id in pairs(seat_data_list) do
+		local version_key = string.format(seat_version_key, program_id, ticket_category_id)
+		redis.call('incr', version_key)
+		apply_expire_if_absent(version_key, cache_expire_seconds)
+	end
+end
+
 -- 第六阶段：使用 Redis 服务端时间写入流水。
 -- 使用 Redis TIME，避免应用服务器之间存在时钟偏差。
 local time = redis.call("time")
 local currentTimeMillis =
 	(time[1] * 1000) + math.floor(time[2] / 1000)
 
+-- orderNumber / userId 一并落进流水：
+-- 进程在「Lua 成功 → 发 Kafka」之间被 kill 时，这条流水是唯一留下的痕迹。
+-- 没有 orderNumber 就无法反查订单是否存在，没有 userId 就无法走 user_id 索引点查
+-- （只有 orderNumber 时只能广播 16 张表）。两者都只是多写两个字段，不增加任何 Redis 命令。
 local purchase_record = {
 	recordType = record_type,
 	timestamp = currentTimeMillis,
+	orderNumber = order_number,
+	userId = record_user_id,
 	ticketCategoryRecordList = ticket_category_record_list
 }
 

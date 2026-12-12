@@ -18,6 +18,8 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.threadlocal.BaseParameterHolder;
 import com.ticketflow.threadlocal.RequestIdentity;
 import com.ticketflow.util.StringUtil;
@@ -30,8 +32,10 @@ import com.ticketflow.vo.TicketUserVo;
 import com.ticketflow.vo.UserAndTicketUserInfoVo;
 import com.ticketflow.vo.UserGetAndTicketUserListVo;
 import com.ticketflow.vo.UserInfoVo;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -60,6 +64,12 @@ public class OrderQueryService {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final UserClient userClient;
 
+    /**
+     * 指标可选注入：查询服务在部分测试上下文里没有 actuator，缺了它不能让整个上下文起不来。
+     */
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
     public List<OrderListVo> selectList(OrderListDto orderListDto) {
         Long queryUserId = resolveCurrentUserId(orderListDto.getUserId());
         int page = Objects.isNull(orderListDto.getPage()) || orderListDto.getPage() < 1
@@ -67,6 +77,10 @@ public class OrderQueryService {
         int size = Objects.isNull(orderListDto.getSize()) || orderListDto.getSize() < 1
                 ? ORDER_LIST_DEFAULT_PAGE_SIZE
                 : Math.min(orderListDto.getSize(), ORDER_LIST_MAX_PAGE_SIZE);
+        // 分页深度分桶：深分页（limit offset,size）在分片广播下每张物理表都要先丢弃前 N 行，
+        // 是否值得改 keyset 分页取决于"用户实际翻到多深"。打页码本身是无界标签，所以分桶。
+        BusinessMetrics.increment(meterRegistry, Metrics.ORDER_LIST_PAGE_BUCKET,
+                Metrics.PAGE_BUCKET, pageBucket(page));
         long offset = (long) (page - 1) * size;
         LambdaQueryWrapper<Order> orderLambdaQueryWrapper =
                 Wrappers.lambdaQuery(Order.class)
@@ -87,6 +101,41 @@ public class OrderQueryService {
             orderListVo.setTicketCount(countMap.get(orderListVo.getOrderNumber()));
         }
         return orderListVos;
+    }
+
+    /**
+     * 订单是否存在（内部接口，供 program-service 的孤儿锁座回收使用）。
+     * <p>
+     * 两个条件都是 {@code d_order} 的分片键，因此是单分片点查，不会广播 16 张表。
+     * 刻意不返回订单内容：调用方只需要一个布尔值，多查的字段都是无谓的读放大。
+     *
+     * @param orderExistsDto 用户 id + 订单号
+     * @return 是否存在
+     */
+    public Boolean exists(com.ticketflow.dto.OrderExistsDto orderExistsDto) {
+        Long count = orderMapper.selectCount(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getUserId, orderExistsDto.getUserId())
+                .eq(Order::getOrderNumber, orderExistsDto.getOrderNumber()));
+        return count != null && count > 0;
+    }
+
+    /**
+     * 页码 → 分桶标签。桶边界按"深分页是否开始变痛"划，而不是等宽。
+     */
+    private static String pageBucket(int page) {
+        if (page <= 1) {
+            return Metrics.PAGE_BUCKET_1;
+        }
+        if (page <= 3) {
+            return Metrics.PAGE_BUCKET_2_3;
+        }
+        if (page <= 5) {
+            return Metrics.PAGE_BUCKET_4_5;
+        }
+        if (page <= 10) {
+            return Metrics.PAGE_BUCKET_6_10;
+        }
+        return Metrics.PAGE_BUCKET_DEEP;
     }
 
     public OrderGetVo get(OrderGetDto orderGetDto) {

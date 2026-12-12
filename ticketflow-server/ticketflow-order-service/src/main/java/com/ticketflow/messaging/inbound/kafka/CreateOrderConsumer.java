@@ -87,13 +87,13 @@ public class CreateOrderConsumer {
      * （见 {@code CreateOrderConsumerTest#重试上限必须小于消费端丢弃闸}）。
      * 以前它是 {@code public static Long}——既能被外部改、又不是常量语义。
      */
-    static final long MESSAGE_DELAY_TIME = 60000L;
+    static final long MESSAGE_DELAY_TIME = 20000L;
 
     /**
      * 运行期生效的丢弃闸时长，默认与 {@link #MESSAGE_DELAY_TIME} 一致。
      * <p>
      * 做成可配置是为了压测：并发上调后要观察的是"消费端追赶能力"，
-     * 而不是"60 秒硬闸一到就批量丢弃"。调大它只会放宽丢弃窗口，
+     * 而不是"20 秒硬闸一到就批量丢弃"。调大它只会放宽丢弃窗口，
      * 不会改变落库语义；调小则更快暴露消费积压。
      * 约束：必须大于 {@code OrderKafkaErrorHandlerConfig.RETRY_MAX_ELAPSED_MS}，
      * 否则重试本身就会把消息拖过闸（由单测 {@code CreateOrderConsumerTest} 守住默认值）。
@@ -136,7 +136,7 @@ public class CreateOrderConsumer {
         BusinessMetrics.recordSeconds(meterRegistry, Metrics.ORDER_CREATE_DELAY_SECONDS,
                 delayTime / 1000.0d, Metrics.VERSION, versionTag);
 
-        // 超过丢弃闸（默认 60s，可配 ticketflow.order.message-delay-time-ms）的消息视为超时
+        // 超过丢弃闸（默认 20s，可配 ticketflow.order.message-delay-time-ms）的消息视为超时
         // → 丢入 DISCARD_ORDER（Redis list）用于后续对账分析 + Prometheus 计数
         if (delayTime > messageDelayTimeMs) {
             Map<Long, List<OrderTicketUserCreateDto>> orderTicketUserSeatList =

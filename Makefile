@@ -6,6 +6,9 @@
 #   make images                    只打包 + 构建镜像，不启动
 #   make down / ps / logs          容器停止 / 状态 / 日志（logs 需 SVC=xxx）
 #   make build / test / itest      后端打包 / 单测 / 集成测试
+#
+# 注意：本地必须用 JDK 25（POM 里有 enforcer 卡版本）。多 JDK 机器：
+#   export JAVA_HOME=$(/usr/libexec/java_home -v 25)
 #   make ci                        本地等价 CI（单测 + 集成）
 # =============================================================================
 SHELL := /bin/bash

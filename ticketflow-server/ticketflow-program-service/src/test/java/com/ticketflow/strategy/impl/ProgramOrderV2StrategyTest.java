@@ -4,9 +4,11 @@ import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.composite.CompositeContainer;
 import com.ticketflow.service.domain.LockTask;
+import com.ticketflow.service.OrderRequestIdempotencyService;
 import com.ticketflow.service.ProgramOrderService;
 import com.ticketflow.service.domain.CreateOrderTemporaryData;
 import com.ticketflow.strategy.BaseProgramOrder;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -45,10 +47,26 @@ class ProgramOrderV2StrategyTest {
     @Mock
     private CompositeContainer compositeContainer;
 
+    @Mock
+    private OrderRequestIdempotencyService orderRequestIdempotencyService;
+
+    @Mock
+    private com.ticketflow.observability.ProgramQpsMeter programQpsMeter;
+
     @InjectMocks
     private ProgramOrderV2Strategy programOrderV2Strategy;
 
     private static final String ORDER_NUMBER = "1001";
+
+    /**
+     * 幂等闸默认透传：本类测的是「幂等闸之后」的编排顺序。
+     * 幂等本身的语义（命中返回原单号、失败释放键）由 OrderRequestIdempotencyServiceTest 覆盖。
+     */
+    @BeforeEach
+    void passThroughIdempotency() {
+        when(orderRequestIdempotencyService.execute(any(), any(), any()))
+                .thenAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(2)).get());
+    }
 
     @Test
     void 缓存预热必须先于本地锁执行() {

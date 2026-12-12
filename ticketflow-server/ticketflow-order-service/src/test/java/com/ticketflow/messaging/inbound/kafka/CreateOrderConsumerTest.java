@@ -166,7 +166,7 @@ class CreateOrderConsumerTest {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
         createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
 
-        // 消费延迟是“离 60 秒丢弃闸还有多远”的直接度量
+        // 消费延迟是“离 20 秒丢弃闸还有多远”的直接度量
         verify(meterRegistry).timer(eq(Metrics.ORDER_CREATE_DELAY_SECONDS), eq(Metrics.VERSION), anyString());
     }
 

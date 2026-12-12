@@ -8,7 +8,9 @@ import com.ticketflow.redisson.lockinfo.impl.ServiceLockInfoHandle;
 import com.ticketflow.redisson.servicelock.aspect.ServiceLockAspect;
 import com.ticketflow.redisson.servicelock.factory.ServiceLockFactory;
 import com.ticketflow.redisson.util.ServiceLockTool;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.redisson.api.RedissonClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -33,9 +35,15 @@ public class ServiceLockAutoConfiguration {
         return new ServiceLockFactory(manageLocker);
     }
 
+    /**
+     * 锁切面。MeterRegistry 用 ObjectProvider 注入：锁框架被所有服务共用，
+     * 而个别服务/测试上下文可能没有 actuator，缺了它不能让整个容器起不来。
+     */
     @Bean
-    public ServiceLockAspect serviceLockAspect(LockInfoHandleFactory lockInfoHandleFactory, ServiceLockFactory serviceLockFactory) {
-        return new ServiceLockAspect(lockInfoHandleFactory, serviceLockFactory);
+    public ServiceLockAspect serviceLockAspect(LockInfoHandleFactory lockInfoHandleFactory,
+                                               ServiceLockFactory serviceLockFactory,
+                                               ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        return new ServiceLockAspect(lockInfoHandleFactory, serviceLockFactory, meterRegistryProvider);
     }
 
     @Bean

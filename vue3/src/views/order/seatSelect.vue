@@ -69,6 +69,8 @@ const seatData = ref({
   priceList: [] as Array<string | number>,
   seatVoMap: {} as Record<string, Seat[]>,
 })
+/** 服务端座位图版本：回传后若未变更，服务端只回 notModified，不传座位体 */
+const seatVersion = ref('')
 const loading = ref(false)
 
 /** 限购张数跟随节目详情，接口没下发时才退回默认 6 */
@@ -91,11 +93,22 @@ function onPickSeat(seat: Seat): void {
 async function fetchSeatData(): Promise<void> {
   loading.value = true
   try {
-    const response = await getSeatList({ programId: detailList.value.id ?? '' })
+    // 首屏不带 rowCodes：此时还不知道场馆有多少排。
+    // 拿到整场座位后，useSeatMap 会按排聚合，可视区域之外的排不渲染；
+    // 后续刷新（轮询/返回本页）带 seatVersion，版本没变服务端直接回 notModified。
+    const response = await getSeatList({
+      programId: detailList.value.id ?? '',
+      seatVersion: seatVersion.value || undefined,
+    })
     if (isSuccessResponse(response) && response.data) {
+      const data = response.data
+      seatVersion.value = data.seatVersion ?? seatVersion.value
+      // 版本未变：服务端没传座位体，沿用本地那份，别把页面清空
+      if (data.notModified) {
+        return
+      }
       // 逐字段归一：接口里 programId/price 等是 string | number，
       // 本地 state 用固定形状，避免把 undefined 带进模板渲染成 "undefined"
-      const data = response.data
       seatData.value = {
         showTime: data.showTime ?? '',
         showWeekTime: data.showWeekTime ?? '',

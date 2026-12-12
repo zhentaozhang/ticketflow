@@ -32,7 +32,21 @@ public class SeatController {
     @Operation(summary = "查询座位相关信息")
     @PostMapping(value = "/relate/info")
     public ApiResponse<SeatRelateInfoVo> relateInfo(@Valid @RequestBody SeatListDto seatListDto) {
-        return ApiResponse.ok(seatService.relateInfo(resolveProgram(seatListDto.getProgramId()), seatListDto));
+        ProgramVo programVo = resolveProgram(seatListDto.getProgramId());
+        // 版本一致：直接告诉前端「沿用本地那份」，不读 Redis、不传座位体。
+        // 选座页刷新/来回切换时这一步能省掉整张座位图的传输与反序列化。
+        String requestedVersion = seatListDto.getSeatVersion();
+        if (requestedVersion != null && !requestedVersion.isEmpty()) {
+            String currentVersion = seatService.getSeatVersion(programVo.getId());
+            if (currentVersion != null && currentVersion.equals(requestedVersion)) {
+                SeatRelateInfoVo notModified = new SeatRelateInfoVo();
+                notModified.setProgramId(programVo.getId());
+                notModified.setSeatVersion(currentVersion);
+                notModified.setNotModified(Boolean.TRUE);
+                return ApiResponse.ok(notModified);
+            }
+        }
+        return ApiResponse.ok(seatService.relateInfo(programVo, seatListDto));
     }
 
     /**

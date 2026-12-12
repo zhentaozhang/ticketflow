@@ -68,19 +68,16 @@ public class CreateOrderDiscardRecorder implements ConsumerRecordRecoverer {
             log.error("写入 DISCARD_ORDER Redis 失败，转 Kafka 丢弃死信 orderNumber : {}",
                     orderCreateMq.getOrderNumber(), e);
         }
-        try {
-            kafkaTemplate.send(SpringUtil.getPrefixDistinctionName() + "-" + discardDlqTopic,
-                            String.valueOf(orderCreateMq.getOrderNumber()), JSON.toJSONString(discardOrder))
-                    .get(3, TimeUnit.SECONDS);
+        if (redisWritten) {
+            // Redis 已留痕：DLQ 只是副本，异步发。以前在这里 get(3s) 同步等待，
+            // 批量丢弃时每条消息都要阻塞消费线程最多 3 秒，48 个并发消费线程会被全部拖住，
+            // 反而让积压进一步恶化。发失败只记指标，不改变"已留痕"这个事实。
+            sendDlqAsync(orderCreateMq, discardOrder);
             kafkaWritten = true;
-        } catch (Exception e) {
-            if (!redisWritten) {
-                log.error("DISCARD_ORDER Redis 与 Kafka DLQ 均写入失败，消息可能丢失 orderNumber : {}",
-                        orderCreateMq.getOrderNumber(), e);
-            } else {
-                log.warn("DISCARD_ORDER Kafka DLQ 写入失败，但 Redis 已留痕 orderNumber : {}",
-                        orderCreateMq.getOrderNumber(), e);
-            }
+        } else {
+            // Redis 写失败：DLQ 是唯一的留痕出口，必须同步确认。
+            // 这里的 3 秒等待是保底代价——只有在 Redis 不可用时才付。
+            kafkaWritten = sendDlqBlocking(orderCreateMq, discardOrder);
         }
         boolean durable = redisWritten || kafkaWritten;
         if (!durable) {
@@ -93,6 +90,43 @@ public class CreateOrderDiscardRecorder implements ConsumerRecordRecoverer {
                         Metrics.REASON, reasonMetric(reason))
                 .increment();
         return durable;
+    }
+
+    /**
+     * 异步发 DLQ 副本。Redis 已经留痕，这里失败不影响正确性。
+     */
+    private void sendDlqAsync(OrderCreateMq orderCreateMq, DiscardOrder discardOrder) {
+        try {
+            kafkaTemplate.send(SpringUtil.getPrefixDistinctionName() + "-" + discardDlqTopic,
+                    String.valueOf(orderCreateMq.getOrderNumber()), JSON.toJSONString(discardOrder))
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            log.warn("DISCARD_ORDER Kafka DLQ 异步写入失败，Redis 已留痕 orderNumber : {}",
+                                    orderCreateMq.getOrderNumber(), ex);
+                        }
+                    });
+        } catch (Exception e) {
+            log.warn("DISCARD_ORDER Kafka DLQ 提交失败，Redis 已留痕 orderNumber : {}",
+                    orderCreateMq.getOrderNumber(), e);
+        }
+    }
+
+    /**
+     * 同步发 DLQ：Redis 写失败时它是唯一留痕出口，必须等到确认。
+     *
+     * @return 是否写入成功
+     */
+    private boolean sendDlqBlocking(OrderCreateMq orderCreateMq, DiscardOrder discardOrder) {
+        try {
+            kafkaTemplate.send(SpringUtil.getPrefixDistinctionName() + "-" + discardDlqTopic,
+                            String.valueOf(orderCreateMq.getOrderNumber()), JSON.toJSONString(discardOrder))
+                    .get(3, TimeUnit.SECONDS);
+            return true;
+        } catch (Exception e) {
+            log.error("DISCARD_ORDER Redis 与 Kafka DLQ 均写入失败，消息可能丢失 orderNumber : {}",
+                    orderCreateMq.getOrderNumber(), e);
+            return false;
+        }
     }
 
     private void markProgramReconciliationDirty(Long programId) {

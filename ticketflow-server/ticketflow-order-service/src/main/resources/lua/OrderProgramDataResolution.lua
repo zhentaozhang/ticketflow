@@ -13,6 +13,7 @@
 --- ARGV[5]: 座位/余票 hash 有效期（秒）
 --- ARGV[6]: 流水 hash 有效期（秒）
 --- ARGV[7]: orderNumber（锁座归属）
+--- ARGV[8]: 座位图版本号 key 模板（含 %s/%s，分别填 programId/ticketCategoryId，可空）
 ---
 --- 关键约束：
 --- 1) 支付/未支付取消必须校验 owner hash，只有仍归属当前 orderNumber 的座位才允许迁移；
@@ -33,6 +34,7 @@ local seat_id_and_ticket_user_id_domain_list = cjson.decode(ARGV[4])
 local cache_expire_seconds = tonumber(ARGV[5]) or 1800
 local record_expire_seconds = tonumber(ARGV[6]) or 604800
 local order_number = ARGV[7]
+local seat_version_key_template = ARGV[8]
 
 if cache_expire_seconds <= 0 then
     cache_expire_seconds = 1800
@@ -50,12 +52,28 @@ local function apply_expire_if_absent(hash_key, expire_seconds)
     end
 end
 
+-- 座位图版本号自增：支付/取消/退款都会让座位在三区之间迁移，
+-- 不 bump 的话选座页的 If-None-Match 会一直 304，用户看到的是旧座位图。
+local function bump_seat_version(ticket_category_id)
+    if not seat_version_key_template or seat_version_key_template == '' then
+        return
+    end
+    -- 节目级版本（选座页 ETag）与票档级版本一起自增。
+    local program_version_key = string.format(seat_version_key_template, program_id, 'all')
+    redis.call('incr', program_version_key)
+    apply_expire_if_absent(program_version_key, cache_expire_seconds)
+    local version_key = string.format(seat_version_key_template, program_id, ticket_category_id)
+    redis.call('incr', version_key)
+    apply_expire_if_absent(version_key, cache_expire_seconds)
+end
+
 local owner_key = string.format(owner_key_template, program_id)
 --- 退款源区是 SOLD，其余支付/取消的源区都是 LOCK。
 local source_is_sold = operate_status == 4
 local lock_status = source_is_sold and 3 or 2
 local released_count_by_category = {}
 local seat_records_by_category = {}
+local moved_category_keys = {}
 local ticket_user_by_seat = {}
 for _, item in ipairs(seat_id_and_ticket_user_id_domain_list or {}) do
     if item.seatId ~= nil then
@@ -100,6 +118,8 @@ for _, add_seat_data in ipairs(add_seat_data_json_array) do
                 released_count_by_category[category_key] =
                     (released_count_by_category[category_key] or 0) + 1
             end
+            -- 只要座位真的发生了迁移（无论迁到哪一区），版本号就要变。
+            moved_category_keys[category_key] = seat_object.ticketCategoryId
 
             if already_in_target == 0 then
                 local seat_record = {
@@ -158,6 +178,10 @@ for _, ticket_category in ipairs(ticket_category_list) do
         changeAmount = change_amount,
         seatRecordList = seat_records_by_category[category_key] or {}
     }
+end
+
+for _, ticket_category_id in pairs(moved_category_keys) do
+    bump_seat_version(ticket_category_id)
 end
 
 local time = redis.call('time')

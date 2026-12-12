@@ -57,6 +57,8 @@ public class InternalAccessFilter implements WebFilter {
             // 对外统一封死，V2 是唯一入口；保留策略 Bean 是给运维内部手工降级用的。
             "/program/order/create/v1",
             "/order/account/order/count",
+            // 孤儿锁座回收的存在性查询：只给 program-service 内部用，外部调用等于把订单表当探测靶子
+            "/order/interior/",
             "/user/get/user/ticket/list"
     );
 

@@ -20,6 +20,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -51,6 +52,8 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     private static final long RESULT_INVALID_ARGS = -1L;
     private static final long WARN_INTERVAL_MS = 5000L;
     private static final String COUNTER_NAME = "ticketflow_gateway_distributed_rate_limit_total";
+    private static final String ROUTE_COUNTER_NAME =
+            "ticketflow_gateway_distributed_rate_limit_route_total";
 
     private final RedisCache redisCache;
     private final DefaultRedisScript<Long> script;
@@ -62,6 +65,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     private final Counter allowedCounter;
     private final Counter rejectedCounter;
     private final Counter fallbackCounter;
+    private final MeterRegistry meterRegistry;
     private final AtomicLong lastWarnMs = new AtomicLong();
 
     public DistributedRateLimitFilter(RedisCache redisCache, RateLimiterProperty property,
@@ -86,6 +90,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
         this.allowedCounter = counter(meterRegistry, "allowed");
         this.rejectedCounter = counter(meterRegistry, "rejected");
         this.fallbackCounter = counter(meterRegistry, "fallback");
+        this.meterRegistry = meterRegistry;
         log.info("[distributed-rate-limit] enabled: qps={}, burst={}, key={}, routes={}",
                 replenishRate, burstCapacity, bucketKey, routeBuckets.size());
     }
@@ -101,6 +106,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
             if (result == RESULT_REJECTED) {
                 rejectedCounter.increment();
                 if (routeBucket != null) {
+                    routeCounter("rejected", routeBucket.name).increment();
                     log.debug("[distributed-rate-limit] route rejected path={}, key={}",
                             path, routeBucket.key);
                 }
@@ -109,6 +115,9 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
             }
             if (result == RESULT_ALLOWED) {
                 allowedCounter.increment();
+                if (routeBucket != null) {
+                    routeCounter("allowed", routeBucket.name).increment();
+                }
             } else {
                 fallbackCounter.increment();
             }
@@ -130,17 +139,19 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     }
 
     private Long tryAcquire(RouteBucket routeBucket) {
-        Long globalResult = acquire(bucketKey, replenishRate, burstCapacity);
-        if (globalResult != RESULT_ALLOWED || routeBucket == null) {
-            return globalResult;
+        List<String> args = new ArrayList<>(8);
+        args.add(String.valueOf(System.currentTimeMillis()));
+        args.add("1");
+        args.add("global");
+        args.add(String.valueOf(replenishRate));
+        args.add(String.valueOf(burstCapacity));
+        if (routeBucket != null) {
+            args.add(routeBucket.name);
+            args.add(String.valueOf(routeBucket.replenishRate));
+            args.add(String.valueOf(routeBucket.burstCapacity));
         }
-        return acquire(routeBucket.key, routeBucket.replenishRate, routeBucket.burstCapacity);
-    }
-
-    private Long acquire(String key, int qps, int burst) {
-        Object raw = redisCache.executeScript(script, Collections.singletonList(key),
-                String.valueOf(qps), String.valueOf(burst),
-                String.valueOf(System.currentTimeMillis()), "1");
+        Object raw = redisCache.executeScript(script, Collections.singletonList(bucketKey),
+                args.toArray());
         if (!(raw instanceof Number)) {
             warnFailOpen("Redis 限流脚本返回非数值结果：" + raw, null);
             return RESULT_FALLBACK;
@@ -182,7 +193,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
                             ? limit.getQps() : Math.max(limit.getQps(), limit.getBurst());
                     String keySuffix = limit.getKey() == null || limit.getKey().isBlank()
                             ? "route:" + limit.getPrefix() : limit.getKey().trim();
-                    return new RouteBucket(limit.getPrefix().trim(), bucketKey + ":" + keySuffix,
+                    return new RouteBucket(limit.getPrefix().trim(), keySuffix,
                             limit.getQps(), routeBurst);
                 })
                 .sorted(Comparator.comparingInt((RouteBucket bucket) -> bucket.prefix.length()).reversed())
@@ -192,13 +203,15 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     private static final class RouteBucket {
 
         private final String prefix;
+        private final String name;
         private final String key;
         private final int replenishRate;
         private final int burstCapacity;
 
-        private RouteBucket(String prefix, String key, int replenishRate, int burstCapacity) {
+        private RouteBucket(String prefix, String name, int replenishRate, int burstCapacity) {
             this.prefix = prefix;
-            this.key = key;
+            this.name = name;
+            this.key = "tokens:" + name;
             this.replenishRate = replenishRate;
             this.burstCapacity = burstCapacity;
         }
@@ -222,6 +235,14 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
                 .description("网关 Redis 分布式限流判定次数")
                 .tag("result", result)
                 .register(registry);
+    }
+
+    private Counter routeCounter(String result, String route) {
+        return Counter.builder(ROUTE_COUNTER_NAME)
+                .description("网关按路由分布式限流判定次数")
+                .tag("result", result)
+                .tag("route", route)
+                .register(meterRegistry);
     }
 
     @Override

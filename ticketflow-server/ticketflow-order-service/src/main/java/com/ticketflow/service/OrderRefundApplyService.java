@@ -193,6 +193,7 @@ public class OrderRefundApplyService {
         }
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_APPROVED);
+        // 渠道退款在订单锁之外发起：driveRefund 的幂等键是 refund-apply:{applyNo}，重复调用不会退两次
         executeRefund(apply, order);
         // 同步确认一次：渠道同步返回成功时立即收尾，未确认则留给定时任务
         return confirm(apply.getApplyNo());
@@ -200,42 +201,67 @@ public class OrderRefundApplyService {
 
     /**
      * 对退款中的申请确认渠道结果。审批后立即调用一次，定时任务也会持续重试。
+     * <p>
+     * <b>远程调用全部在锁外</b>：
+     * <ol>
+     *   <li>无锁读申请单 + 订单，判断是否真的还在退款中；</li>
+     *   <li><b>锁外</b> {@code queryRefundStatus}（渠道查询，数百毫秒起）与 {@code driveRefund}
+     *       （渠道退款，幂等键 {@code refund-apply:{applyNo}}）；</li>
+     *   <li>需要落状态时才进锁，锁内只做 {@code settlePaidRefund} / {@code revertOrderToPay} /
+     *       {@code markApply*}，并在锁内重读确认状态没被别人改掉。</li>
+     * </ol>
+     * 以前整段包在订单锁里，渠道一慢就把支付回调、取消、其它实例的确认全部堵住——
+     * 而确认任务本身是每分钟批量跑的，一次抖动就能让锁排队排满。
      */
     public RefundApplyVo confirm(Long applyNo) {
         OrderRefundApply apply = reload(applyNo);
         if (Objects.isNull(apply) || !Objects.equals(apply.getApplyStatus(), RefundApplyStatus.REFUNDING.getCode())) {
             return Objects.isNull(apply) ? null : toVo(apply);
         }
+        Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getOrderNumber, apply.getOrderNumber()));
+        if (Objects.isNull(order)) {
+            return toVo(apply);
+        }
+        // 终态分支不需要锁：它们只是把申请单补成与订单一致
+        if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
+            markApplyFailed(apply, "订单已回退到已支付");
+            return toVo(reload(applyNo));
+        }
+        if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
+            markApplySuccess(apply);
+            return toVo(reload(applyNo));
+        }
+        if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
+            return toVo(apply);
+        }
+
+        // 锁外查渠道 + 必要时重新驱动退款（幂等键保证不会重复退）
+        int refundStatus = queryRefundStatus(order, apply);
+        if (refundStatus == -1) {
+            driveRefund(apply, order);
+            return toVo(reload(applyNo));
+        }
+        if (refundStatus != 2 && refundStatus != 3) {
+            // 处理中 / 查询未知：什么都不改，等下一轮
+            return toVo(reload(applyNo));
+        }
+
         RLock orderLock = lockOrder(apply.getOrderNumber());
         try {
-            Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+            // 锁内重读：渠道查询那几百毫秒里订单可能已被回调或另一实例推进
+            Order latest = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                     .eq(Order::getOrderNumber, apply.getOrderNumber()));
-            if (Objects.isNull(order)) {
-                return toVo(apply);
-            }
-            if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
-                // 渠道明确失败后订单已回退到已支付；申请单同步置失败，允许重新申请
-                markApplyFailed(apply, "订单已回退到已支付");
+            if (Objects.isNull(latest)
+                    || !Objects.equals(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
                 return toVo(reload(applyNo));
             }
-            if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
-                // 订单已退单但申请单状态没跟上（上次收尾在两步之间失败）：补齐申请单终态
-                markApplySuccess(apply);
-                return toVo(reload(applyNo));
-            }
-            if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
-                return toVo(apply);
-            }
-            int refundStatus = queryRefundStatus(order, apply);
-            if (refundStatus == -1) {
-                // 渠道侧没有退款单：上一次发起失败（网络/超时）。同一幂等键重新驱动，不会重复退款。
-                driveRefund(apply, order);
-            } else if (refundStatus == 2) {
-                if (paidRefundSettleService.settlePaidRefund(order)) {
+            if (refundStatus == 2) {
+                if (paidRefundSettleService.settlePaidRefund(latest)) {
                     markApplySuccess(apply);
                 }
-            } else if (refundStatus == 3) {
-                revertOrderToPay(order, apply);
+            } else {
+                revertOrderToPay(latest, apply);
             }
             return toVo(reload(applyNo));
         } finally {

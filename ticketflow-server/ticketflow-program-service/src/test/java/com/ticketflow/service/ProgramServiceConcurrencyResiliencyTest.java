@@ -96,13 +96,17 @@ class ProgramServiceConcurrencyResiliencyTest {
                 programMapper, ticketCategoryMapper, seatMapper, redisCache,
                 mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
                 localCacheProgramShowTime, localCacheTicketCategory);
+        ProgramInventoryService inventoryService = new ProgramInventoryService(
+                seatMapper, ticketCategoryMapper,
+                mock(com.ticketflow.mapper.OrderLockRecordMapper.class), redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class),
                 mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), ticketCategoryMapper,
-                seatMapper, mock(com.ticketflow.mapper.OrderLockRecordMapper.class), baseDataClient,
+                baseDataClient,
                 mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class),
                 serviceLockTool, localCacheProgram, localCacheProgramGroup,
-                mock(LocalCacheProgramCategory.class), mock(CompositeContainer.class), cacheInvalidationService);
+                mock(LocalCacheProgramCategory.class), mock(CompositeContainer.class), cacheInvalidationService,
+                inventoryService);
     }
 
     @Test

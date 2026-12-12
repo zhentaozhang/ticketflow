@@ -291,6 +291,9 @@ function buildOrderParams(): Record<string, unknown> {
     programId: detailList.value.id,
     // 下单用户身份由网关按登录态注入，前端不再传 userId，避免越权替他人下单
     ticketUserIdList: ticketUserIdArr.value,
+    // 幂等键：一次「下单意图」一个，重试复用同一个。
+    // 服务端据此返回同一个订单号——否则双击/超时重发就是两张真实订单（两张票、两次扣款）。
+    requestId: submitRequestId,
   }
 
   if (isChooseSeat.value && selectedSeatsData.value.length > 0) {
@@ -317,6 +320,26 @@ function retryAsyncOrder() {
 }
 
 let lastSubmitTime = 0
+
+/**
+ * 本次「下单意图」的幂等键。
+ *
+ * 生命周期刻意是「一次意图」而不是「一次点击」：
+ * - 首次提交时生成；
+ * - 提交失败（弹窗让用户重试）时**保留**，用户点「重新提交」带同一个 id 重试 → 服务端幂等；
+ * - 成功拿到订单号后清空，下一次下单是新的意图。
+ * 如果每次点击都换新 id，幂等就完全失效了。
+ */
+let submitRequestId = createRequestId()
+
+function createRequestId(): string {
+  const cryptoObj = globalThis.crypto
+  if (cryptoObj && typeof cryptoObj.randomUUID === 'function') {
+    return cryptoObj.randomUUID()
+  }
+  // 老浏览器/非安全上下文兜底：时间戳 + 随机数，够唯一即可
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
 
 function submitOrder() {
   if (submitLoading.value) {
@@ -352,6 +375,8 @@ function submitOrder() {
   dialogVisible.value = true
   orderCreateV2Api(orderCreateParams).then((response) => {
     if (isSuccessResponse(response) && response.data != null) {
+      // 成功受理：这次意图结束，下一次下单换新的幂等键
+      submitRequestId = createRequestId()
       startPolling(response.data, Date.now())
     } else {
       // 不提供同步回落：过载时同步链路会被进一步打垮，形成雪崩正反馈。

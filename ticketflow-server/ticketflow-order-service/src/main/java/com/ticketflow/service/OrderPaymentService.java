@@ -21,7 +21,6 @@ import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.servicelock.LockType;
-import com.ticketflow.redisson.servicelock.annotion.ServiceLock;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.request.CustomizeRequestWrapper;
 import com.ticketflow.util.DateUtils;
@@ -58,6 +57,8 @@ import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_L
 public class OrderPaymentService {
 
     private static final long ORDER_LOCK_WAIT_SECONDS = 3L;
+    /** 发起支付沿用原注解的等待上限，避免锁超时语义变化。 */
+    private static final long PAY_LOCK_WAIT_SECONDS = 10L;
 
     private final OrderMapper orderMapper;
     private final OrderQueryService orderQueryService;
@@ -69,11 +70,38 @@ public class OrderPaymentService {
     private final MeterRegistry meterRegistry;
 
     /**
-     * 发起支付，与 cancel / payCheck 共用同一把订单锁。
+     * 发起支付：锁内只做订单校验和渠道类型落库，渠道调用移到锁外。
+     * <p>
+     * 渠道调用可能持续数百毫秒到数秒，放在订单锁内会把 cancel / payCheck 一起堵住。
+     * 释放锁后如果订单被取消，支付回调会走既有的“已取消订单 → 自动退款”路径；
+     * pay-service 自己仍以 outOrderNo 加锁，重复调起不会产生两笔成功账单。
      */
-    @ServiceLock(name = UPDATE_ORDER_STATUS_LOCK, keys = {"#orderPayDto.orderNumber"})
     public String pay(OrderPayDto orderPayDto) {
         Long orderNumber = orderPayDto.getOrderNumber();
+        RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
+                new String[]{String.valueOf(orderNumber)});
+        PayDto payDto;
+        if (!tryLockOrderLock(lock, String.valueOf(orderNumber), PAY_LOCK_WAIT_SECONDS)) {
+            throw new IllegalStateException("获取订单支付锁失败，请稍后重试");
+        }
+        try {
+            payDto = preparePay(orderPayDto, orderNumber);
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+        ApiResponse<String> payResponse = payClient.commonPay(payDto);
+        if (!Objects.equals(payResponse.getCode(), BaseCode.SUCCESS.getCode())) {
+            throw new TicketFlowFrameException(payResponse);
+        }
+        return payResponse.getData();
+    }
+
+    /**
+     * 支付锁内的校验/落库段；不包含任何远程渠道调用。
+     */
+    private PayDto preparePay(OrderPayDto orderPayDto, Long orderNumber) {
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderNumber, orderNumber));
         if (Objects.isNull(order)) {
@@ -109,12 +137,7 @@ public class OrderPaymentService {
                         orderPayDto.getChannel(), e);
             }
         }
-        PayDto payDto = getPayDto(orderPayDto, orderNumber);
-        ApiResponse<String> payResponse = payClient.commonPay(payDto);
-        if (!Objects.equals(payResponse.getCode(), BaseCode.SUCCESS.getCode())) {
-            throw new TicketFlowFrameException(payResponse);
-        }
-        return payResponse.getData();
+        return getPayDto(orderPayDto, orderNumber);
     }
 
     private PayDto getPayDto(OrderPayDto orderPayDto, Long orderNumber) {
@@ -131,9 +154,21 @@ public class OrderPaymentService {
     }
 
     /**
-     * 支付后订单检查，以订单编号加锁，防止多次更新。
+     * 支付后订单检查。
+     * <p>
+     * <b>为什么不再用 {@code @ServiceLock} 包整个方法</b>：渠道查询（{@code tradeCheck}）是一次
+     * 数百毫秒到数秒的远程调用，放在订单锁内会把 cancel / 回调 / 其它实例的 payCheck 全部堵住。
+     * 锁只用来降冲突，真正的正确性来自"锁内重读 + 状态机校验 + 条件更新"——这三步一步都不能省。
+     * <p>
+     * 顺序：
+     * <ol>
+     *   <li><b>无锁</b>读订单，终态（退款中/已取消）直接返回，不必进锁；</li>
+     *   <li><b>锁外</b>查渠道；</li>
+     *   <li>需要落状态时才进锁，锁内<b>重读</b>订单、校验状态机、再做条件更新；</li>
+     *   <li>锁内重读发现状态已被别人改掉，按数据库最新状态回显（并发仲裁）。</li>
+     * </ol>
+     * 这样渠道慢的时候，锁持有时间从"渠道耗时"降到"一次重读 + 一次 UPDATE"。
      */
-    @ServiceLock(name = UPDATE_ORDER_STATUS_LOCK, keys = {"#orderPayCheckDto.orderNumber"})
     public OrderPayCheckVo payCheck(OrderPayCheckDto orderPayCheckDto) {
         OrderPayCheckVo orderPayCheckVo = new OrderPayCheckVo();
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
@@ -147,21 +182,13 @@ public class OrderPaymentService {
         if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
             return orderPayCheckVo;
         }
+        String channel = Optional.ofNullable(PayChannel.getRc(orderPayCheckDto.getPayChannelType()))
+                .map(PayChannel::getValue)
+                .orElseThrow(() -> new TicketFlowFrameException(BaseCode.PAY_CHANNEL_NOT_EXIST));
         if (Objects.equals(order.getOrderStatus(), OrderStatus.CANCEL.getCode())) {
-            String channel = Optional.ofNullable(PayChannel.getRc(orderPayCheckDto.getPayChannelType()))
-                    .map(PayChannel::getValue)
-                    .orElseThrow(() -> new TicketFlowFrameException(BaseCode.PAY_CHANNEL_NOT_EXIST));
-
-            TradeCheckDto tradeCheckDto = new TradeCheckDto();
-            tradeCheckDto.setOutTradeNo(String.valueOf(orderPayCheckDto.getOrderNumber()));
-            tradeCheckDto.setChannel(channel);
-            ApiResponse<TradeCheckVo> tradeCheckVoApiResponse = payClient.tradeCheck(tradeCheckDto);
-            boolean needRefund = Objects.equals(tradeCheckVoApiResponse.getCode(), BaseCode.SUCCESS.getCode())
-                    && Objects.nonNull(tradeCheckVoApiResponse.getData())
-                    && tradeCheckVoApiResponse.getData().isSuccess()
-                    && Objects.equals(tradeCheckVoApiResponse.getData().getPayBillStatus(),
-                    PayBillStatus.PAY.getCode());
-            if (needRefund && orderRefundService.refundClosedOrder(
+            // 已取消：查一眼渠道，收了钱就退款。refundClosedOrder 自带幂等键，可以完全放在锁外。
+            if (needRefundForClosedOrder(orderPayCheckDto, channel)
+                    && orderRefundService.refundClosedOrder(
                     String.valueOf(order.getOrderNumber()), order.getOrderPrice(), channel)) {
                 orderPayCheckVo.setOrderStatus(OrderStatus.REFUND.getCode());
                 orderPayCheckVo.setRefundOrderTime(DateUtils.now());
@@ -169,9 +196,38 @@ public class OrderPaymentService {
             return orderPayCheckVo;
         }
 
-        String channel = Optional.ofNullable(PayChannel.getRc(orderPayCheckDto.getPayChannelType()))
-                .map(PayChannel::getValue)
-                .orElseThrow(() -> new TicketFlowFrameException(BaseCode.PAY_CHANNEL_NOT_EXIST));
+        // 锁外查渠道：这是整个方法里最慢的一步，绝不能持有订单锁。
+        TradeCheckVo tradeCheckVo = queryTradeCheck(orderPayCheckDto, channel);
+        Integer payBillStatus = tradeCheckVo.getPayBillStatus();
+        if (Objects.equals(order.getOrderStatus(), payBillStatus)) {
+            return orderPayCheckVo;
+        }
+        if (Objects.equals(payBillStatus, PayBillStatus.PAY.getCode())) {
+            settleObservedOrderStatus(orderPayCheckVo, order.getOrderNumber(), OrderStatus.PAY, channel);
+        } else if (Objects.equals(payBillStatus, PayBillStatus.CANCEL.getCode())) {
+            settleObservedOrderStatus(orderPayCheckVo, order.getOrderNumber(), OrderStatus.CANCEL, channel);
+        }
+        return orderPayCheckVo;
+    }
+
+    /**
+     * 已取消订单是否需要退款：渠道确认收款才退。
+     */
+    private boolean needRefundForClosedOrder(OrderPayCheckDto orderPayCheckDto, String channel) {
+        TradeCheckDto tradeCheckDto = new TradeCheckDto();
+        tradeCheckDto.setOutTradeNo(String.valueOf(orderPayCheckDto.getOrderNumber()));
+        tradeCheckDto.setChannel(channel);
+        ApiResponse<TradeCheckVo> response = payClient.tradeCheck(tradeCheckDto);
+        return Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())
+                && Objects.nonNull(response.getData())
+                && response.getData().isSuccess()
+                && Objects.equals(response.getData().getPayBillStatus(), PayBillStatus.PAY.getCode());
+    }
+
+    /**
+     * 查询渠道交易状态并做基本校验（锁外调用）。
+     */
+    private TradeCheckVo queryTradeCheck(OrderPayCheckDto orderPayCheckDto, String channel) {
         TradeCheckDto tradeCheckDto = new TradeCheckDto();
         tradeCheckDto.setOutTradeNo(String.valueOf(orderPayCheckDto.getOrderNumber()));
         tradeCheckDto.setChannel(channel);
@@ -184,23 +240,54 @@ public class OrderPaymentService {
         if (!tradeCheckVo.isSuccess()) {
             throw new TicketFlowFrameException(BaseCode.PAY_TRADE_CHECK_ERROR);
         }
-        Integer payBillStatus = tradeCheckVo.getPayBillStatus();
-        if (!Objects.equals(order.getOrderStatus(), payBillStatus)) {
-            if (Objects.equals(payBillStatus, PayBillStatus.PAY.getCode())) {
-                settleObservedOrderStatus(orderPayCheckVo, order.getOrderNumber(), OrderStatus.PAY, channel);
-            } else if (Objects.equals(payBillStatus, PayBillStatus.CANCEL.getCode())) {
-                settleObservedOrderStatus(orderPayCheckVo, order.getOrderNumber(), OrderStatus.CANCEL, channel);
-            }
-        }
-        return orderPayCheckVo;
+        return tradeCheckVo;
     }
 
     /**
      * 视图不能比数据库超前：落库成功才更新视图，并发变更按数据库最新状态回显，执行失败如实报错。
+     * <p>
+     * 锁只覆盖"重读 + 状态机校验 + 条件更新"这一小段：渠道查询已经在锁外做完了。
+     * 重读是必需的——渠道查询那几百毫秒里，订单可能已经被回调或关单任务改掉，
+     * 直接按第一次读到的状态做迁移会撞上 {@code ORDER_STATUS_CHANGED}，把一次正常并发记成失败。
      */
     private void settleObservedOrderStatus(OrderPayCheckVo orderPayCheckVo, Long orderNumber,
                                            OrderStatus targetStatus, String channel) {
+        RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
+                new String[]{String.valueOf(orderNumber)});
+        if (!tryLockOrderLock(lock, String.valueOf(orderNumber), ORDER_LOCK_WAIT_SECONDS)) {
+            // 拿不到锁说明另一条流程正在改这笔订单：按数据库最新状态回显，不重试也不报错
+            BusinessMetrics.increment(meterRegistry, Metrics.ORDER_PAY_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_CONCURRENT);
+            settleWhenOrderStatusChanged(orderNumber, channel);
+            refreshOrderPayCheckVo(orderPayCheckVo, orderNumber);
+            return;
+        }
         try {
+            settleObservedOrderStatusInLock(orderPayCheckVo, orderNumber, targetStatus, channel);
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
+    private void settleObservedOrderStatusInLock(OrderPayCheckVo orderPayCheckVo, Long orderNumber,
+                                                 OrderStatus targetStatus, String channel) {
+        try {
+            // 锁内重读：以"现在的"状态为准，而不是渠道查询之前的那个快照
+            Order latest = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                    .eq(Order::getOrderNumber, orderNumber));
+            if (Objects.isNull(latest)) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
+            }
+            if (Objects.equals(latest.getOrderStatus(), targetStatus.getCode())) {
+                // 已经被别人改成目标状态：直接按数据库最新值回显，不再走一次必然失败的 CAS。
+                // 时间字段必须从 latest 取——视图不能凭空捏造一个"刚刚支付/刚刚取消"的时间。
+                refreshOrderPayCheckVo(orderPayCheckVo, orderNumber);
+                BusinessMetrics.increment(meterRegistry, Metrics.ORDER_PAY_CHECK_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_CONCURRENT);
+                return;
+            }
             orderLifecycleService.updateOrderRelatedData(orderNumber, targetStatus);
         } catch (Exception e) {
             if (isOrderStatusAlreadyChanged(e)) {
@@ -309,7 +396,7 @@ public class OrderPaymentService {
 
         RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
                 new String[]{verifiedOutTradeNo});
-        if (!tryLockOrderLock(lock, verifiedOutTradeNo)) {
+        if (!tryLockOrderLock(lock, verifiedOutTradeNo, ORDER_LOCK_WAIT_SECONDS)) {
             return ALIPAY_NOTIFY_FAILURE_RESULT;
         }
         try {
@@ -351,17 +438,17 @@ public class OrderPaymentService {
     /**
      * 用带等待上限的方式拿订单锁，拿不到就交给渠道重试。
      */
-    private boolean tryLockOrderLock(RLock lock, String outTradeNo) {
+    private boolean tryLockOrderLock(RLock lock, String outTradeNo, long waitSeconds) {
         try {
-            if (lock.tryLock(ORDER_LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            if (lock.tryLock(waitSeconds, TimeUnit.SECONDS)) {
                 return true;
             }
-            log.warn("支付回调等待订单锁超时，交由渠道重试 outTradeNo : {}", outTradeNo);
+            log.warn("等待订单锁超时，交由调用方重试 outTradeNo : {}", outTradeNo);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("支付回调等待订单锁被中断，交由渠道重试 outTradeNo : {}", outTradeNo, e);
+            log.warn("等待订单锁被中断，交由调用方重试 outTradeNo : {}", outTradeNo, e);
         } catch (Exception e) {
-            log.error("支付回调获取订单锁异常，交由渠道重试 outTradeNo : {}", outTradeNo, e);
+            log.error("获取订单锁异常，交由调用方重试 outTradeNo : {}", outTradeNo, e);
         }
         return false;
     }

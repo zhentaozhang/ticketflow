@@ -12,6 +12,8 @@ import com.ticketflow.common.ApiResponse;
 import com.ticketflow.constant.AccountOrderCountScript;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.OrderCreateMq;
+import com.ticketflow.domain.LuaSeat;
+import com.ticketflow.domain.LuaSeatUser;
 import com.ticketflow.service.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.dto.ProgramOperateDataDto;
@@ -45,7 +47,7 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 
 /**
  * 订单侧的节目缓存逆向收敛：支付/取消/丢弃订单时，把座位与余票在 Redis 三区（LOCK / NO_SOLD / SOLD）之间迁移，
- * 并按订单版本决定 DB 侧由谁收敛（V1 走延迟消息，V2 走 outbox）。
+ * DB 侧统一由订单 outbox 收敛；V1/V2 只在历史座位状态语义上保留差异。
  * <p>
  * 从 {@link OrderService} 拆出：这族逻辑只依赖 Redis、节目服务与订单表的只读查询，
  * 与订单状态机（CAS、事务、回调）无关；混在一个 1500 行的类里时，
@@ -183,7 +185,7 @@ public class OrderProgramCacheReverseService {
         boolean hasRedisLockSignal = Boolean.TRUE.equals(redisCache.hasKey(lockRecordKey));
         if (!allowDbRelease && (hasRedisLockSignal || dbSeatState != DbSeatState.NO_SOLD)) {
             // PENDING 还在等待消费侧建单：Redis 凭据存在、DB 座位仍是 LOCK、或者 DB 状态查不到，
-            // 都不能先回滚 Redis，否则会出现“订单已建、座位没锁”。交给下一轮或 10 分钟强制裁决。
+            // 都不能先回滚 Redis，否则会出现“订单已建、座位没锁”。交给下一轮或 3 分钟强制裁决。
             log.info("PENDING 回滚延后：消费侧可能仍在建单 订单号 : {} redisSignal : {} dbSeatState : {}",
                     orderCreateMq.getOrderNumber(), hasRedisLockSignal, dbSeatState);
             return false;
@@ -347,7 +349,7 @@ public class OrderProgramCacheReverseService {
             List<String> seatDataList = new ArrayList<>();
             for (SeatVo seatVo : v) {
                 seatDataList.add(String.valueOf(seatVo.getId()));
-                seatDataList.add(JSON.toJSONString(seatVo));
+                seatDataList.add(JSON.toJSONString(toLuaSeat(seatVo)));
             }
             seatDatajsonObject.put("seatDataList", seatDataList);
             addSeatDatajsonArray.add(seatDatajsonObject);
@@ -366,15 +368,37 @@ public class OrderProgramCacheReverseService {
         keys.add(recordType + GLIDE_LINE + identifierId + GLIDE_LINE + userId);
         keys.add(recordType);
         keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
-        Object[] data = new String[7];
+        Object[] data = new String[8];
         data[0] = JSON.toJSONString(unLockSeatIdjsonArray);
         data[1] = JSON.toJSONString(addSeatDatajsonArray);
         data[2] = JSON.toJSONString(jsonArray);
-        data[3] = JSON.toJSONString(seatIdAndTicketUserIdDomainList);
+        data[3] = JSON.toJSONString(seatIdAndTicketUserIdDomainList.stream()
+                .map(item -> new LuaSeatUser(
+                        String.valueOf(item.getSeatId()),
+                        String.valueOf(item.getTicketUserId())))
+                .toList());
         data[4] = String.valueOf(PROGRAM_HASH_EXPIRE_SECONDS);
         data[5] = String.valueOf(PROGRAM_RECORD_EXPIRE_SECONDS);
         data[6] = String.valueOf(orderNumber);
+        // 座位图版本号 key 模板：支付/取消/退款迁移座位后自增，选座页据此判断是否需要重拉。
+        data[7] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
         orderProgramCacheRollbackOperate.programCacheReverseOperate(keys, data);
+    }
+
+    private LuaSeat toLuaSeat(SeatVo seatVo) {
+        LuaSeat seat = new LuaSeat();
+        seat.setId(String.valueOf(seatVo.getId()));
+        seat.setProgramId(String.valueOf(seatVo.getProgramId()));
+        seat.setTicketCategoryId(String.valueOf(seatVo.getTicketCategoryId()));
+        seat.setTicketUserId(seatVo.getTicketUserId() == null
+                ? null : String.valueOf(seatVo.getTicketUserId()));
+        seat.setRowCode(seatVo.getRowCode());
+        seat.setColCode(seatVo.getColCode());
+        seat.setSeatType(seatVo.getSeatType());
+        seat.setSeatTypeName(seatVo.getSeatTypeName());
+        seat.setPrice(seatVo.getPrice());
+        seat.setSellStatus(seatVo.getSellStatus());
+        return seat;
     }
 
     /**

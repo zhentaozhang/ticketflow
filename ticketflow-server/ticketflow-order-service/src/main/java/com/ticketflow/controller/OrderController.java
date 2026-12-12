@@ -72,6 +72,12 @@ public class OrderController {
         return ApiResponse.ok(orderService.accountOrderCount(accountOrderCountDto));
     }
     
+    @Operation(summary = "订单是否存在(不提供给前端调用，只允许内部program服务调用)")
+    @PostMapping(value = "/interior/order/exists")
+    public ApiResponse<Boolean> exists(@Valid @RequestBody com.ticketflow.dto.OrderExistsDto orderExistsDto) {
+        return ApiResponse.ok(orderService.exists(orderExistsDto));
+    }
+
     @Operation(summary  = "查看缓存中的订单")
     @PostMapping(value = "/get/cache")
     public ApiResponse<String> getCache(@Valid @RequestBody OrderGetDto orderGetDto) {

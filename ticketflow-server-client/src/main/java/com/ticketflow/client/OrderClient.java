@@ -2,6 +2,7 @@ package com.ticketflow.client;
 
 import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.AccountOrderCountDto;
+import com.ticketflow.dto.OrderExistsDto;
 import com.ticketflow.vo.AccountOrderCountVo;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,4 +22,13 @@ public interface OrderClient {
     /** 限购检查：账户下某个节目的已购订单数量 */
     @PostMapping("/order/account/order/count")
     ApiResponse<AccountOrderCountVo> accountOrderCount(AccountOrderCountDto dto);
+
+    /**
+     * 订单存在性查询（内部接口）。
+     * <p>
+     * 孤儿锁座回收用它判断「Lua 已扣减、但可能没建成订单」的那笔单到底存不存在。
+     * 两个条件都是分片键，因此是单分片点查，不会广播。
+     */
+    @PostMapping("/order/interior/order/exists")
+    ApiResponse<Boolean> exists(OrderExistsDto dto);
 }

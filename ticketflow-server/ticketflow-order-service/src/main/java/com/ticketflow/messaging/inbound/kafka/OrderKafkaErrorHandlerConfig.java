@@ -27,15 +27,15 @@ import org.springframework.util.backoff.ExponentialBackOff;
 public class OrderKafkaErrorHandlerConfig {
 
     /**
-     * 重试总时长的上限，刻意压在消费端 60 秒丢弃闸（{@code MESSAGE_DELAY_TIME}）以内。
+     * 重试总时长的上限，刻意压在消费端 20 秒丢弃闸（{@code MESSAGE_DELAY_TIME}）以内。
      * <p>
      * 两道闸是咬合的：重试不会超过这个时间，所以不会把积压无限拖长；
-     * 而如果重试期间消息已经老过 60 秒，下一次投递时会被消费者自己按"用户已经不等了"丢弃。
+     * 而如果重试期间消息已经老过 20 秒，下一次投递时会被消费者自己按"用户已经不等了"丢弃。
      * <p>
      * 包级可见（而非 private）的目的：让同包测试能把“它必须小于消费端丢弃闸”这个耦合断言下来
      * （见 {@code CreateOrderConsumerTest#重试总时长必须小于消费端丢弃闸}）。
      */
-    static final long RETRY_MAX_ELAPSED_MS = 50_000L;
+    static final long RETRY_MAX_ELAPSED_MS = 15_000L;
 
     /** 首次重试间隔 200ms，之后指数退避（200 → 400 → 800 …），直到上面的总时长上限。 */
     private static final long INITIAL_INTERVAL_MS = 200L;
@@ -56,7 +56,7 @@ public class OrderKafkaErrorHandlerConfig {
         errorHandler.addNotRetryableExceptions(NonRetryableOrderException.class);
         // 消息体本身就解析不了：也是确定性失败。而且不退避重试很重要——
         // 一条坏消息会在重试期间把这个分区堵住，后面的消息会被推迟，
-        // 推过 60 秒就可能被消费端的丢弃闸误丢。
+        // 推过 20 秒就可能被消费端的丢弃闸误丢。
         errorHandler.addNotRetryableExceptions(JSONException.class);
         // 留痕成功即视为这条消息已处理完毕，提交它的 offset；
         // 否则消息会在下次重启时被再次投递，而它已经无法处理了

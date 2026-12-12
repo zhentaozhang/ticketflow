@@ -53,9 +53,11 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       topic: create_order
       concurrency: 48
-      # 默认 500 配合 ack-mode: batch 时，重试退避把这些消息拖老会造成整批重投，
-      # 实测单轮丢弃 800+ 条、延迟取消死信 3800+；压到 50 只影响一批 50 条。
-      max-poll-records: 50
+      # 重投放大 = 一批的大小。ack-mode: batch 下，一批里有一条毒消息，
+      # 整批都会随退避重试一起重投；默认 500 时实测单轮丢弃 800+ 条、延迟取消死信 3800+。
+      # 压到 10：单条毒消息的重投放大从 ≤49 降到 ≤9，代价是每批多一次 poll（可忽略）。
+      # 调小之前先看压测结论（loadtest/k6/capacity.js 的落库率与 p95）。
+      max-poll-records: 10
     listener:
       # 一批消费记录全部处理成功后才提交 offset（至少一次语义），配合错误处理器实现退避重试
       ack-mode: batch

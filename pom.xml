@@ -69,6 +69,7 @@
 		<shardingsphere.version>5.3.2</shardingsphere.version>
 		<lombok.version>1.18.44</lombok.version>
 		<maven-checkstyle.version>3.3.1</maven-checkstyle.version>
+		<maven-enforcer.version>3.5.0</maven-enforcer.version>
 		<maven-spotbugs.version>4.10.5.0</maven-spotbugs.version>
 		<opentelemetry.version>1.37.0</opentelemetry.version>
 		<jacoco.version>0.8.12</jacoco.version>
@@ -278,6 +279,36 @@
 			</plugins>
 		</pluginManagement>
 		<plugins>
+			<!--
+			  JDK 版本硬对齐：CI 用 25，本地曾经用 23。release 23 能编过，但会掩盖 24/25 才有的 API，
+			  等于本地永远比 CI 少一层检查（同一份代码本地绿、CI 红，或反过来）。
+			  这里直接卡住 JDK 版本，让差异在第一次编译就暴露。
+			  本机装了多个 JDK 时：export JAVA_HOME=$(/usr/libexec/java_home -v 25)
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<version>${maven-enforcer.version}</version>
+				<executions>
+					<execution>
+						<id>enforce-jdk-version</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<requireJavaVersion>
+									<version>[25,26)</version>
+									<message>
+										本项目要求 JDK 25（与 CI 一致）。当前 JDK 不匹配，
+										请先 export JAVA_HOME=$(/usr/libexec/java_home -v 25) 再执行 Maven。
+									</message>
+								</requireJavaVersion>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>

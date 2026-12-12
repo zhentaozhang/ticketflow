@@ -537,10 +537,35 @@ public class RedisCacheImpl implements RedisCache {
         return redisTemplate.execute(script, keys, args);
     }
 
+    @Override
+    public Long increment(RedisKeyBuild redisKeyBuild, long delta) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        return redisTemplate.opsForValue().increment(redisKeyBuild.getRelKey(), delta);
+    }
+
     /**
      * SCAN 扫描 key。不用 KEYS：KEYS 在大 key 空间下会阻塞整个 Redis。
      */
     @Override
+    public Map<String, String> scanHash(RedisKeyBuild redisKeyBuild, long count) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        String key = redisKeyBuild.getRelKey();
+        Map<String, String> result = new LinkedHashMap<>(256);
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            ScanOptions options = ScanOptions.scanOptions().count(Math.max(1L, count)).build();
+            try (Cursor<Map.Entry<byte[], byte[]>> cursor = connection.hashCommands().hScan(
+                    key.getBytes(StandardCharsets.UTF_8), options)) {
+                while (cursor.hasNext()) {
+                    Map.Entry<byte[], byte[]> entry = cursor.next();
+                    result.put(new String(entry.getKey(), StandardCharsets.UTF_8),
+                            new String(entry.getValue(), StandardCharsets.UTF_8));
+                }
+            }
+            return null;
+        });
+        return result;
+    }
+
     public List<String> scan(String pattern, long count) {
         List<String> matchedKeys = new ArrayList<>();
         redisTemplate.execute((RedisCallback<Void>) connection -> {

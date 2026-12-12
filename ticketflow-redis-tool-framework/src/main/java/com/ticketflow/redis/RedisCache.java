@@ -358,6 +358,30 @@ public interface RedisCache {
     <T> T executeScript(RedisScript<T> script, List<String> keys, Object... args);
 
     /**
+     * 原子自增并返回自增后的值（INCRBY）。key 不存在时从 0 开始。
+     * <p>
+     * 用于「失败次数」这类纯计数：比 list/set 更省内存，也比先读后写安全。
+     *
+     * @param redisKeyBuild key
+     * @param delta         增量
+     * @return 自增后的值
+     */
+    Long increment(RedisKeyBuild redisKeyBuild, long delta);
+
+    /**
+     * 分批扫描 Hash 的 field/value（HSCAN 游标，不阻塞 Redis）。
+     * <p>
+     * {@link #getAllMapForHash} 会把整个 Hash 拉进内存：对 {@code PROGRAM_RECORD} 这种
+     * 「单节目一 Hash、一单一个 field」的结构，热点节目在售期间能长到几十万 field。
+     * 需要逐条判断（而不是整体聚合）的场景必须用本方法。
+     *
+     * @param redisKeyBuild hash key
+     * @param count         每次游标迭代的建议条数
+     * @return field → value 的原始字符串映射（可能为空）
+     */
+    Map<String, String> scanHash(RedisKeyBuild redisKeyBuild, long count);
+
+    /**
      * 按通配模式 SCAN key（用 SCAN 游标而非 KEYS，避免阻塞 Redis）。
      *
      * @param pattern 匹配模式，如 {@code "*ticketflow-d_mai_discard_order_*"}

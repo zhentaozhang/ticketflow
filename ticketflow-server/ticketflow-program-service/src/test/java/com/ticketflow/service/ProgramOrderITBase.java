@@ -144,6 +144,10 @@ abstract class ProgramOrderITBase {
         programVo.setItemPicture("test.jpg");
         programVo.setPermitChooseSeat(1);
         programVo.setShowTime(showTime.getShowTime());
+        // 下单链路要求限购配置非空（缺失会被判成「缓存未就绪」直接拒绝）。
+        // 这里显式给 0（不限购）：>0 会去调 order-service 查历史下单数，IT 环境没有该服务。
+        programVo.setPerAccountLimitPurchaseCount(0);
+        programVo.setPerOrderLimitPurchaseCount(6);
         redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM, PROGRAM_ID), programVo,
                 3600L, TimeUnit.SECONDS);
     }

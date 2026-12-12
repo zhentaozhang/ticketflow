@@ -97,6 +97,13 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         return orderQueryService.accountOrderCount(accountOrderCountDto);
     }
 
+    /**
+     * 订单存在性查询（内部接口）。孤儿锁座回收用它判断「Lua 已扣减但可能没建成订单」的单。
+     */
+    public Boolean exists(com.ticketflow.dto.OrderExistsDto orderExistsDto) {
+        return orderQueryService.exists(orderExistsDto);
+    }
+
     public String getCache(OrderGetDto orderGetDto) {
         return redisCache.get(RedisKeyBuild.createRedisKey(
                 ORDER_MQ, orderGetDto.getOrderNumber()), String.class);

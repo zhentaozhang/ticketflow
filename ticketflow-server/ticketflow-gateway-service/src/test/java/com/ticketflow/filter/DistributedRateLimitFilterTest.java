@@ -64,7 +64,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testRequestAllowed() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -83,7 +83,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testRequestRejected() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(0L);
 
         MockServerWebExchange exchange = MockServerWebExchange.from(
@@ -104,7 +104,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnRedisException() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenThrow(new RedisConnectionFailureException("Redis connection timed out"));
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -123,7 +123,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnInvalidScriptResult() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(-1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -142,7 +142,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnNonNumberResult() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn("unexpected");
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -173,7 +173,7 @@ class DistributedRateLimitFilterTest {
                 .verifyComplete();
 
         assertTrue(chainExecuted.get());
-        verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any());
+        verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test
@@ -210,8 +210,8 @@ class DistributedRateLimitFilterTest {
         ticketVerifyLimit.setBurst(10);
         routeProperties.setLimits(List.of(orderLimit, ticketVerifyLimit));
 
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
-                .thenReturn(1L, 1L);
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
         DistributedRateLimitFilter filter = createFilter();
 
@@ -221,15 +221,13 @@ class DistributedRateLimitFilterTest {
         StepVerifier.create(filter.filter(exchange, chain))
                 .verifyComplete();
 
-        verify(redisCache, org.mockito.Mockito.times(2))
-                .executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any());
-        org.mockito.ArgumentCaptor<List<String>> keysCaptor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(redisCache, org.mockito.Mockito.times(2))
-                .executeScript(any(RedisScript.class), keysCaptor.capture(),
-                        any(), any(), any(), any());
-        assertTrue(keysCaptor.getAllValues().get(1).get(0).endsWith(
-                ":route:/ticketflow/order/ticket/verify"));
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
+        org.mockito.ArgumentCaptor<Object[]> argsCaptor =
+                org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), argsCaptor.capture());
+        assertTrue(java.util.Arrays.stream(argsCaptor.getValue())
+                .map(String::valueOf)
+                .anyMatch(value -> value.endsWith("/ticketflow/order/ticket/verify")));
     }
 
     @Test
@@ -240,8 +238,8 @@ class DistributedRateLimitFilterTest {
         orderLimit.setQps(20);
         orderLimit.setBurst(40);
         routeProperties.setLimits(List.of(orderLimit));
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
-                .thenReturn(1L, 0L);
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(0L);
         DistributedRateLimitFilter filter = createFilter();
 
         MockServerWebExchange exchange = MockServerWebExchange.from(
@@ -263,7 +261,7 @@ class DistributedRateLimitFilterTest {
         orderLimit.setPrefix("/ticketflow/order/");
         orderLimit.setQps(20);
         routeProperties.setLimits(List.of(orderLimit));
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
         DistributedRateLimitFilter filter = createFilter();
@@ -274,7 +272,7 @@ class DistributedRateLimitFilterTest {
         StepVerifier.create(filter.filter(exchange, chain))
                 .verifyComplete();
 
-        verify(redisCache).executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any());
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test

@@ -6,19 +6,14 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.client.ProgramClient;
 import com.ticketflow.common.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
-import com.ticketflow.domain.DiscardOrder;
-import com.ticketflow.domain.OrderCreateMq;
-import com.ticketflow.domain.PendingOrder;
 import com.ticketflow.service.domain.ProgramRecord;
 import com.ticketflow.service.domain.ReconciliationTaskData;
 import com.ticketflow.service.domain.SeatRecord;
 import com.ticketflow.service.domain.TicketCategoryRecord;
 import com.ticketflow.dto.TicketCategoryListDto;
-import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderProgram;
 import com.ticketflow.entity.OrderTicketUserRecord;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.service.enums.HandleStatus;
 import com.ticketflow.enums.ReconciliationStatus;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
@@ -39,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +57,14 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 @Service
 @RequiredArgsConstructor
 public class OrderTaskService {
+
+    private static final int RECONCILIATION_BATCH_SIZE = 200;
+
+    /**
+     * 对账游标在 Redis 里的保留时长：与 PROGRAM_RECORD 的归档窗口对齐（7 天）。
+     * 节目长期没有新订单时游标自然过期，下次从 0 重新扫，代价可忽略。
+     */
+    private static final long RECONCILIATION_CURSOR_TTL_SECONDS = 604800L;
     
     private final RedisCache redisCache;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
@@ -69,29 +73,7 @@ public class OrderTaskService {
     private final SeatHandler seatHandler;
     private final TicketRemainNumberHandler ticketRemainNumberHandler;
     private final OrderProgramMapper orderProgramMapper;
-    private final OrderService orderService;
-    /**
-     * PENDING 裁决窗口：请求侧降级为已受理后，等待消费侧建单的最长时间。
-     * 超过该窗口仍未建单，视为发送未落地，回滚 Redis 座位。
-     * <p>
-     * 从 60s 放宽到 90s：Feign 锁座 + 本地建单在尖峰期可能超过 60s，
-     * 提前裁决会把正在建单的订单 Redis 座位回滚掉，形成"订单在、座位没锁"的超卖窗口。
-     */
-    private static final long PENDING_WINDOW_MS = 90_000L;
-
-    /**
-     * 锁座凭据存在但订单迟迟不出现时的强制裁决上限。
-     * 超过 10 分钟仍然既没有订单、又只有锁座凭据，说明建单链路已经卡死；
-     * 此时继续等待只会让座位永久锁死，强制裁决并告警，交人工核对。
-     */
-    private static final long PENDING_LOCK_FORCE_DECIDE_MS = 10 * 60_000L;
-
-    /**
-     * 单轮补偿最多处理的条数。避免一次把整个 DISCARD_ORDER / PENDING 列表 load 进内存
-     * （高积压时可达数十万条），也把逐条 LREM 的 O(N^2) 限制在每轮一个固定上限内。
-     * 未处理完的条目留到下一轮对账继续。
-     */
-    private static final int COMPENSATION_BATCH_SIZE = 200;
+    private final OrderCompensationService compensationService;
 
     // ==================== 对账任务入口 ====================
     
@@ -113,34 +95,101 @@ public class OrderTaskService {
      * @return 对账任务结果，包含已补偿到Redis的记录；无待对账记录时返回null
      */
     public ReconciliationTaskData reconciliationTask(Long programId) {
-        // 步骤1: 查询Redis中的节目记录
-        // key格式: recordType_identifierId_userId
-        // value格式: ProgramRecord的JSON字符串
-        Map<String, String> redisRecordMap = redisCache.getAllMapForHash(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId), String.class);
-        
-        // 步骤2: 查询数据库未处理的订单
-        List<OrderProgram> orderPrograms = orderProgramMapper.selectList(
-                Wrappers.lambdaQuery(OrderProgram.class)
-                        .eq(OrderProgram::getHandleStatus, HandleStatus.NO_HANDLE.getCode())
-                        .eq(OrderProgram::getProgramId, programId));
+        // 步骤1: 按 id 游标分批驱动，单轮最多 200 个订单。
+        // 游标必须持久化：以前每轮都从 lastId=0 取前 200 行，只要这 200 行里有一条毒数据
+        // （票档被删、RPC 持续失败），该节目的对账就永久停在同一个批次上，
+        // PROGRAM_RECORD 会一直长下去，而后面真正能对掉的行永远轮不到。
+        RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.RECONCILIATION_CURSOR, programId);
+        long cursor = readCursor(cursorKey);
+        List<OrderProgram> orderPrograms = orderProgramMapper.selectNoHandleBatch(
+                programId, cursor, RECONCILIATION_BATCH_SIZE);
+        if (CollectionUtil.isEmpty(orderPrograms) && cursor > 0L) {
+            // 已经扫到末尾：回到 0 重新开始。失败的记录仍是 handle_status=1，
+            // 下一圈会再被扫到，所以这里回绕不会丢数据，只是把重试推迟一圈。
+            cursor = 0L;
+            orderPrograms = orderProgramMapper.selectNoHandleBatch(
+                    programId, cursor, RECONCILIATION_BATCH_SIZE);
+        }
         if (CollectionUtil.isEmpty(orderPrograms)) {
-            // 没有待对账的订单
             return null;
         }
-        
+        long nextCursor = orderPrograms.get(orderPrograms.size() - 1).getId();
+        // 先推进游标再处理：本批次处理失败也要前进，否则毒数据仍然会把整轮卡死。
+        // 失败的行保持 handle_status=1，等回绕后重试。
+        writeCursor(cursorKey, nextCursor);
+
+        // 步骤2: 只查询本批订单的流水，不再 HGETALL 整个节目流水 Hash。
+        List<Long> orderNumbers = orderPrograms.stream()
+                .map(OrderProgram::getOrderNumber)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (orderNumbers.isEmpty()) {
+            return null;
+        }
+        List<OrderTicketUserRecord> dbRecords = orderTicketUserRecordMapper.selectList(
+                Wrappers.lambdaQuery(OrderTicketUserRecord.class)
+                        .in(OrderTicketUserRecord::getOrderNumber, orderNumbers)
+                        .eq(OrderTicketUserRecord::getReconciliationStatus,
+                                ReconciliationStatus.RECONCILIATION_NO.getCode()));
+        Set<Long> orderNumbersWithRecords = dbRecords.stream()
+                .map(OrderTicketUserRecord::getOrderNumber)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<Long> orderNumbersWithoutRecords = orderNumbers.stream()
+                .filter(orderNumber -> !orderNumbersWithRecords.contains(orderNumber))
+                .toList();
+        Map<String, String> redisRecordMap = loadRedisRecordMap(programId, dbRecords);
+
         // 步骤3: 查询数据库并对比，构建需要补偿的记录
         // 返回格式: key=identifierId_userId, value=ProgramRecord列表(按reduce/changeStatus/increase排序)
-        Map<String, List<ProgramRecord>> needToRedisRecordMap = findNeedCompensationRecords(orderPrograms, redisRecordMap);
+        Map<String, List<ProgramRecord>> needToRedisRecordMap =
+                CollectionUtil.isEmpty(dbRecords)
+                        ? Collections.emptyMap()
+                        : findNeedCompensationRecords(dbRecords, redisRecordMap);
         
         // 步骤4: 执行补偿（如果有需要补偿的记录）、更新数据库状态、转移Redis记录
         Map<String, ProgramRecord> addedRecords = compensateAndFinalize(programId, needToRedisRecordMap, redisRecordMap);
+        // 没有流水的订单不需要补偿，也不会进入 ProgramRecordHandler 的 key 集合；
+        // 必须在批次结束时显式收敛，否则它们会一直占据 selectNoHandleBatch 的前 200 行。
+        if (!orderNumbersWithoutRecords.isEmpty()) {
+            orderProgramMapper.markHandled(programId, orderNumbersWithoutRecords);
+        }
         
         // 步骤5: 构建返回结果
         ReconciliationTaskData result = new ReconciliationTaskData();
         result.setProgramId(programId);
         result.setAddRedisRecordData(addedRecords);
         return result;
+    }
+
+    /**
+     * 读取该节目的对账游标；Redis 不可用时回落到 0（宁可从头发一遍，也不让对账整轮失败）。
+     */
+    private long readCursor(RedisKeyBuild cursorKey) {
+        try {
+            String value = redisCache.get(cursorKey, String.class);
+            if (value == null || value.isEmpty()) {
+                return 0L;
+            }
+            return Long.parseLong(value);
+        } catch (Exception e) {
+            log.warn("读取对账游标失败，本轮从 0 开始 programId : {}", cursorKey.getRelKey(), e);
+            return 0L;
+        }
+    }
+
+    /**
+     * 持久化对账游标。写失败只记日志：下一轮从旧游标再扫一遍是幂等的，不影响正确性。
+     */
+    private void writeCursor(RedisKeyBuild cursorKey, long cursor) {
+        try {
+            redisCache.set(cursorKey, String.valueOf(cursor),
+                    RECONCILIATION_CURSOR_TTL_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("写入对账游标失败 cursor : {} key : {}", cursor, cursorKey.getRelKey(), e);
+        }
     }
 
     /**
@@ -157,33 +206,7 @@ public class OrderTaskService {
      * @param programId 节目 id
      */
     public void discardOrderCompensation(Long programId) {
-        RedisKeyBuild discardOrderKey = RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId);
-        Long length = redisCache.lenForList(discardOrderKey);
-        if (length == null || length <= 0) {
-            return;
-        }
-        List<DiscardOrder> discardOrderList = redisCache.rangeForList(discardOrderKey, 0,
-                Math.min(length, COMPENSATION_BATCH_SIZE) - 1, DiscardOrder.class);
-        if (CollectionUtil.isEmpty(discardOrderList)) {
-            return;
-        }
-        for (DiscardOrder discardOrder : discardOrderList) {
-            if (Objects.isNull(discardOrder) || Objects.isNull(discardOrder.getOrderCreateMq())) {
-                continue;
-            }
-            try {
-                if (!discardOrder.isResourceReleased()) {
-                    if (!orderService.rollbackProgramSeatByDiscard(discardOrder.getOrderCreateMq())) {
-                        continue;
-                    }
-                }
-                // 回滚成功（含订单已存在/座位已释放等终态跳过）后移除记录，避免 DISCARD_ORDER 无限增长
-                redisCache.removeForList(discardOrderKey, discardOrder, 1);
-            } catch (Exception e) {
-                log.error("DISCARD_ORDER 补偿回滚失败 节目id : {} 订单号 : {}",
-                        programId, discardOrder.getOrderCreateMq().getOrderNumber(), e);
-            }
-        }
+        compensationService.discardOrderCompensation(programId);
     }
     
     /**
@@ -192,9 +215,9 @@ public class OrderTaskService {
      * 覆盖场景：producer Lua 已扣座位/余票，但发送确认超时（消息可能已发送、也可能未发送），
      * 消费侧建单状态未知。该方法按节目读取 PENDING 记录逐条裁决：
      * <ul>
-     *   <li>仅处理写入超 90s 的记录（给消费侧留出建单窗口）；</li>
+     *   <li>仅处理写入超 60s 的记录（给消费侧留出建单窗口）；</li>
      *   <li>订单已建（ORDER_MQ 标记或订单行存在）→ 直接移除记录；</li>
-     *   <li>订单未建 → rollbackProgramSeatByDiscard 回滚 Redis 座位后移除记录。</li>
+     *   <li>订单未建 → 60s 后先做只读裁决；超过 3 分钟仍无法确认才强制回滚座位。</li>
      * </ul>
      * 幂等：rollbackProgramSeatByDiscard 内置双重安全约束（订单已存在跳过、座位不在锁定集合跳过），
      * 同时容忍"late-failureCallback 已提前回滚"的状态；
@@ -204,56 +227,7 @@ public class OrderTaskService {
      * @param programId 节目 id
      */
     public void pendingOrderCompensation(Long programId) {
-        RedisKeyBuild pendingOrderKey = RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, programId);
-        Long length = redisCache.lenForList(pendingOrderKey);
-        if (length == null || length <= 0) {
-            return;
-        }
-        List<PendingOrder> pendingOrderList = redisCache.rangeForList(pendingOrderKey, 0,
-                Math.min(length, COMPENSATION_BATCH_SIZE) - 1, PendingOrder.class);
-        if (CollectionUtil.isEmpty(pendingOrderList)) {
-            return;
-        }
-        for (PendingOrder pendingOrder : pendingOrderList) {
-            if (Objects.isNull(pendingOrder) || Objects.isNull(pendingOrder.getOrderCreateMq())) {
-                continue;
-            }
-            OrderCreateMq orderCreateMq = pendingOrder.getOrderCreateMq();
-            try {
-                // 未超窗：等待消费侧建单，下轮再裁决
-                long age = System.currentTimeMillis() - orderCreateMq.getCreateOrderTime().getTime();
-                if (age < PENDING_WINDOW_MS) {
-                    continue;
-                }
-                // 已建单判定：ORDER_MQ 标记优先（常见路径省 DB 查询），未命中再查订单行
-                boolean orderCreated = Objects.nonNull(redisCache.get(RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.ORDER_MQ, orderCreateMq.getOrderNumber()), String.class))
-                        || orderService.count(Wrappers.lambdaQuery(Order.class)
-                        .eq(Order::getOrderNumber, orderCreateMq.getOrderNumber())) > 0;
-                if (!orderCreated) {
-                    // 建单链路可能已经完成了 program 侧锁座，只是本地订单还没落库。
-                    // 未到强制裁决时间时，使用保守裁决：DB 仍是 LOCK/无法确认就继续等待。
-                    if (age < PENDING_LOCK_FORCE_DECIDE_MS) {
-                        if (!orderService.tryRollbackProgramSeatByDiscard(orderCreateMq, false)) {
-                            continue;
-                        }
-                    } else {
-                        log.error("PENDING 订单超过 {}ms 仍未建单，强制裁决并回滚座位，需人工核对 "
-                                        + "programId : {} 订单号 : {}",
-                                PENDING_LOCK_FORCE_DECIDE_MS, programId, orderCreateMq.getOrderNumber());
-                        if (!orderService.rollbackProgramSeatByDiscard(orderCreateMq)) {
-                            continue;
-                        }
-                    }
-                }
-                // 裁决完成（建单成功 / 回滚成功含终态跳过）后移除记录，避免 PENDING 无限增长
-                redisCache.removeForList(pendingOrderKey, pendingOrder, 1);
-            } catch (Exception e) {
-                // 单条记录异常不影响后续条目；保留记录由后续对账轮次重试兜底
-                log.error("PENDING 补偿处理异常 节目id : {} 订单号 : {}",
-                        programId, orderCreateMq.getOrderNumber(), e);
-            }
-        }
+        compensationService.pendingOrderCompensation(programId);
     }
 
     /**
@@ -261,17 +235,7 @@ public class OrderTaskService {
      * 查询失败按“未清空”处理，避免把仍需重试的节目从触发源里漏掉。
      */
     public boolean isCompensationQueueEmpty(Long programId) {
-        try {
-            Long discardLength = redisCache.lenForList(
-                    RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId));
-            Long pendingLength = redisCache.lenForList(
-                    RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, programId));
-            return (discardLength == null || discardLength <= 0)
-                    && (pendingLength == null || pendingLength <= 0);
-        } catch (Exception e) {
-            log.warn("查询对账补偿队列长度失败 programId : {}", programId, e);
-            return false;
-        }
+        return compensationService.isCompensationQueueEmpty(programId);
     }
 
     // ==================== 查找需要补偿的记录 ====================
@@ -288,22 +252,13 @@ public class OrderTaskService {
      * @param redisRecordMap Redis中的节目记录
      * @return key: identifierId_userId, value: ProgramRecord列表(按reduce/changeStatus/increase排序)
      */
-    private Map<String, List<ProgramRecord>> findNeedCompensationRecords(List<OrderProgram> orderPrograms, Map<String, String> redisRecordMap) {
-        // 1. 批量查询未对账的购票人订单记录
-        List<Long> orderNumbers = orderPrograms.stream().map(OrderProgram::getOrderNumber).collect(Collectors.toList());
-        List<OrderTicketUserRecord> dbRecords = orderTicketUserRecordMapper.selectList(
-                Wrappers.lambdaQuery(OrderTicketUserRecord.class)
-                        .in(OrderTicketUserRecord::getOrderNumber, orderNumbers)
-                        .eq(OrderTicketUserRecord::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
-        if (CollectionUtil.isEmpty(dbRecords)) {
-            return Collections.emptyMap();
-        }
-        
-        // 2. 按 identifierId_userId 分组（同一用户同一订单的记录分为一组）
+    private Map<String, List<ProgramRecord>> findNeedCompensationRecords(
+            List<OrderTicketUserRecord> dbRecords, Map<String, String> redisRecordMap) {
+        // 1. 按 identifierId_userId 分组（同一用户同一订单的记录分为一组）
         Map<String, List<OrderTicketUserRecord>> dbRecordsByUser = dbRecords.stream()
                 .collect(Collectors.groupingBy(r -> r.getIdentifierId() + GLIDE_LINE + r.getUserId()));
         
-        // 3. 对比并构建补偿记录
+        // 2. 对比并构建补偿记录
         Map<String, List<ProgramRecord>> result = new HashMap<>(64);
         for (Map.Entry<String, List<OrderTicketUserRecord>> entry : dbRecordsByUser.entrySet()) {
             List<ProgramRecord> programRecords = buildProgramRecordsForUser(entry.getValue(), redisRecordMap);
@@ -312,6 +267,26 @@ public class OrderTaskService {
             }
         }
         return result;
+    }
+
+    private Map<String, String> loadRedisRecordMap(Long programId,
+                                                   List<OrderTicketUserRecord> dbRecords) {
+        LinkedHashSet<String> keys = dbRecords.stream()
+                .filter(record -> record.getRecordTypeValue() != null)
+                .map(record -> record.getRecordTypeValue() + GLIDE_LINE
+                        + record.getIdentifierId() + GLIDE_LINE + record.getUserId())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (keys.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> records = redisCache.multiGetForHashWithNulls(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId),
+                new ArrayList<>(keys), String.class);
+        if (records == null) {
+            return Collections.emptyMap();
+        }
+        records.entrySet().removeIf(entry -> entry.getValue() == null);
+        return records;
     }
     
     /**

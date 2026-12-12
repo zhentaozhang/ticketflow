@@ -102,8 +102,11 @@ class OrderTaskServiceTest {
         when(orderService.rollbackProgramSeatByDiscard(any())).thenReturn(true);
         when(orderService.tryRollbackProgramSeatByDiscard(any(), anyBoolean())).thenReturn(true);
 
+        OrderCompensationService compensationService =
+                new OrderCompensationService(redisCache, orderService);
         orderTaskService = new OrderTaskService(redisCache, orderTicketUserRecordMapper, programClient,
-                programRecordHandler, seatHandler, ticketRemainNumberHandler, orderProgramMapper, orderService);
+                programRecordHandler, seatHandler, ticketRemainNumberHandler, orderProgramMapper,
+                compensationService);
     }
 
     // ==================== 构建辅助 ====================
@@ -191,16 +194,18 @@ class OrderTaskServiceTest {
     }
 
     private void stubReconciliationCommon() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any())).thenReturn(List.of());
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
     }
 
     // ==================== reconciliationTask 主链路 ====================
 
     @Test
     void reconciliationTask无未处理订单时返回null() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of());
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt())).thenReturn(List.of());
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         assertNull(result);
         verify(orderTicketUserRecordMapper, never()).selectList(any());
@@ -217,16 +222,19 @@ class OrderTaskServiceTest {
         assertTrue(result.getAddRedisRecordData().isEmpty());
         verify(programClient, never()).selectList(any());
         verify(programRecordHandler).add(eq(0), eq(PROGRAM_ID), anyMap(), anyMap());
+        verify(orderProgramMapper).markHandled(PROGRAM_ID, List.of(ORDER_NUMBER));
     }
 
     @Test
     void reconciliationTask数据库记录与Redis完全一致时不调用节目服务() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
         Map<String, String> redisRecordMap = new HashMap<>();
         redisRecordMap.put(redisKey(RecordType.REDUCE.getValue()), buildRedisRecordJson(RecordType.REDUCE.getValue(), SEAT_ID));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(redisRecordMap);
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(redisRecordMap);
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         assertTrue(result.getAddRedisRecordData().isEmpty());
         verify(programClient, never()).selectList(any());
@@ -236,10 +244,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTaskreduce缺失时补偿并标记座位为未售到锁定() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(List.of(buildTicketCategoryDetailVo())));
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
 
@@ -261,10 +271,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTaskincrease缺失时补偿并标记座位为锁定到未售() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.INCREASE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(List.of(buildTicketCategoryDetailVo())));
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         SeatRecord seatRecord = result.getAddRedisRecordData().get(redisKey(RecordType.INCREASE.getValue()))
@@ -275,10 +287,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTaskchangeStatus缺失时补偿并标记座位为锁定到已售() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.CHANGE_STATUS.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(List.of(buildTicketCategoryDetailVo())));
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         SeatRecord seatRecord = result.getAddRedisRecordData().get(redisKey(RecordType.CHANGE_STATUS.getValue()))
@@ -289,12 +303,14 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask多种类型缺失时按记录类型排序() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(
                         buildRecord(SEAT_ID + 1, RecordType.INCREASE.getValue()),
                         buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(List.of(buildTicketCategoryDetailVo())));
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         assertEquals(2, result.getAddRedisRecordData().size());
@@ -304,14 +320,16 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask同类型部分座位已存在Redis时只补偿缺失的() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(
                         buildRecord(SEAT_ID, RecordType.REDUCE.getValue()),
                         buildRecord(SEAT_ID + 1, RecordType.REDUCE.getValue())));
         Map<String, String> redisRecordMap = new HashMap<>();
         redisRecordMap.put(redisKey(RecordType.REDUCE.getValue()), buildRedisRecordJson(RecordType.REDUCE.getValue(), SEAT_ID));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(redisRecordMap);
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(redisRecordMap);
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(List.of(buildTicketCategoryDetailVo())));
         ReconciliationTaskData result = orderTaskService.reconciliationTask(PROGRAM_ID);
         List<SeatRecord> seatRecords = result.getAddRedisRecordData().get(redisKey(RecordType.REDUCE.getValue()))
@@ -322,10 +340,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask节目服务返回失败时抛异常() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.error(8888, "节目服务失败"));
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> orderTaskService.reconciliationTask(PROGRAM_ID));
@@ -335,10 +355,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask节目服务返回空列表时抛异常() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(new ArrayList<>()));
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> orderTaskService.reconciliationTask(PROGRAM_ID));
@@ -348,10 +370,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask节目服务返回data为null时抛异常() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         when(programClient.selectList(any(TicketCategoryListDto.class))).thenReturn(ApiResponse.ok(null));
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> orderTaskService.reconciliationTask(PROGRAM_ID));
@@ -361,10 +385,12 @@ class OrderTaskServiceTest {
 
     @Test
     void reconciliationTask节目服务返回缺票档列表时抛异常() {
-        when(orderProgramMapper.selectList(any())).thenReturn(List.of(buildOrderProgram()));
+        when(orderProgramMapper.selectNoHandleBatch(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(buildOrderProgram()));
         when(orderTicketUserRecordMapper.selectList(any()))
                 .thenReturn(List.of(buildRecord(SEAT_ID, RecordType.REDUCE.getValue())));
-        when(redisCache.getAllMapForHash(any(), eq(String.class))).thenReturn(new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class)))
+                .thenReturn(new HashMap<>());
         TicketCategoryDetailVo otherCategory = new TicketCategoryDetailVo();
         otherCategory.setId(TICKET_CATEGORY_ID + 100);
         otherCategory.setRemainNumber(90L);

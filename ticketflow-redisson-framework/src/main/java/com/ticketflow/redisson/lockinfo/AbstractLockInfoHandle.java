@@ -26,7 +26,7 @@ import static com.ticketflow.redisson.core.Constants.SEPARATOR;
  * <p>
  * 最终生成的 Redis 锁 key 格式：
  * {prefixDistinctionName}-{getLockPrefixName()}:{name}:{key 值}
- * 示例：default-SERVICE_LOCK:PROGRAM_ORDER_CREATE_V1:123
+ * 示例：default-SERVICE_LOCK:PROGRAM_ORDER_CREATE_V2:123
  * <p>
  * getLockName()      — 从 @ServiceLock/@RepeatExecuteLimit 注解 + SpEL 动态构建（给切面用）
  * buildLockName() — 直接拼接字符串（给 ServiceLockTool 手动调用用）

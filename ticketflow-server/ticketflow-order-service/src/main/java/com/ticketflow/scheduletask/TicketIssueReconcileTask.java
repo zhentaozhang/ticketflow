@@ -54,15 +54,23 @@ public class TicketIssueReconcileTask {
     @Scheduled(cron = "0 0/5 * * * ?")
     public void reconcile() {
         if (!enabled) {
+            BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                    Metrics.RESULT, "issue_skipped");
             return;
         }
         RLock lock = serviceLockTool.getLock(LockType.Reentrant, TICKET_ISSUE_RECONCILE_LOCK, LOCK_KEYS);
         if (!serviceLockTool.tryLock(lock, "TICKET_ISSUE_RECONCILE")) {
+            BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                    Metrics.RESULT, "issue_lock_skipped");
             return;
         }
         try {
             List<Order> orders = orderMapper.selectPaidWithoutTickets(
                     DateUtils.addDay(DateUtils.now(), -Math.max(1, lookbackDays)), Math.max(1, batchSize));
+            if (orders.isEmpty()) {
+                BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                        Metrics.RESULT, "issue_empty");
+            }
             for (Order order : orders) {
                 try {
                     List<OrderTicketUser> ticketUsers = orderTicketUserMapper.selectList(
@@ -75,11 +83,13 @@ public class TicketIssueReconcileTask {
                             ticketService.issueForPaidOrder(order, ticketUsers);
                     if (!created.isEmpty()) {
                         BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
-                                Metrics.RESULT, "reconciled");
+                                Metrics.RESULT, "issue_reconciled");
                         log.info("补票任务完成 orderNumber : {} count : {}",
                                 order.getOrderNumber(), created.size());
                     }
                 } catch (Exception e) {
+                    BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                            Metrics.RESULT, "issue_fail");
                     log.error("补票任务单笔失败，等待下一轮 orderNumber : {}", order.getOrderNumber(), e);
                 }
             }

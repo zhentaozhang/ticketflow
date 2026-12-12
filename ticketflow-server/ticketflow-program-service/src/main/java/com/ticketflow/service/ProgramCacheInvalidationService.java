@@ -121,7 +121,14 @@ public class ProgramCacheInvalidationService {
                     RedisKeyManage.PROGRAM_SEAT_ROW_INDEX, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
                     RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION, programId, ticketCategoryId));
+            // 排级座位 id 索引与座位图版本号也是派生数据：库存重建后座位集合会变，
+            // 旧索引会指向不存在的座位、旧版本号会让客户端的条件请求误判"没变"。
+            keys.add(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_ROW_SEAT_IDS, programId, ticketCategoryId));
+            keys.add(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_VERSION, programId, ticketCategoryId));
         }
+        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION, programId, "all"));
         // 大 Hash 用 UNLINK 异步释放，避免阻塞 Redis 主线程。
         redisCache.unlink(keys);
         localCacheTicketCategory.del(programId);

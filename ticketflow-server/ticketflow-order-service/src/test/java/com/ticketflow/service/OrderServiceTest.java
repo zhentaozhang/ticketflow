@@ -179,7 +179,9 @@ class OrderServiceTest {
                 ticketService,
                 redisCache,
                 orderQueryService,
-                orderStateMachine);
+                orderStateMachine,
+                // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败
+                Runnable::run);
         OrderCreateService orderCreateService = new OrderCreateService(
                 uidGenerator,
                 orderMapper,

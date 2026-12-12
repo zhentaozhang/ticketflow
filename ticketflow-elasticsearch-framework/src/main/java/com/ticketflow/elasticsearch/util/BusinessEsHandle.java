@@ -173,6 +173,64 @@ public class BusinessEsHandle {
     }
 
     /**
+     * 按文档 id 写入（upsert）单个文档。
+     * <p>
+     * {@link #batchAdd} 用的是不带 _id 的 {@code {"index":{}}}，每次调用都会追加一个新文档；
+     * 用它做「节目被修改后刷新索引」会让同一个 programId 在索引里出现多份，搜索结果重复。
+     * 这里显式指定 _id，同一 id 覆盖写，天然幂等。
+     *
+     * @param indexName 索引名
+     * @param id        文档 id（节目 id）
+     * @param document  文档内容
+     * @return true 写入成功
+     */
+    public boolean indexDocument(String indexName, String id, Map<String, Object> document) {
+        if (!Boolean.TRUE.equals(esSwitch)) {
+            return false;
+        }
+        if (document == null || StringUtil.isEmpty(id)) {
+            return false;
+        }
+        try {
+            String endpoint = "/" + indexName + "/_doc/" + id;
+            HttpEntity entity = new NStringEntity(JSON.toJSONString(document), ContentType.APPLICATION_JSON);
+            Response response = execute("PUT", endpoint, entity);
+            int statusCode = response.getStatusLine().getStatusCode();
+            consumeQuietly(response);
+            if (statusCode < 200 || statusCode >= 300) {
+                log.error("indexDocument http error, indexName:{}, id:{}, statusCode:{}", indexName, id, statusCode);
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.error("indexDocument error, indexName:{}, id:{}", indexName, id, e);
+            return false;
+        }
+    }
+
+    /**
+     * 按文档 id 删除单个文档。文档不存在时返回 true（幂等）。
+     */
+    public boolean deleteDocument(String indexName, String id) {
+        if (!Boolean.TRUE.equals(esSwitch)) {
+            return false;
+        }
+        if (StringUtil.isEmpty(id)) {
+            return false;
+        }
+        try {
+            String endpoint = "/" + indexName + "/_doc/" + id;
+            Response response = execute("DELETE", endpoint, null);
+            int statusCode = response.getStatusLine().getStatusCode();
+            consumeQuietly(response);
+            return statusCode == 200 || statusCode == 404;
+        } catch (Exception e) {
+            log.error("deleteDocument error, indexName:{}, id:{}", indexName, id, e);
+            return false;
+        }
+    }
+
+    /**
      * 查询
      *
      * @param indexName          索引名字

@@ -16,11 +16,14 @@ import com.ticketflow.redisson.servicelock.ServiceLocker;
 import com.ticketflow.redisson.servicelock.annotion.ServiceLock;
 import com.ticketflow.redisson.servicelock.factory.ServiceLockFactory;
 import com.ticketflow.redisson.util.AspectAnnotationUtils;
-import lombok.AllArgsConstructor;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.annotation.Order;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -32,12 +35,46 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Aspect
 @Order(-10)
-@AllArgsConstructor
 public class ServiceLockAspect {
+
+    /**
+     * 锁持有时长指标名，与 {@code com.ticketflow.observability.Metrics#LOCK_HOLD_SECONDS} 一致。
+     * <p>
+     * 不直接引用那个常量：它所在的 spring-cloud-framework 依赖本模块（反向依赖会成环），
+     * 而锁框架被所有服务共用，不能为了一个指标名把依赖方向拧过来。改名时两处必须同步。
+     */
+    private static final String LOCK_HOLD_SECONDS = "ticketflow_lock_hold_seconds";
+
+    /** 标签名：锁场景（被拦截的方法名）。 */
+    private static final String SCENE_TAG = "scene";
 
     private final LockInfoHandleFactory lockInfoHandleFactory;
 
     private final ServiceLockFactory serviceLockFactory;
+
+    /**
+     * 用 ObjectProvider 而不是直接注入：本类是红isson 框架里被手工 new 出来的 Bean，
+     * 而 MeterRegistry 由各业务服务的 actuator 提供，框架模块不能硬依赖它必须存在。
+     * 取不到时埋点静默降级（见 {@link #recordLockHold}）。
+     */
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
+
+    public ServiceLockAspect(LockInfoHandleFactory lockInfoHandleFactory,
+                             ServiceLockFactory serviceLockFactory) {
+        this(lockInfoHandleFactory, serviceLockFactory, null);
+    }
+
+    public ServiceLockAspect(LockInfoHandleFactory lockInfoHandleFactory,
+                             ServiceLockFactory serviceLockFactory,
+                             ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this.lockInfoHandleFactory = lockInfoHandleFactory;
+        this.serviceLockFactory = serviceLockFactory;
+        this.meterRegistryProvider = meterRegistryProvider;
+    }
+
+    private MeterRegistry meterRegistry() {
+        return meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
+    }
 
 
     @Around("@annotation(servicelock)")        // ① 拦截"方法上有注解"的调用
@@ -51,6 +88,39 @@ public class ServiceLockAspect {
             return joinPoint.proceed();        // → 放行，交给①处理，避免加两次锁
         }
         return lockAndProceed(joinPoint, servicelock);
+    }
+
+    /**
+     * 记录一次持锁时长。埋点失败绝不影响业务（锁已经释放，异常逃出去会盖掉真正的业务异常）。
+     */
+    private void recordLockHold(ProceedingJoinPoint joinPoint, long elapsedNanos) {
+        try {
+            MeterRegistry registry = meterRegistry();
+            if (registry == null) {
+                return;
+            }
+            Timer.builder(LOCK_HOLD_SECONDS)
+                    .tag(SCENE_TAG, sceneOf(joinPoint))
+                    .register(registry)
+                    .record(elapsedNanos, TimeUnit.NANOSECONDS);
+        } catch (RuntimeException ex) {
+            log.debug("记录锁持有时长失败", ex);
+        }
+    }
+
+    /**
+     * 锁场景标签：取被拦截方法名。方法名是有限枚举（不会随时间线增长），
+     * 且比锁名更贴近排查时的心智模型（"payCheck 的锁持了多久"）。
+     */
+    private String sceneOf(ProceedingJoinPoint joinPoint) {
+        try {
+            if (joinPoint.getSignature() instanceof MethodSignature methodSignature) {
+                return methodSignature.getMethod().getName();
+            }
+            return joinPoint.getSignature().getName();
+        } catch (Exception e) {
+            return "unknown";
+        }
     }
 
     private Object lockAndProceed(ProceedingJoinPoint joinPoint, ServiceLock servicelock) throws Throwable {
@@ -72,10 +142,14 @@ public class ServiceLockAspect {
         boolean result = lock.tryLock(lockName, timeUnit, waitTime);
 
         if (result) {                        // 抢到了
+            // 持锁时间：锁内只要混进一次远程调用，这里就会从毫秒跳到秒级。
+            // 它比"tryLock 超时次数"更能定位问题——超时只说锁抢不到，不说锁被谁占了多久。
+            long startNanos = System.nanoTime();
             try {
                 return joinPoint.proceed();  // 放行：开事务 → 执行业务
             } finally {
                 lock.unlock(lockName);       // 业务（含事务提交）结束后解锁，finally 保证异常也解锁
+                recordLockHold(joinPoint, System.nanoTime() - startNanos);
             }
         } else {                             // 没抢到（等满 waitTime）
             log.warn("Timeout while acquiring serviceLock:{}", lockName);

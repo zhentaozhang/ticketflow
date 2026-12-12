@@ -70,6 +70,7 @@ public class OrderLifecycleService {
     private final RedisCache redisCache;
     private final OrderQueryService orderQueryService;
     private final OrderStateMachine orderStateMachine;
+    private final PostCommitWorkDispatcher postCommitWorkDispatcher;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MeterRegistry meterRegistry;
@@ -214,6 +215,8 @@ public class OrderLifecycleService {
                     orderProgramCacheReverseService.safeRollbackAccountOrderCount(
                             order.getUserId(), order.getProgramId(), updateTicketUserOrderResult);
                 }
+                // Redis 三区回迁保持同步：它是一次 Lua 调用，无网络、无重试兜底，
+                // 异步化只会把"静默失败"的概率放大，收益为零。
                 orderProgramCacheReverseService.syncProgramCache(
                         programId,
                         orderNumber,
@@ -223,20 +226,16 @@ public class OrderLifecycleService {
                         order.getUserId(),
                         seatIdAndTicketUserIdDomainList,
                         order.getOrderVersion());
-                if (Objects.nonNull(programSyncPayload)) {
-                    orderProgramSyncService.flushAfterCommit(programSyncPayload);
-                }
-                if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
-                    try {
-                        ticketService.issueForPaidOrder(order, orderTicketUserList);
-                    } catch (Exception e) {
-                        log.error("支付成功后出票失败 orderNumber : {}", orderNumber, e);
-                    }
-                }
             } catch (Exception e) {
-                log.error("支付/取消后数据同步失败 订单号 : {} 状态 : {}",
+                log.error("支付/取消后 Redis 收敛失败 订单号 : {} 状态 : {}",
                         orderNumber, orderStatus, e);
             }
+            // 远程/重活部分全部挪出提交线程：
+            // - flushAfterCommit 是 Feign 调用（program-service 回写），失败由 outbox 重试兜底；
+            // - 出票是本地 DB 写，失败由 TicketIssueReconcileTask（每 5 分钟）兜底。
+            // 放在提交线程里会让「支付宝回调」这类入口的响应时间被下游抖动直接拖长。
+            dispatchAfterCommitRemoteWork(order, orderStatus, orderNumber, orderTicketUserList,
+                    programSyncPayload);
         };
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -249,6 +248,35 @@ public class OrderLifecycleService {
         } else {
             afterCommitWork.run();
         }
+    }
+
+    /**
+     * 提交后的远程/重活派发。
+     * <p>
+     * 走 {@link PostCommitWorkDispatcher}：生产实现是业务线程池（有界 + 池满退回同步执行，
+     * 不静默丢任务）；单测注入同步实现，断言不必等线程。
+     */
+    private void dispatchAfterCommitRemoteWork(Order order, OrderStatus orderStatus, Long orderNumber,
+                                               List<OrderTicketUser> orderTicketUserList,
+                                               ProgramSyncPayload programSyncPayload) {
+        Runnable work = () -> {
+            try {
+                if (Objects.nonNull(programSyncPayload)) {
+                    orderProgramSyncService.flushAfterCommit(programSyncPayload);
+                }
+                if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
+                    try {
+                        ticketService.issueForPaidOrder(order, orderTicketUserList);
+                    } catch (Exception e) {
+                        log.error("支付成功后出票失败，等待补票任务兜底 orderNumber : {}", orderNumber, e);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("支付/取消后远程同步失败，等待 outbox 重试 订单号 : {} 状态 : {}",
+                        orderNumber, orderStatus, e);
+            }
+        };
+        postCommitWorkDispatcher.dispatch(work);
     }
 
     public void checkOrderStatus(Order order) {

@@ -29,6 +29,8 @@ import com.ticketflow.cache.ProgramCacheRollbackOperate;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.redisson.util.ServiceLockTool;
+import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.vo.ProgramVo;
 import com.ticketflow.vo.SeatVo;
 import com.ticketflow.vo.TicketCategoryVo;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.redisson.api.RLock;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.apache.kafka.clients.producer.RecordMetadata;
@@ -44,6 +47,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.test.util.ReflectionTestUtils;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -56,9 +60,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ProgramOrderServiceTest {
 
-    @Spy
-    @InjectMocks
     private ProgramOrderService programOrderService;
+    private ProgramOrderRecordService recordService;
+    private ProgramOrderCompensationService compensationService;
 
     private String createV2Order(ProgramOrderCreateDto dto, Integer orderVersion) {
         CreateOrderTemporaryData temporaryData = programOrderService.prepareProgramCacheForCreate(dto);
@@ -69,6 +73,24 @@ class ProgramOrderServiceTest {
     void setUp() {
         mockSpringUtil();
         mockSeatCacheExistsCheck(redisCache);
+        lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
+                .thenReturn(seatIndexLock);
+        lenient().when(serviceLockTool.tryLock(any(RLock.class), anyString(), anyLong(), any()))
+                .thenReturn(true);
+        lenient().when(seatIndexLock.isHeldByCurrentThread()).thenReturn(true);
+        AutoMatchSeatService autoMatchSeatService = new AutoMatchSeatService();
+        ProgramOrderCacheService cacheService = new ProgramOrderCacheService(
+                uidGenerator, redisCache, programCacheCreateOrderOperate, programService,
+                programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
+                serviceLockTool);
+        compensationService = new ProgramOrderCompensationService(
+                programCacheRollbackOperate, redisCache, programShowTimeService);
+        ProgramOrderMqService mqService = new ProgramOrderMqService(
+                createOrderSend, programService, redisCache, compensationService);
+        recordService = new ProgramOrderRecordService(uidGenerator, programRecordTaskMapper);
+        programOrderService = new ProgramOrderService(
+                cacheService, mqService, compensationService, recordService,
+                autoMatchSeatService, delayOrderCancelSend, meterRegistry);
         // 限购配置 fail-closed 后，节目缓存缺失会直接拒绝下单；
         // 通用用例默认给一个"不限购(0)"的节目，避免每个用例都重复 stub。
         ProgramVo programVo = createProgramVo();
@@ -107,6 +129,9 @@ class ProgramOrderServiceTest {
     @Mock private ProgramRecordTaskMapper programRecordTaskMapper;
     @Mock private com.ticketflow.redis.RedisCache redisCache;
     @Mock private com.ticketflow.redisson.locallock.LocalLockCache localLockCache;
+    @Mock private MeterRegistry meterRegistry;
+    @Mock private ServiceLockTool serviceLockTool;
+    @Mock private RLock seatIndexLock;
 
     private static final Long PROGRAM_ID = 501L;
     private static final Long USER_ID = 1001L;
@@ -797,12 +822,12 @@ class ProgramOrderServiceTest {
         void withInvalidStatus_ThrowsException() throws Exception {
             List<SeatVo> seats = List.of(createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID));
 
-            java.lang.reflect.Method method = ProgramOrderService.class
+            java.lang.reflect.Method method = ProgramOrderCompensationService.class
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
             java.lang.reflect.InvocationTargetException ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
-                    () -> method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.PAY));
+                    () -> method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.PAY));
             assertInstanceOf(TicketFlowFrameException.class, ex.getCause());
             assertEquals(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
                     ((TicketFlowFrameException) ex.getCause()).getCode());
@@ -812,11 +837,11 @@ class ProgramOrderServiceTest {
         void noPay_Success() throws Exception {
             List<SeatVo> seats = List.of(createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID));
 
-            java.lang.reflect.Method method = ProgramOrderService.class
+            java.lang.reflect.Method method = ProgramOrderCompensationService.class
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY);
+            method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY);
 
             ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), dataCaptor.capture());
@@ -829,11 +854,11 @@ class ProgramOrderServiceTest {
             SeatVo seat = createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID);
             List<SeatVo> seats = List.of(seat);
 
-            java.lang.reflect.Method method = ProgramOrderService.class
+            java.lang.reflect.Method method = ProgramOrderCompensationService.class
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            method.invoke(programOrderService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
+            method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
         }
@@ -846,7 +871,8 @@ class ProgramOrderServiceTest {
 
         @Test
         void 验证对账记录线程池为ContextAwareThreadPoolExecutor且拒绝策略为CallerRunsPolicy() throws Exception {
-            java.lang.reflect.Field field = ProgramOrderService.class.getDeclaredField("PROGRAM_RECORD_TASK_EXECUTOR");
+            java.lang.reflect.Field field = ProgramOrderRecordService.class
+                    .getDeclaredField("PROGRAM_RECORD_TASK_EXECUTOR");
             field.setAccessible(true);
             java.util.concurrent.ThreadPoolExecutor executor = (java.util.concurrent.ThreadPoolExecutor) field.get(null);
             assertInstanceOf(com.ticketflow.base.ContextAwareThreadPoolExecutor.class, executor);
@@ -857,12 +883,26 @@ class ProgramOrderServiceTest {
         void success_InsertsRecord() {
             when(uidGenerator.getUid()).thenReturn(999L);
 
-            programOrderService.createProgramRecordTask(PROGRAM_ID);
+            recordService.create(PROGRAM_ID);
 
             ArgumentCaptor<ProgramRecordTask> captor = ArgumentCaptor.forClass(ProgramRecordTask.class);
             verify(programRecordTaskMapper).insert(captor.capture());
             assertEquals(PROGRAM_ID, captor.getValue().getProgramId());
             assertEquals(999L, captor.getValue().getId().longValue());
+        }
+
+        @Test
+        void submitAndFlush_UsesBatchInsertForSameProgram() {
+            when(uidGenerator.getUid()).thenReturn(1L, 2L);
+
+            recordService.submit(PROGRAM_ID);
+            recordService.submit(PROGRAM_ID);
+            recordService.flush();
+
+            ArgumentCaptor<List<ProgramRecordTask>> captor = ArgumentCaptor.forClass(List.class);
+            verify(programRecordTaskMapper).insertBatch(captor.capture());
+            assertEquals(2, captor.getValue().size());
+            verify(programRecordTaskMapper, never()).insert(any(ProgramRecordTask.class));
         }
     }
 }

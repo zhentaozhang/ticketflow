@@ -102,6 +102,8 @@ class ProgramServiceTest {
     void setUp() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
                 OrderLockRecord.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                Seat.class);
         programMapper = mock(ProgramMapper.class);
         programShowTimeMapper = mock(ProgramShowTimeMapper.class);
         programCategoryMapper = mock(ProgramCategoryMapper.class);
@@ -112,6 +114,7 @@ class ProgramServiceTest {
         seatMapper = mock(SeatMapper.class);
         ticketCategoryMapper = mock(TicketCategoryMapper.class);
         orderLockRecordMapper = mock(OrderLockRecordMapper.class);
+        lenient().when(seatMapper.update(any(), any())).thenReturn(2);
         LocalCacheProgram localCacheProgram = mock(LocalCacheProgram.class);
         LocalCacheProgramGroup localCacheProgramGroup = mock(LocalCacheProgramGroup.class);
         LocalCacheProgramShowTime localCacheProgramShowTime = mock(LocalCacheProgramShowTime.class);
@@ -120,13 +123,16 @@ class ProgramServiceTest {
                 programMapper, ticketCategoryMapper, seatMapper, redisCache,
                 mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
                 localCacheProgramShowTime, localCacheTicketCategory);
+        ProgramInventoryService inventoryService = new ProgramInventoryService(
+                seatMapper, ticketCategoryMapper, orderLockRecordMapper, redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,
-                programCategoryMapper, ticketCategoryMapper, seatMapper, orderLockRecordMapper,
+                programCategoryMapper, ticketCategoryMapper,
                 baseDataClient, mock(UserClient.class),
                 mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), programEs,
                 mock(ServiceLockTool.class), localCacheProgram, localCacheProgramGroup,
-                mock(LocalCacheProgramCategory.class), compositeContainer, cacheInvalidationService);
+                mock(LocalCacheProgramCategory.class), compositeContainer, cacheInvalidationService,
+                inventoryService);
     }
 
     private Seat seat(Long id, Integer sellStatus) {
@@ -351,6 +357,39 @@ class ProgramServiceTest {
             // 锁定阶段已扣库存，支付成功不再操作库存
             verify(ticketCategoryMapper, never()).reduceRemainNumber(anyLong(), anyLong(), anyLong());
             verify(ticketCategoryMapper, never()).increaseRemainNumber(anyLong(), anyLong(), anyLong());
+        }
+
+        @Test
+        void V2支付_座位归属其他订单_抛冲突且不改库() {
+            ProgramOperateDataDto dto = operateDataDto(SellStatus.SOLD.getCode(),
+                    ProgramOrderVersion.V2_VERSION.getValue());
+            dto.setOrderNumber(ORDER_NUMBER);
+            Seat otherOwnerSeat = seat(SEAT_ID_1, SellStatus.LOCK.getCode());
+            otherOwnerSeat.setLockOrderNumber(ORDER_NUMBER + 1);
+            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(otherOwnerSeat, seat(SEAT_ID_2, SellStatus.LOCK.getCode())));
+
+            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
+                    () -> programService.operateProgramData(dto));
+
+            assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), ex.getCode());
+            verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));
+        }
+
+        @Test
+        void V2支付_本单归属_执行CAS更新() {
+            ProgramOperateDataDto dto = operateDataDto(SellStatus.SOLD.getCode(),
+                    ProgramOrderVersion.V2_VERSION.getValue());
+            dto.setOrderNumber(ORDER_NUMBER);
+            Seat ownedSeat = seat(SEAT_ID_1, SellStatus.LOCK.getCode());
+            ownedSeat.setLockOrderNumber(ORDER_NUMBER);
+            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
+                    .thenReturn(List.of(ownedSeat, seat(SEAT_ID_2, SellStatus.LOCK.getCode())));
+
+            Boolean result = programService.operateProgramData(dto);
+
+            assertTrue(result);
+            verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
         }
 
         @Test

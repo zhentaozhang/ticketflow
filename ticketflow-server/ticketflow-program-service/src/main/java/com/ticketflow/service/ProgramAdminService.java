@@ -10,10 +10,15 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.ProgramMapper;
 import com.ticketflow.mapper.SeatMapper;
 import com.ticketflow.mapper.TicketCategoryMapper;
+import com.ticketflow.redisson.handler.BloomFilterHandler;
+import com.ticketflow.search.ProgramSearchIndexService;
 import com.ticketflow.toolkit.UidGenerator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +29,7 @@ import java.util.Objects;
  * 所有写操作完成后统一走 afterCommit 失效：
  * 元数据失效与库存失效分开；库存失效前必须确认没有锁定/已售座位，避免缓存重建复活在途库存。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProgramAdminService {
@@ -32,6 +38,8 @@ public class ProgramAdminService {
     private final TicketCategoryMapper ticketCategoryMapper;
     private final SeatMapper seatMapper;
     private final ProgramService programService;
+    private final ProgramSearchIndexService programSearchIndexService;
+    private final BloomFilterHandler bloomFilterHandler;
     private final UidGenerator uidGenerator;
 
     @Transactional(rollbackFor = Exception.class)
@@ -44,6 +52,14 @@ public class ProgramAdminService {
         }
         programMapper.insert(program);
         programService.evictProgramMetadataAfterCommit(program.getId());
+        // 新建节目必须同时登记到布隆过滤器与 ES：
+        // 布隆过滤器只在启动时「count()==0 才全量加载」，之后永远跳过重建，
+        // 所以新 id 不主动 add 就永远不会被认作合法节目——详情页第一跳就 404（PROGRAM_NOT_EXIST），
+        // 且重启也修不回来（过滤器非空 → 跳过重建）。
+        runAfterCommit(() -> {
+            addToBloomFilter(program.getId());
+            programSearchIndexService.indexProgram(program.getId());
+        });
         return program;
     }
 
@@ -52,6 +68,11 @@ public class ProgramAdminService {
         requireId(program.getId());
         programMapper.updateById(program);
         programService.evictProgramMetadataAfterCommit(program.getId());
+        // 标题/艺人/价格区间等字段都可能变，ES 文档要跟着刷新，否则搜索页展示旧数据。
+        runAfterCommit(() -> {
+            addToBloomFilter(program.getId());
+            programSearchIndexService.indexProgram(program.getId());
+        });
         return programMapper.selectById(program.getId());
     }
 
@@ -68,6 +89,8 @@ public class ProgramAdminService {
             throw new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST);
         }
         programService.evictProgramMetadataAfterCommit(programId);
+        // 下架要把文档从索引里摘掉（indexProgram 内部按 programStatus 判断是 upsert 还是 delete）。
+        runAfterCommit(() -> programSearchIndexService.indexProgram(programId));
         return true;
     }
 
@@ -186,6 +209,43 @@ public class ProgramAdminService {
         programService.evictProgramInventoryAfterCommit(programId);
         programService.evictProgramMetadataAfterCommit(programId);
         return rows;
+    }
+
+    /**
+     * 把节目 id 写入布隆过滤器。
+     * <p>
+     * 过滤器是「可能存在」的概率结构，重复 add 只是重复置位，幂等且无副作用；
+     * 写失败只记日志——DB 已经提交，不能因为缓存穿透防护没写进去就把管理端操作判失败。
+     */
+    private void addToBloomFilter(Long programId) {
+        if (programId == null) {
+            return;
+        }
+        try {
+            bloomFilterHandler.add(String.valueOf(programId));
+        } catch (Exception e) {
+            log.error("节目写入布隆过滤器失败，详情页首次访问可能误报 PROGRAM_NOT_EXIST programId : {}",
+                    programId, e);
+        }
+    }
+
+    /**
+     * 事务提交后再执行派生数据同步（ES 索引、布隆过滤器）。
+     * <p>
+     * 必须在 afterCommit：ES 是外部系统，同步失败不能回滚已提交的节目数据；
+     * 同时又要保证只有 DB 真的提交了才写索引，否则会出现「索引里有、库里没有」的幽灵文档。
+     */
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private boolean inventoryChanged(TicketCategory previous, TicketCategory latest) {

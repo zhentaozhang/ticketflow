@@ -38,6 +38,9 @@ public class DistributedLockConstants {
      */
     public static final String GET_SEAT_LOCK = "d_get_seat_lock";
 
+    /** 自动配座排级索引的读改写锁（按 programId + ticketCategoryId） */
+    public static final String PROGRAM_SEAT_INDEX_LOCK = "d_program_seat_index_lock";
+
     /**
      * 查看票档类型
      */
@@ -78,10 +81,6 @@ public class DistributedLockConstants {
      */
     public static final String PAYMENT_RECONCILE_TASK_LOCK = "d_payment_reconcile_task_lock";
 
-    /**
-     * 节目服务订单创建V1
-     */
-    public static final String PROGRAM_ORDER_CREATE_V1 = "d_program_order_create_v1_lock";
 
     /**
      * 节目服务订单创建V2
@@ -140,4 +139,12 @@ public class DistributedLockConstants {
 
     /** 已支付订单补票任务（多实例互斥） */
     public static final String TICKET_ISSUE_RECONCILE_LOCK = "d_ticket_issue_reconcile_lock";
+
+    /**
+     * 孤儿锁座回收扫描（多实例互斥）。
+     * <p>
+     * 扫描本身是只读的，但回收动作会 HDEL 流水 + 回滚座位，两个实例同时跑会对同一条流水
+     * 做两次回滚判断——虽然回滚是 owner 幂等的，但会白白放大 Redis 与 DB 压力。
+     */
+    public static final String PROGRAM_RECORD_ORPHAN_SCAN_LOCK = "d_program_record_orphan_scan_lock";
 }
