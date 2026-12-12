@@ -51,6 +51,9 @@ public class DelayConsumerQueue extends DelayBaseQueue{
      */
     private static final int DEAD_LETTER_RETAIN_DAYS = 7;
 
+    /** 停机时等待执行池排空的时间上限（秒）。 */
+    private static final long SHUTDOWN_WAIT_SECONDS = 10L;
+
     private final AtomicInteger listenStartThreadCount = new AtomicInteger(1);
     
     private final AtomicInteger executeTaskThreadCount = new AtomicInteger(1);
@@ -138,7 +141,7 @@ public class DelayConsumerQueue extends DelayBaseQueue{
                     try {
                         assert blockingQueue != null;
                         String content = blockingQueue.take();
-                        executeTaskThreadPool.execute(() -> {
+                        executeTaskThreadPool.execute(new QueuedMessage(content, () -> {
                             TraceContextUtil.UnwrapResult unwrapResult = TraceContextUtil.unwrap(content);
                             try (TraceContextHandle handle = TraceContextUtil.openScope(unwrapResult.getHeaders())) {
                                 try {
@@ -149,7 +152,8 @@ public class DelayConsumerQueue extends DelayBaseQueue{
                                     handleConsumeFailure(content, e);
                                 }
                             }
-                        });
+                        }));
+
                     } catch (InterruptedException e) {
                         // 关停信号：恢复中断标记并退出循环（漏掉 break 会让线程一直阻塞在 take）
                         Thread.currentThread().interrupt();
@@ -277,6 +281,13 @@ public class DelayConsumerQueue extends DelayBaseQueue{
         }
     }
 
+    /**
+     * 优雅停机：先停监听，再把「已出队但还没执行」的消息重新投回延迟队列。
+     * <p>
+     * take() 出队即物理删除：如果此时执行池已 shutdown（或恰好被中断），
+     * execute() 抛的 RejectedExecutionException 会被监听循环的 catch(Throwable) 吞掉 ——
+     * 消息既没重试也没进死信，只留一行日志。这条路径在每次发布时都会命中。
+     */
     public void shutdown() {
         running = false;
         // shutdownNow 会中断阻塞在 take() 的监听线程，配合 running=false 使其退出
@@ -286,6 +297,50 @@ public class DelayConsumerQueue extends DelayBaseQueue{
         } catch (Exception e) {
             log.error("destroy listenStartThreadPool error", e);
         }
-        destroy(executeTaskThreadPool);
+        try {
+            executeTaskThreadPool.shutdown();
+            if (!executeTaskThreadPool.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                executeTaskThreadPool.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            executeTaskThreadPool.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        drainQueuedToRetry();
+    }
+
+    /**
+     * 把执行池队列里残留的消息投回延迟队列（0 延迟，立即重新可取）。
+     * <p>
+     * 幂等由业务消费者保证（重投可能造成重复执行，见类注释的可靠性说明）。
+     */
+    private void drainQueuedToRetry() {
+        int drained = 0;
+        try {
+            Runnable task;
+            while ((task = executeTaskThreadPool.getQueue().poll()) != null) {
+                if (task instanceof QueuedMessage queuedMessage) {
+                    retryDelayedQueue.offer(queuedMessage.content(), 0, TimeUnit.SECONDS);
+                    drained++;
+                }
+            }
+        } catch (Exception e) {
+            log.error("停机回投残留消息失败，需人工核对该 topic 的积压 topic : {} drained : {}", relTopic, drained, e);
+        }
+        if (drained > 0) {
+            log.warn("停机前把 {} 条已出队未执行的消息投回延迟队列 topic : {}", drained, relTopic);
+        }
+    }
+
+    /**
+     * 执行池里的任务包装：既执行真正的消费逻辑，又保留原始消息内容，
+     * 停机时才可能把它回投回延迟队列（普通 lambda 拿不到 content）。
+     */
+    private record QueuedMessage(String content, Runnable delegate) implements Runnable {
+
+        @Override
+        public void run() {
+            delegate.run();
+        }
     }
 }

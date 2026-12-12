@@ -104,13 +104,28 @@ public abstract class AbstractLockInfoHandle implements LockInfoHandle {
     * #orderCancelDto.orderNumber 的意思是"取第一个参数 orderCancelDto 的 orderNumber 属性"。
     * MethodBasedEvaluationContext 提供了"参数名 → 参数值"的映射，Spring 的 SpelExpressionParser 负责解析表达式
     */
+    /**
+     * 解析注解上的 SpEL 键。
+     * <p>
+     * 解析失败必须包成可定位的业务异常：注解里写错一个 {@code #dto.xxx}，以前会直接抛
+     * SpelEvaluationException 到调用方（该接口 100% 500），而日志里只有 SpEL 的原始栈，
+     * 不含注解所在的类和方法 —— 等于知道"表达式错了"却不知道"哪一处错了"。
+     */
     private List<String> getSpElKey(String[] definitionKeys, Method method, Object[] parameterValues) {
         List<String> definitionKeyList = new ArrayList<>();
+        EvaluationContext context = new MethodBasedEvaluationContext(
+                TypedValue.NULL, method, parameterValues, nameDiscoverer);
         for (String definitionKey : definitionKeys) {
-            if (!ObjectUtils.isEmpty(definitionKey)) {
-                EvaluationContext context = new MethodBasedEvaluationContext(TypedValue.NULL, method, parameterValues, nameDiscoverer);
+            if (ObjectUtils.isEmpty(definitionKey)) {
+                continue;
+            }
+            try {
                 Object objKey = parser.parseExpression(definitionKey).getValue(context);
                 definitionKeyList.add(ObjectUtils.nullSafeToString(objKey));
+            } catch (Exception e) {
+                throw new IllegalStateException("锁注解 SpEL 解析失败: "
+                        + method.getDeclaringClass().getSimpleName() + "#" + method.getName()
+                        + " key=" + definitionKey, e);
             }
         }
         return definitionKeyList;

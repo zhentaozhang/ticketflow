@@ -148,7 +148,14 @@ public class ServiceLockAspect {
             try {
                 return joinPoint.proceed();  // 放行：开事务 → 执行业务
             } finally {
-                lock.unlock(lockName);       // 业务（含事务提交）结束后解锁，finally 保证异常也解锁
+                try {
+                    lock.unlock(lockName);   // 业务（含事务提交）结束后解锁，finally 保证异常也解锁
+                } catch (Exception unlockError) {
+                    // 解锁失败不能盖掉业务异常：unlock 内部有两次 RTT，Redis 抖动时抛出的异常
+                    // 会把真正的业务失败替换成"锁释放失败"，排障方向直接跑偏。
+                    // 锁本身有看门狗/租约超时兜底，最坏情况是等到期自动释放。
+                    log.error("释放 serviceLock 失败 lockName : {}", lockName, unlockError);
+                }
                 recordLockHold(joinPoint, System.nanoTime() - startNanos);
             }
         } else {                             // 没抢到（等满 waitTime）
