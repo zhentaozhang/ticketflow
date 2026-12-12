@@ -67,6 +67,16 @@ management:
     metrics:
       export:
         enabled: true
+  metrics:
+    distribution:
+      # 下面四个计时器被告警规则用 histogram_quantile(..._bucket) 直接消费：
+      # 不显式打开百分位直方图时，_bucket 序列可能不存在，那些告警会「静默永不触发」
+      # （absent 与正常一样安静，比误报更难发现）。打开后多出的时间线数量可控（每米特约 20 条）。
+      percentiles-histogram:
+        ticketflow_order_create_delay_seconds: true
+        ticketflow_program_stock_deduct_duration_seconds: true
+        ticketflow_lock_hold_seconds: true
+        ticketflow_reconcile_duration_seconds: true
 
 ticketflow:
   internal:

@@ -326,10 +326,15 @@ public class OrderProgramSyncService {
                     SeatVo lockSeatVo = locks.get(hashKey);
                     if (Objects.nonNull(lockSeatVo)) {
                         // Lua 的 HDEL 还没生效：Redis 尚未收敛。
-                        // 例外：取消单的目标区没有它、锁定区却有它，且 owner 不指向本单——
+                        // 例外：取消单的目标区没有它、锁定区却有它，<b>且 owner 明确指向另一笔订单</b>——
                         // 说明这张座位已被另一个订单重新锁定，"取消后座位被别人买走"是正常结果，
                         // 反向同步永远不可能成功，按"无需同步"收尾。
-                        if (!sold && !refund) {
+                        //
+                        // owner 为 null 时绝不能判成「被占用」：owner hash 是节目级共享结构，
+                        // 它自己也会过期（SEAT_OWNER_EXPIRE_SECONDS）。若把「owner 已过期、锁区还有座位」
+                        // 当成「别人占了」，本单的锁座就永久留在锁定区、DB 又被标记已同步——
+                        // 正好复现压测里那个「关单后锁座不收敛」。这种情况必须继续重试（重试会重跑反向同步）。
+                        if (!sold && !refund && Objects.nonNull(owner)) {
                             return Convergence.OCCUPIED_ELSEWHERE;
                         }
                         return Convergence.NOT_CONVERGED;

@@ -84,14 +84,27 @@ public class ProgramRecordTaskService {
         int size = Math.max(1, batchSize);
         int deleted = 0;
         // 用原生 DELETE 而不是 deleteBatchIds：全局逻辑删除会把后者翻译成 UPDATE status=0，
-        // "清理了 N 行"只是假象，表会一直长。原生 DELETE 一次一批，避免长事务与大 IN。
+        // "清理了 N 行"只是假象，表会一直长。
+        //
+        // 先 select 主键再按主键删，而不是 DELETE ... LIMIT：ShardingSphere 5.3.2 不支持后者。
+        // 选主键时带上分片键之外的条件也没问题——本表按 program_id 分片，条件里没有分片键时
+        // ShardingSphere 会广播到四张物理表，正是我们要的效果。
         while (true) {
-            int affected = programRecordTaskMapper.purgeHandledBefore(cutoff, size);
-            if (affected <= 0) {
+            List<ProgramRecordTask> batch = programRecordTaskMapper.selectList(
+                    Wrappers.lambdaQuery(ProgramRecordTask.class)
+                            .select(ProgramRecordTask::getId)
+                            .eq(ProgramRecordTask::getHandleStatus, HANDLE_STATUS_YES)
+                            .lt(ProgramRecordTask::getCreateTime, cutoff)
+                            .last("limit " + size));
+            if (CollectionUtil.isEmpty(batch)) {
                 return deleted;
             }
+            List<Long> ids = batch.stream().map(ProgramRecordTask::getId).toList();
+            int affected = programRecordTaskMapper.purgeByIds(ids);
             deleted += affected;
-            if (affected < size) {
+            // 一行都没删掉说明条件与物理行不匹配（例如 status=0 已被逻辑删除），
+            // 继续循环只会反复选中同一批，直接退出避免死循环。
+            if (affected < ids.size()) {
                 return deleted;
             }
         }

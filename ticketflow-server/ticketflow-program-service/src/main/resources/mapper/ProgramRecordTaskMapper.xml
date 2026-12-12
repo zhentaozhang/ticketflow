@@ -31,14 +31,19 @@
       注意：全局开了 mybatis-plus logic-delete-field=status，BaseMapper 的 delete/deleteBatchIds
       都会被翻译成 UPDATE ... SET status=0，行仍在表里、表不会收缩。
       数据治理要真正释放空间，必须走下面这条原生 DELETE。
-      只删 handle_status=2（已处理）的记录：未处理的必须留给对账任务。
+
+      「先选 id 再按 id 删」而不是 DELETE ... LIMIT：ShardingSphere 5.3.2 的 SQL 解析器
+      不支持 DELETE 带 LIMIT（运行期直接抛解析异常），而本表是按 program_id 分片的物理表集合。
+      按主键 IN 删除会走广播路由，四张物理表都能被清到。
+      只删调用方已筛出的 handle_status=2 且过期的行：未处理的必须留给对账任务。
     -->
-    <delete id="purgeHandledBefore">
+    <delete id="purgeByIds">
         delete
         from d_program_record_task
-        where handle_status = 2
-          and create_time &lt; #{cutoff}
-        limit #{batchSize}
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </delete>
 
     <!--

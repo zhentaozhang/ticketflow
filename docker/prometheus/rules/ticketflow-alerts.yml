@@ -108,15 +108,16 @@ groups:
           description: "受理成功里只有 {{ $value | humanizePercentage }} 落库。查建单失败原因、DISCARD_ORDER 积压与消费延迟"
 
       # ---- P2：消费延迟逼近丢弃闸 ----
-      # 阈值是“推导”出来的，不是拍的：消费者会在消息延迟超过 60 秒时主动丢弃（MESSAGE_DELAY_TIME），
-      # 所以 p99 到它的一半（30 秒）就该预警——离丢弃只剩一倍余量。
+      # 阈值是“推导”出来的，不是拍的：消费者在消息延迟超过 MESSAGE_DELAY_TIME 时主动丢弃并留痕。
+      # 该常量当前是 20000ms（CreateOrderConsumer.java:90），所以闸门是 20 秒、预警取一半 10 秒。
+      # 历史注意：注释与阈值曾按 60 秒写（旧实现），改常量时这里必须一起改，否则预警永远晚于丢弃。
       - alert: OrderCreateDelayHigh
-        expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_order_create_delay_seconds_bucket[5m]))) > 30
+        expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_order_create_delay_seconds_bucket[5m]))) > 10
         for: 5m
         labels:
           severity: P2
         annotations:
-          summary: "建单消息消费延迟 p99 超过 30 秒（丢弃闸是 60 秒）"
+          summary: "建单消息消费延迟 p99 超过 10 秒（丢弃闸是 20 秒）"
           description: "消息 {{ $value }}s 才被处理，已过一半的丢弃窗口。查消费能力（分区/消费者数）与下游 MySQL 写入"
 
       # ---- P2：Kafka 消费积压（条数视角） ----

@@ -366,7 +366,12 @@ public class PayService {
             case REFUND_FAIL:
                 // 渠道明确失败 = 钱没退出去，允许重入：重置回受理态后用同一幂等键重新发起
                 log.warn("退款此前确认失败，按同一幂等键重新发起 outRefundNo : {}", outRefundNo);
-                markRefundStatus(existRefund.getId(), existRefund.getRefundStatus(), RefundStatus.REFUND_ACCEPT);
+                if (!markRefundStatus(existRefund.getId(), existRefund.getRefundStatus(),
+                        RefundStatus.REFUND_ACCEPT)) {
+                    // 状态已被另一个写入方改掉（例如确认任务刚把它推到 2）：
+                    // 此时再发一次渠道请求毫无意义，直接按当前状态返回，避免一次多余的资金写。
+                    return outRefundNo;
+                }
                 return callChannelRefund(existRefund, refundDto, payBill);
             default:
                 throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
@@ -455,21 +460,25 @@ public class PayService {
     }
 
     /**
-     * 把退款单置为失败终态（CAS：只从当前状态流转）。
+     * 把退款单推进到目标状态（CAS：只允许从 {@code expectedStatus} 流转）。
      * <p>
      * 必须带条件：退款确认任务同时在写这张单，无条件 updateById 会把并发写入的
      * SUCCESS（钱已经退出去）覆盖成 FAIL，随后订单侧按"可重入"再退一次。
+     *
+     * @return true = 本次真正完成了状态推进；false = 状态已被并发改动
      */
-    private void markRefundStatus(Long refundBillId, Integer expectedStatus, RefundStatus refundStatus) {
+    private boolean markRefundStatus(Long refundBillId, Integer expectedStatus, RefundStatus refundStatus) {
         RefundBill updateRefundBill = new RefundBill();
         updateRefundBill.setRefundStatus(refundStatus.getCode());
         int rows = refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
                 .eq(RefundBill::getId, refundBillId)
                 .eq(RefundBill::getRefundStatus, expectedStatus));
         if (rows <= 0) {
-            log.warn("退款单状态已被并发改动，放弃置终态 refundBillId : {} target : {}",
-                    refundBillId, refundStatus.getCode());
+            log.warn("退款单状态已被并发改动，放弃本次推进 refundBillId : {} expected : {} target : {}",
+                    refundBillId, expectedStatus, refundStatus.getCode());
+            return false;
         }
+        return true;
     }
 
     /**

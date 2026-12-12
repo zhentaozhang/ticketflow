@@ -17,17 +17,18 @@ public interface ProgramRecordTaskMapper extends BaseMapper<ProgramRecordTask> {
     int insertBatch(@Param("list") List<ProgramRecordTask> list);
 
     /**
-     * 物理删除已处理且早于 cutoff 的对账记录（每批最多 batchSize 行）。
+     * 按主键物理删除对账记录。
      * <p>
      * 必须走原生 DELETE：全局 logic-delete-field 会把 BaseMapper 的删除翻译成
      * {@code UPDATE status=0}，行还在表里，治理任务的目标（释放磁盘/让表收缩）达不到。
-     * 只删 handle_status=2，未处理的留给对账任务。
+     * <p>
+     * 不用 {@code DELETE ... LIMIT}：ShardingSphere 5.3.2 的解析器不支持 DELETE 带 LIMIT，
+     * 会在运行期抛解析异常。调用方先按条件（handle_status=2 且过期）选出 id 再交给本方法。
      *
-     * @param cutoff    创建时间上界
-     * @param batchSize 单批上限
+     * @param ids 待删除主键（非空）
      * @return 实际删除行数
      */
-    int purgeHandledBefore(@Param("cutoff") java.util.Date cutoff, @Param("batchSize") int batchSize);
+    int purgeByIds(@Param("ids") java.util.List<Long> ids);
 
     /**
      * 历史方法，仅处理 handle_status=2（已处理）的记录。

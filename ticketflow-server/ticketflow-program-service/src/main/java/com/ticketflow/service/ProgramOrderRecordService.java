@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 
@@ -84,21 +83,24 @@ public class ProgramOrderRecordService {
     }
 
     /**
-     * 停机收尾：先把队列里剩下的记录全部刷下去，再关线程池。
+     * 停机收尾：把队列里剩下的记录全部刷下去。
      * <p>
      * 以前这里只调一次 {@code flush()}（一批 50 条），队列上限 10000 ——
      * 停机时剩下的记录直接丢，而这批记录正是"这单需要被对账"的触发源。
+     * <p>
+     * <b>刻意不 shutdown 执行池</b>：{@code PROGRAM_RECORD_TASK_EXECUTOR} 是 static final，
+     * 关掉之后同一 JVM 里任何新上下文（测试刷新、热重启）的 {@code submit()} 都会抛
+     * RejectedExecutionException，直接打挂下单链路。进程退出时的池停机由
+     * {@code ThreadPoolFactory} 注册的 JVM hook 负责，这里只负责把内存里的记录落库。
      */
     @PreDestroy
     void shutdown() {
-        PROGRAM_RECORD_TASK_EXECUTOR.shutdown();
         int rounds = 0;
         try {
             while (!pending.isEmpty() && rounds < MAX_FLUSH_ROUNDS_AT_SHUTDOWN) {
                 flush();
                 rounds++;
             }
-            PROGRAM_RECORD_TASK_EXECUTOR.awaitTermination(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.error("停机刷写节目对账记录失败，残留 {} 条需人工核对", pending.size(), e);
         }

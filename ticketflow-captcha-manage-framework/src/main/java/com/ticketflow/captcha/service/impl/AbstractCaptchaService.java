@@ -94,11 +94,18 @@ public abstract class AbstractCaptchaService implements CaptchaService {
             cacheService.delete(codeKey);
             // 绑定业务主体：只判"key 存在"时，任何拿到 captchaVerification 的第三方
             // 都能在 3 分钟内复用这张通行证（它不绑账号、也不绑业务）。
-            // captchaId 由调用方随请求带上，是"这次注册/登录会话"的最小业务凭据。
-            if (!StringUtils.isEmpty(captchaVO.getCaptchaId())
-                    && !stored.startsWith(captchaVO.getCaptchaId() + "|")) {
-                logger.warn("验证码凭据与业务主体不匹配 captchaId : {}", captchaVO.getCaptchaId());
-                return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
+            //
+            // 兼容性：凭据值只有在 check 阶段调用方**确实带了** captchaId 时才带 "captchaId|" 前缀。
+            // 前缀存在就必须匹配；不存在则按旧凭据放行（前端目前 check 只传 token/pointJson，
+            // 此时无法绑定主体，硬拦会把正常注册全挡掉）。这条分支是"一旦客户端补上 captchaId 就自动生效"。
+            int separator = stored.indexOf('|');
+            if (separator > 0) {
+                String boundCaptchaId = stored.substring(0, separator);
+                if (StringUtils.isEmpty(captchaVO.getCaptchaId())
+                        || !boundCaptchaId.equals(captchaVO.getCaptchaId())) {
+                    logger.warn("验证码凭据与业务主体不匹配 captchaId : {}", captchaVO.getCaptchaId());
+                    return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
+                }
             }
         } catch (Exception e) {
             logger.error("验证码坐标解析失败", e);

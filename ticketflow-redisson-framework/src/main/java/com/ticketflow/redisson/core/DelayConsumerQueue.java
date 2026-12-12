@@ -297,16 +297,25 @@ public class DelayConsumerQueue extends DelayBaseQueue{
         } catch (Exception e) {
             log.error("destroy listenStartThreadPool error", e);
         }
+        int drained = 0;
         try {
             executeTaskThreadPool.shutdown();
             if (!executeTaskThreadPool.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
-                executeTaskThreadPool.shutdownNow();
+                // shutdownNow 会把队列里没执行的任务「取出来返回」，同时把它们从队列移除。
+                // 必须先接住这个返回值再回投 —— 否则 drain 从队列里 poll 到的永远是空集合，
+                // 那条路径上的消息照样丢，只是多打了一行「回投了 0 条」。
+                List<Runnable> notStarted = executeTaskThreadPool.shutdownNow();
+                drained += requeueAll(notStarted);
             }
         } catch (InterruptedException e) {
-            executeTaskThreadPool.shutdownNow();
+            drained += requeueAll(executeTaskThreadPool.shutdownNow());
             Thread.currentThread().interrupt();
         }
-        drainQueuedToRetry();
+        // 正常 shutdown 后队列可能仍有残留（线程空闲但队列非空时队列不会被清）
+        drained += drainQueuedToRetry();
+        if (drained > 0) {
+            log.warn("停机前把 {} 条已出队未执行的消息投回延迟队列 topic : {}", drained, relTopic);
+        }
     }
 
     /**
@@ -314,22 +323,47 @@ public class DelayConsumerQueue extends DelayBaseQueue{
      * <p>
      * 幂等由业务消费者保证（重投可能造成重复执行，见类注释的可靠性说明）。
      */
-    private void drainQueuedToRetry() {
+    private int drainQueuedToRetry() {
         int drained = 0;
         try {
             Runnable task;
             while ((task = executeTaskThreadPool.getQueue().poll()) != null) {
-                if (task instanceof QueuedMessage queuedMessage) {
-                    retryDelayedQueue.offer(queuedMessage.content(), 0, TimeUnit.SECONDS);
+                if (requeue(task)) {
                     drained++;
                 }
             }
         } catch (Exception e) {
             log.error("停机回投残留消息失败，需人工核对该 topic 的积压 topic : {} drained : {}", relTopic, drained, e);
         }
-        if (drained > 0) {
-            log.warn("停机前把 {} 条已出队未执行的消息投回延迟队列 topic : {}", drained, relTopic);
+        return drained;
+    }
+
+    /**
+     * 把 {@code shutdownNow} 取出来的未执行任务回投。
+     */
+    private int requeueAll(List<Runnable> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return 0;
         }
+        int drained = 0;
+        for (Runnable task : tasks) {
+            try {
+                if (requeue(task)) {
+                    drained++;
+                }
+            } catch (Exception e) {
+                log.error("停机回投单条消息失败 topic : {}", relTopic, e);
+            }
+        }
+        return drained;
+    }
+
+    private boolean requeue(Runnable task) {
+        if (!(task instanceof QueuedMessage queuedMessage)) {
+            return false;
+        }
+        retryDelayedQueue.offer(queuedMessage.content(), 0, TimeUnit.SECONDS);
+        return true;
     }
 
     /**
