@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -131,14 +132,51 @@ public class MessageRecordService {
         }
         // 人工重投：把自动重投次数与退避时间清零，给这条消息重新 5 次机会。
         // 不清零的话，已转「对账有问题」的消息一进 handle 就直接再判一次上限、永远投不出去。
-        MessageProducerRecord resetMessageProducerRecord = new MessageProducerRecord();
-        resetMessageProducerRecord.setId(existMessageProducerRecord.getId());
-        resetMessageProducerRecord.setRetryCount(0);
-        resetMessageProducerRecord.setNextRetryTime(null);
-        messageProducerRecordMapper.updateById(resetMessageProducerRecord);
+        //
+        // 用 CAS 而不是 updateById：两人同时点"重投"会各投一次，同一条消息被投两遍。
+        // 这里以读到的 retryCount 为条件，只有一个赢家能清零成功，输家按"已被他人处理"返回，
+        // 不再重复投递。next_retry_time 清空属于同一状态推进，一并写在条件里。
+        int resetRows = messageProducerRecordMapper.update(null, Wrappers.lambdaUpdate(MessageProducerRecord.class)
+                .eq(MessageProducerRecord::getId, existMessageProducerRecord.getId())
+                .eq(MessageProducerRecord::getRetryCount, existMessageProducerRecord.getRetryCount())
+                .set(MessageProducerRecord::getRetryCount, 0)
+                .set(MessageProducerRecord::getNextRetryTime, null));
+        if (resetRows <= 0) {
+            // 状态已被并发改动（另一个请求刚重投过，或自动重投刚好推了一轮）：不重复投递。
+            log.info("消息已被并发重投，跳过 messageId : {}", executeExceptionMessageDto.getMessageId());
+            return true;
+        }
         existMessageProducerRecord.setRetryCount(0);
         existMessageProducerRecord.setNextRetryTime(null);
         return exceptionMessageHandler.handle(existMessageProducerRecord);
+    }
+
+    /**
+     * 重投一条已从库里取出的记录（批量入口复用，不再二次查库）。
+     * <p>
+     * 语义与 {@link #executeExceptionMessage(ExecuteExceptionMessageDto)} 的"重投阶段"一致：
+     * 已是终态（对账成功）直接返回成功、类型不合法抛错、否则 CAS 清零后投递。
+     */
+    private Boolean retryPreloadedRecord(MessageProducerRecord record) {
+        if (ReconciliationStatus.RECONCILIATION_SUCCESS.getCode().equals(record.getReconciliationStatus())) {
+            return true;
+        }
+        MessageType messageType = MessageType.getRc(record.getMessageType());
+        if (Objects.isNull(messageType)) {
+            throw new TicketFlowFrameException(BaseCode.MESSAGE_TYPE_NOT_EXIST);
+        }
+        int resetRows = messageProducerRecordMapper.update(null, Wrappers.lambdaUpdate(MessageProducerRecord.class)
+                .eq(MessageProducerRecord::getId, record.getId())
+                .eq(MessageProducerRecord::getRetryCount, record.getRetryCount())
+                .set(MessageProducerRecord::getRetryCount, 0)
+                .set(MessageProducerRecord::getNextRetryTime, null));
+        if (resetRows <= 0) {
+            log.info("消息已被并发重投，跳过 messageId : {}", record.getMessageId());
+            return true;
+        }
+        record.setRetryCount(0);
+        record.setNextRetryTime(null);
+        return exceptionMessageHandler.handle(record);
     }
 
     /**
@@ -156,14 +194,31 @@ public class MessageRecordService {
                     .failedMessageIds(Collections.emptyList())
                     .build();
         }
+        // 先把这批记录一次查回来（一次 IN 查询），再逐条投递。
+        // 原来每条都要 select 一次：200 条 = 200 次数据库往返，而这些往返全部发生在
+        // 请求线程上。批量入口的瓶颈就是这些"只为拿一条记录"的查询，不是投递本身。
+        List<Long> requestedIds = batchDto.getMessageIdList();
+        Map<Long, MessageProducerRecord> recordMap = new HashMap<>(requestedIds.size());
+        List<MessageProducerRecord> records = messageProducerRecordMapper.selectList(
+                Wrappers.lambdaQuery(MessageProducerRecord.class)
+                        .in(MessageProducerRecord::getMessageId, requestedIds));
+        for (MessageProducerRecord record : records) {
+            recordMap.put(record.getMessageId(), record);
+        }
+
         int success = 0;
         int fail = 0;
         List<Long> failedIds = new ArrayList<>();
-        for (Long messageId : batchDto.getMessageIdList()) {
+        for (Long messageId : requestedIds) {
             try {
-                ExecuteExceptionMessageDto singleDto = new ExecuteExceptionMessageDto();
-                singleDto.setMessageId(messageId);
-                Boolean ok = executeExceptionMessage(singleDto);
+                MessageProducerRecord preloaded = recordMap.get(messageId);
+                if (Objects.isNull(preloaded)) {
+                    log.warn("批量重投时消息不存在 messageId : {}", messageId);
+                    fail++;
+                    failedIds.add(messageId);
+                    continue;
+                }
+                Boolean ok = retryPreloadedRecord(preloaded);
                 if (Boolean.TRUE.equals(ok)) {
                     success++;
                 } else {

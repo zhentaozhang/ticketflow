@@ -3,9 +3,11 @@ package com.ticketflow.service;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.redisson.context.DelayQueueContext;
+import com.ticketflow.entity.MessageConsumerRecord;
 import com.ticketflow.entity.MessageProducerRecord;
 import com.ticketflow.enums.MessageSendStatus;
 import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.mapper.MessageConsumerRecordMapper;
 import com.ticketflow.mapper.MessageProducerRecordMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
@@ -52,6 +54,8 @@ public class DelayOrderCancelExceptionMessageHandler {
     private static final long MAX_BACKOFF_SECONDS = 3600L;
 
     private final MessageProducerRecordMapper messageProducerRecordMapper;
+    /** 终态时同步消费记录：一个 messageId 只有一行（唯一键保证），列表页与对账页看到同一个状态 */
+    private final MessageConsumerRecordMapper messageConsumerRecordMapper;
     private final DelayQueueContext delayQueueContext;
     /** registry 缺失时 BusinessMetrics 静默降级 */
     private final MeterRegistry meterRegistry;
@@ -92,6 +96,11 @@ public class DelayOrderCancelExceptionMessageHandler {
             udpateMessageProducerRecord.setMessageSendException(truncate("自动重投 " + MAX_RETRY_ATTEMPTS + " 次仍未成功，已转人工处理"));
             udpateMessageProducerRecord.setNextRetryTime(null);
             messageProducerRecordMapper.updateById(udpateMessageProducerRecord);
+            // 消费记录必须同步对齐终态。
+            // 只改生产者侧的话，管理端列表页读的是消费记录的 reconciliation_status，
+            // 会把这条显示成"消费失败"，而它其实已经转人工了——
+            // 同一消息在列表页与对账页显示两种状态，运维没法判断它到底还要不要处理。
+            markConsumerRecordTerminal(messageProducerRecord.getMessageId());
             log.error("[MESSAGE_RECONCILE_DEAD] 延迟订单取消消息自动重投达到上限，转人工处理 messageId : {} 已重投 : {} messageContent : {}",
                     messageProducerRecord.getMessageId(), doneAttempts, messageContent);
             BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECONCILE_TOTAL,
@@ -133,5 +142,28 @@ public class DelayOrderCancelExceptionMessageHandler {
             return null;
         }
         return message.length() <= 250 ? message : message.substring(0, 250);
+    }
+
+    /**
+     * 把消费记录的对账状态同步成"有问题"，与生产者侧终态对齐。
+     * <p>
+     * 只改生产者侧的话，管理端列表页读的是消费记录的 {@code reconciliation_status}，
+     * 会把这条显示成"消费失败"，而它其实已经转人工了——同一消息在列表页与对账页显示两种状态，
+     * 运维没法判断它到底还要不要处理。
+     * <p>
+     * 一个 messageId 只有一行消费记录（{@code uk_message_consumer_record_message_id}），
+     * 所以按 messageId 定位即可，不需要分片键。失败只记日志：
+     * 这是观测一致性，不能让"改状态失败"阻断已经确定的终态判定。
+     */
+    private void markConsumerRecordTerminal(Long messageId) {
+        try {
+            messageConsumerRecordMapper.update(null,
+                    Wrappers.lambdaUpdate(MessageConsumerRecord.class)
+                            .eq(MessageConsumerRecord::getMessageId, messageId)
+                            .set(MessageConsumerRecord::getReconciliationStatus,
+                                    ReconciliationStatus.RECONCILIATION_FAIL.getCode()));
+        } catch (Exception e) {
+            log.warn("同步消费记录终态失败 messageId : {}", messageId, e);
+        }
     }
 }
