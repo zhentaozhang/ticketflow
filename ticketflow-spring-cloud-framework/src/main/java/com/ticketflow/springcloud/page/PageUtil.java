@@ -14,6 +14,9 @@ import java.util.stream.Collectors;
  */
 public class PageUtil {
 
+    /** 单页最大条数：与 ProgramRecordTaskService 已采用的口径一致。 */
+    private static final int MAX_PAGE_SIZE = 200;
+
     /**
      * 组装分页参数
      */
@@ -24,8 +27,16 @@ public class PageUtil {
     /**
      * 组装分页参数
      */
+    /**
+     * 组装分页参数（带硬上限）。
+     * <p>
+     * 以前原样透传客户端传入的 pageNumber/pageSize，且分页插件也没设 maxLimit ——
+     * 客户端一个 {@code pageSize=100000} 就是一次全表拉取。这里统一夹到 [1, 200]。
+     */
     public static <T> IPage<T> getPageParams(int pageNumber, int pageSize) {
-        return new Page<>(pageNumber, pageSize);
+        int safeSize = Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);
+        int safeNumber = Math.max(pageNumber, 1);
+        return new Page<>(safeNumber, safeSize);
     }
 
     /**

@@ -349,6 +349,11 @@ public class OrderPaymentService {
         if (request instanceof final CustomizeRequestWrapper customizeRequestWrapper) {
             String requestBody = customizeRequestWrapper.getRequestBody();
             params = StringUtil.convertQueryStringToMap(requestBody);
+        } else {
+            // body 没有被包装 = RequestWrapperFilter 没命中这个 URI，params 必然是空的，
+            // 后面只会返回 failure 且日志里是一对空花括号。这里必须把根因打出来。
+            log.error("支付宝回调 body 未被缓存包装，请检查 RequestWrapperFilter 的路径判定 uri={}",
+                    request.getRequestURI());
         }
         log.info("收到支付宝回调通知 params : {}", JSON.toJSONString(params));
         String rawOutTradeNo = params.get("out_trade_no");
