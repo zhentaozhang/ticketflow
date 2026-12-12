@@ -70,6 +70,16 @@ feign:
       programClient:
         connect-timeout: 3000
         read-timeout: 10000
+      # 支付渠道背后是支付宝/微信网关，read 必须给够；但 commonPay 非幂等（每次生成新交易号），
+      # 超时后不能安全重试 —— 所以取 15s 而不是沿用默认 5s（SDK 自身读超时也是 15s）。
+      payClient:
+        connect-timeout: 2000
+        read-timeout: 15000
+      # 消息消费记录是延迟关单消费的幂等判据：单次消费要串行调 get/insert/update 三次，
+      # 默认 5s 会让最坏 15s 占住一个工作线程，收紧到 2s。
+      messageRecordClient:
+        connect-timeout: 2000
+        read-timeout: 2000
 
 management:
   metrics:

@@ -85,6 +85,10 @@ feign:
       orderClient:
         connect-timeout: 3000
         read-timeout: 10000
+      # 延迟取消消息的幂等判据（get/insert/update 三次串行 RPC），默认 5s 会让单次消费最坏占用 15s
+      messageRecordClient:
+        connect-timeout: 2000
+        read-timeout: 2000
 
 management:
   metrics:

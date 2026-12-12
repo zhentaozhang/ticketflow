@@ -105,7 +105,7 @@ public class DelayOrderCancelSend {
             ApiResponse<MessageProducerRecordVo> response =
                     messageRecordClient.insertMessageProducerRecord(insertMessageProducerRecordDto);
 
-            if (!response.getCode().equals(BaseCode.SUCCESS.getCode())) {
+            if (response == null || response.isFailure()) {
                 log.error("添加记录消息发送日志失败，参数 : {}",
                         JSON.toJSONString(insertMessageProducerRecordDto));
             } else {

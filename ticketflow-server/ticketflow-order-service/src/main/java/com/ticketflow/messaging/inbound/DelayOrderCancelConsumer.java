@@ -63,7 +63,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
         MessageConsumerRecordVo existMessageConsumerRecordVo = null;
         try {
             ApiResponse<MessageConsumerRecordVo> apiResponse = messageRecordClient.getMessageConsumerByMessageId(messageIdDto);
-            if (!apiResponse.getCode().equals(BaseCode.SUCCESS.getCode())) {
+            if (apiResponse == null || apiResponse.isFailure()) {
                 log.error("查询消息消费记录失败 messageId : {}", messageId);
             } else {
                 existMessageConsumerRecordVo = apiResponse.getData();
@@ -73,8 +73,9 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
             log.error("查询消息消费记录异常 messageId : {}", messageId, e);
         }
 
-        if (Objects.nonNull(existMessageConsumerRecordVo) &&
-                existMessageConsumerRecordVo.getMessageConsumerStatus().equals(MessageConsumerStatus.CONSUMER_SUCCESS.getCode())) {
+        if (Objects.nonNull(existMessageConsumerRecordVo)
+                && Objects.equals(existMessageConsumerRecordVo.getMessageConsumerStatus(),
+                MessageConsumerStatus.CONSUMER_SUCCESS.getCode())) {
             return;
         }
 
@@ -137,7 +138,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
             insertMessageConsumerRecordDto.setMessageContent(content);
             try {
                 ApiResponse<MessageConsumerRecordVo> insertApiResponse = messageRecordClient.insertMessageConsumerRecord(insertMessageConsumerRecordDto);
-                if (insertApiResponse == null || !insertApiResponse.getCode().equals(BaseCode.SUCCESS.getCode())) {
+                if (insertApiResponse == null || insertApiResponse.isFailure()) {
                     log.error("添加消息消费记录失败 insertMessageConsumerRecordDto : {}", JSON.toJSONString(insertMessageConsumerRecordDto));
                 } else {
                     MessageConsumerRecordVo saveMessageConsumerRecordVo = insertApiResponse.getData();

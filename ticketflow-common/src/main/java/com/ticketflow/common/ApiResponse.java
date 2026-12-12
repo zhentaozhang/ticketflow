@@ -90,6 +90,26 @@ public class ApiResponse<T> implements Serializable {
     }
 
     /**
+     * 是否成功（空安全）。
+     * <p>
+     * {@code code} 是 {@code Integer} 且没有默认值：下游返回 200 + 空体、或反序列化出 code=null 时，
+     * 调用方写的 {@code resp.getCode().equals(...)} 会抛 NPE —— 语义从"下游返回异常"
+     * 变成"本地代码 bug"，重试/死信分类也会因此走错分支。统一用本方法判成功。
+     *
+     * @return true = code 明确等于 0
+     */
+    public boolean isSuccess() {
+        return code != null && code == 0;
+    }
+
+    /**
+     * 是否失败（空安全）：code 为空也算失败。
+     */
+    public boolean isFailure() {
+        return !isSuccess();
+    }
+
+    /**
      * 成功且无返回数据。
      */
     public static <T> ApiResponse<T> ok() {
