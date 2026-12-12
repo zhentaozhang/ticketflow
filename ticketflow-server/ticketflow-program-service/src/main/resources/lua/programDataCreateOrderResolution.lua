@@ -23,13 +23,19 @@
 --- ARGV[10]: userId（写入流水，供孤儿锁座回收按用户反查订单；可空）
 ---
 --- 错误码：
---- 40001 — 座位不存在
---- 40002 — 座位已锁定
---- 40003 — 座位已售出
---- 40008 — 价格不一致
---- 40010 — 票档不存在
---- 40011 — 余票不足
---- 40039 — 座位/余票缓存整段缺失（重建窗口，调用方应重建缓存后重试）
+--- 码值与 Java 侧 {@code com.ticketflow.enums.BaseCode} 一一对应（MMCCNN 结构码）：
+--- 300203 SEAT_NOT_EXIST                 — 座位不存在
+--- 300301 SEAT_LOCK                      — 座位已锁定
+--- 300302 SEAT_SOLD                      — 座位已售出
+--- 300103 PRICE_ERROR                    — 价格不一致
+--- 300204 TICKET_CATEGORY_NOT_EXIST      — 票档不存在
+--- 300307 TICKET_REMAIN_NUMBER_NOT_SUFFICIENT — 余票不足
+--- 300308 SEAT_DUPLICATE                 — 请求内重复座位
+--- 300502 PER_ACCOUNT_PURCHASE_COUNT_OVER_LIMIT — 账户限购超限
+--- 300602 CACHE_NOT_READY                — 座位/余票缓存整段缺失（重建窗口）
+--- 300101 TICKET_COUNT_NOT_EXIST         — 票数非法（<=0 或类型不符）
+--- 400703 ORDER_LOCK_STATE_CONFLICT      — orderNumber 缺失/锁座状态冲突
+--- <b>注意</b>：本表由 BaseCodeContractTest 机检，改码值必须同步改这里。
 --- 0     — 成功
 ---
 --- 执行流程：
@@ -61,13 +67,13 @@ local seat_version_key = ARGV[9]
 local record_user_id = ARGV[10]
 
 if not order_number or order_number == '' or order_number == 'null' then
-	return string.format('{"%s": %d}', 'code', 40044)
+	return string.format('{"%s": %d}', 'code', 400703)
 end
 
 -- 入参断言（脚本层自保）：Java 侧恒传 1，但脚本不能假设调用方永远正确。
 -- type != 1 时旧实现会跳过全部校验、直接执行第四/五阶段的扣减与迁座 —— 等于无校验扣库存。
 if type ~= 1 then
-	return string.format('{"%s": %d}', 'code', 40006)
+	return string.format('{"%s": %d}', 'code', 300101)
 end
 
 -- 按票档聚合：同一票档在请求里出现多次时，先合并数量再校验/扣减。
@@ -143,14 +149,14 @@ if (type == 1) then
 		local history_count_str = redis.call('get', account_order_count_key)
 		if not history_count_str then
 			-- 限购计数缺失不能降级为“0 历史订单”，否则缓存抖动会绕过限购。
-			return string.format('{"%s": %d}', 'code', 40039)
+			return string.format('{"%s": %d}', 'code', 300602)
 		end
 		local history_count = tonumber(history_count_str)
 		if not history_count then
-			return string.format('{"%s": %d}', 'code', 40039)
+			return string.format('{"%s": %d}', 'code', 300602)
 		end
 		if (history_count + current_purchase_count > per_account_limit) then
-			return string.format('{"%s": %d}', 'code', 50009)
+			return string.format('{"%s": %d}', 'code', 300502)
 		end
 	end
 
@@ -165,7 +171,7 @@ if (type == 1) then
 		-- 数量必须是正整数：count <= 0 时旧实现会「校验通过」，随后 hincrby "-"..count
 		-- 变成给库存加数（负数取反），把一次异常请求变成白送库存。
 		if not count or count <= 0 then
-			return string.format('{"%s": %d}', 'code', 40006)
+			return string.format('{"%s": %d}', 'code', 300101)
 		end
 
 		-- 从 Redis 获取当前票档余票。
@@ -181,19 +187,19 @@ if (type == 1) then
 			local lock_hash_key_for_remain = ticket_count.seatLockHashKey
 			if redis.call('exists', ticket_remain_number_hash_key) == 0 then
 				-- 余票 hash 整段不在：缓存过期/被重置/重建窗口，一律按「缓存未就绪」让调用方重建重试。
-				-- 旧实现在「锁定区还有座位」时会降级成 40010（票档不存在），
+				-- 旧实现在「锁定区还有座位」时会降级成 300204（票档不存在），
 				-- 而那恰恰是最需要重建的场景：调用方据此既不重建也不重试，直接给用户报「票档不存在」。
-				return string.format('{"%s": %d}', 'code', 40039)
+				return string.format('{"%s": %d}', 'code', 300602)
 			end
 			-- hash 还在、只有这个 field 缺失：票档确实不存在。
-			return string.format('{"%s": %d}', 'code', 40010)
+			return string.format('{"%s": %d}', 'code', 300204)
 		end
 
 		local remain_number = tonumber(remain_number_str)
 
 		-- 余票不足，直接失败。
 		if (count > remain_number) then
-			return string.format('{"%s": %d}', 'code', 40011)
+			return string.format('{"%s": %d}', 'code', 300307)
 		end
 
 		-- 先记录本次票档库存变化，后面统一写入流水。
@@ -226,7 +232,7 @@ if (type == 1) then
 
 			local seat_key = tostring(id)
 			if seen_seat_ids[seat_key] then
-				return string.format('{"%s": %d}', 'code', 40041)
+				return string.format('{"%s": %d}', 'code', 300308)
 			end
 			seen_seat_ids[seat_key] = true
 
@@ -238,35 +244,35 @@ if (type == 1) then
 
 			-- 座位不在“未售”集合里。
 			-- 注意：座位一旦被锁就会从未售集合里删掉，所以并发抢同一个座位时，
-			-- 后到的请求拿到的是 nil——如果直接回 40001（座位不存在），
+			-- 后到的请求拿到的是 nil——如果直接回 300203（座位不存在），
 			-- 就把“被别人抢先了”误报成“这个座位不存在”，用户看到的原因不对、
 			-- 失败归因也会跟着错。所以这里再查一眼锁定/已售集合，把原因说准。
 			if not seat_vo_str then
 				if redis.call('hexists', seat_lock_hash_key, tostring(id)) == 1 then
-					return string.format('{"%s": %d}', 'code', 40002)
+					return string.format('{"%s": %d}', 'code', 300301)
 				end
 				if redis.call('hexists', seat_sold_hash_key, tostring(id)) == 1 then
-					return string.format('{"%s": %d}', 'code', 40003)
+					return string.format('{"%s": %d}', 'code', 300302)
 				end
 				-- 三区 hash 全都不存在：缓存整段缺失（重建窗口），不是「座位不存在」。
 				-- 交给调用方重建缓存后重试；只要还有任一区存在，就按真实原因失败。
 				if (redis.call('exists', seat_no_sold_hash_key) == 0
 					and redis.call('exists', seat_lock_hash_key) == 0
 					and redis.call('exists', seat_sold_hash_key) == 0) then
-					return string.format('{"%s": %d}', 'code', 40039)
+					return string.format('{"%s": %d}', 'code', 300602)
 				end
-				return string.format('{"%s": %d}', 'code', 40001)
+				return string.format('{"%s": %d}', 'code', 300203)
 			end
 
 			local seat_vo = cjson.decode(seat_vo_str)
 
 			-- 座位已经被其他请求锁定或售出，直接失败。
 			if (seat_vo.sellStatus == 2) then
-				return string.format('{"%s": %d}', 'code', 40002)
+				return string.format('{"%s": %d}', 'code', 300301)
 			end
 
 			if (seat_vo.sellStatus == 3) then
-				return string.format('{"%s": %d}', 'code', 40003)
+				return string.format('{"%s": %d}', 'code', 300302)
 			end
 
 			-- 用请求 DTO 的字符串 ID 覆盖缓存 JSON 中可能已经损失精度的 number。
@@ -289,7 +295,7 @@ if (type == 1) then
 				total_seat_vo_price + seat_vo.price
 
 			if (math.abs(total_seat_dto_price - total_seat_vo_price) > 0.001) then
-				return string.format('{"%s": %d}', 'code', 40008)
+				return string.format('{"%s": %d}', 'code', 300103)
 			end
 
 			-- 构建座位状态变更流水，并绑定购票人。

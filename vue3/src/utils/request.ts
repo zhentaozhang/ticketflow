@@ -9,20 +9,36 @@ import { toast } from '@/utils/toast'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { CHANNEL_CODE } from '@/config/flags'
 import { isSuccessCode } from '@/utils/response'
-import { codeEquals } from '@/utils/code'
 
 /**
- * 会话失效的响应码
+ * 会话失效判定
  *
- * 对应 ticketflow-common/src/main/java/com/ticketflow/enums/BaseCode.java：
- *   TOKEN_EXPIRE(10055)         —— TokenUtil 解析 JWT 过期/无效
- *   LOGIN_USER_NOT_EXIST(516)   —— TokenService 查不到登录态
- *   USER_NOT_LOGIN(1001)        —— RequestIdentity.requireUserId 拿不到网关注入的身份头
+ * 后端错误码是 `MMCCNN` 六位结构码：模块 2 位 + 类别 2 位 + 序号 2 位。
+ * 类别位 `04` 表示「身份/会话问题」，因此可以**按位算**而不用硬编码具体码值——
+ * 历史上这里写的是 `[10055, 516, 1001]` 三个字面量（分别来自 5xx / 4xx / 1xxx 三个段的旧编码），
+ * 后端每加一种会话错误前端就要同步改一次，漏改就只弹普通业务报错、用户不知道该重新登录。
  *
- * 后端三处都会拒绝请求，前端必须统一按「请重新登录」处理，否则第三种情况
- * 只会弹一条普通业务报错，用户不知道点哪里能重新登录。
+ * 归属 `04` 的现有码（供参考，新增无需改本文件）：
+ *   120401 TOKEN_EXPIRE          JWT 过期/无效
+ *   120402 USER_NOT_LOGIN        requireUserId() 拿不到网关注入的身份
+ *   100402 LOGIN_USER_NOT_EXIST  TokenService 查不到登录态
+ *   200401 NAME_PASSWORD_ERROR   账号密码错误
+ *   200402~200404                验证码相关
  */
-const SESSION_INVALID_CODES = [10055, 516, 1001] as const
+const AUTH_CATEGORY = 4
+
+/** 从码值取出类别位；非法码返回 -1（按普通业务错误处理） */
+function categoryOf(code: number | string | null | undefined): number {
+  if (code === null || code === undefined) return -1
+  const numeric = Number(code)
+  if (!Number.isFinite(numeric) || numeric === 0) return -1
+  return Math.floor(numeric / 100) % 100
+}
+
+/** 是否为会话失效（需要跳登录） */
+export function isSessionInvalidCode(code: number | string | null | undefined): boolean {
+  return categoryOf(code) === AUTH_CATEGORY
+}
 
 axios.defaults.headers['Content-Type'] = 'application/json;charset=utf-8'
 
@@ -119,12 +135,9 @@ instance.interceptors.response.use(
     }
 
     const code = resData.code
-    // 未登录 / 会话失效
-    // 10055 TOKEN_EXPIRE、516 LOGIN_USER_NOT_EXIST、1001 USER_NOT_LOGIN
-    // 三个码都表示「当前身份不可用」，取值见 ticketflow-common/src/main/java/com/ticketflow/enums/BaseCode.java
-    // 三个码都要判，且必须走 codeEquals 而不是宽松 ==：漏掉 1001 时
-    // 用户只会看到一条普通报错，既不知道要重新登录，也点不到重新登录入口。
-    if (SESSION_INVALID_CODES.some((item) => codeEquals(code, item))) {
+    // 未登录 / 会话失效：按错误码的类别位判断（04 = 身份问题），见文件头 isSessionInvalidCode。
+    // 不再枚举具体码值——后端新增一种会话类错误时前端无需同步修改。
+    if (isSessionInvalidCode(code)) {
       if (!isRelogin.show) {
         isRelogin.show = true
         ElMessageBox.confirm(

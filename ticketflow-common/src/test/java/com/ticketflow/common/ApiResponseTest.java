@@ -1,5 +1,6 @@
 package com.ticketflow.common;
 
+import com.ticketflow.enums.BaseCode;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -14,9 +15,9 @@ class ApiResponseTest {
         // 该重载不能硬编码 code=-100，否则传入的 code 会被丢弃
         List<String> argumentErrors = List.of("field1 不能为空");
 
-        ApiResponse<List<String>> response = ApiResponse.error(10054, argumentErrors);
+        ApiResponse<List<String>> response = ApiResponse.error(BaseCode.PARAMETER_ERROR.getCode(), argumentErrors);
 
-        assertEquals(10054, response.getCode());
+        assertEquals(BaseCode.PARAMETER_ERROR.getCode(), response.getCode());
         assertEquals(argumentErrors, response.getData());
     }
 
@@ -24,7 +25,7 @@ class ApiResponseTest {
     void errorWithCodeAndMessage_honorsPassedCode() {
         ApiResponse<String> response = ApiResponse.error(10001, "用户不存在");
 
-        assertEquals(10001, response.getCode());
+        assertEquals(10001, response.getCode()); // 未知码：原样透传
         assertEquals("用户不存在", response.getMessage());
     }
 
@@ -32,15 +33,15 @@ class ApiResponseTest {
     void errorWithMessage_only_keepsDefaultMinus100() {
         ApiResponse<String> response = ApiResponse.error("系统异常");
 
-        assertEquals(-100, response.getCode());
+        assertEquals(BaseCode.SYSTEM_ERROR.getCode(), response.getCode());
         assertEquals("系统异常", response.getMessage());
     }
 
     @Test
     void errorWithBaseCode_usesEnumCodeAndMsg() {
-        ApiResponse<String> response = ApiResponse.error(com.ticketflow.enums.BaseCode.TOKEN_EXPIRE);
+        ApiResponse<String> response = ApiResponse.error(BaseCode.TOKEN_EXPIRE);
 
-        assertEquals(10055, response.getCode());
+        assertEquals(BaseCode.TOKEN_EXPIRE.getCode(), response.getCode());
         assertEquals("token过期", response.getMessage());
     }
 

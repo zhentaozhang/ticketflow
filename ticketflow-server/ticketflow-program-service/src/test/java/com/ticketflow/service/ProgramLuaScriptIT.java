@@ -3,6 +3,7 @@ package com.ticketflow.service;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.ticketflow.enums.BaseCode;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -174,7 +175,7 @@ class ProgramLuaScriptIT {
 
         String result = createOrder(new long[]{1L}, 1, 5, "199");
 
-        assertEquals(40002, code(result));
+        assertEquals(BaseCode.SEAT_LOCK.getCode(), code(result));
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID), "校验失败不能扣余票");
         assertNull(redis.opsForHash().get(ownerKey, "1"), "校验失败不能写 owner");
     }
@@ -185,7 +186,7 @@ class ProgramLuaScriptIT {
         redis.opsForHash().delete(noSoldKey, "1");
         redis.opsForHash().put(soldKey, "1", seatJson(1L, 1, 1, 199, 3));
 
-        assertEquals(40003, code(createOrder(new long[]{1L}, 1, 5, "199")));
+        assertEquals(BaseCode.SEAT_SOLD.getCode(), code(createOrder(new long[]{1L}, 1, 5, "199")));
     }
 
     @Test
@@ -193,7 +194,7 @@ class ProgramLuaScriptIT {
     void seatNotExist() {
         redis.opsForHash().delete(noSoldKey, "1");
 
-        assertEquals(40001, code(createOrder(new long[]{1L}, 1, 5, "199")));
+        assertEquals(BaseCode.SEAT_NOT_EXIST.getCode(), code(createOrder(new long[]{1L}, 1, 5, "199")));
     }
 
     @Test
@@ -201,7 +202,7 @@ class ProgramLuaScriptIT {
     void seatCacheMissing() {
         redis.delete(Arrays.asList(noSoldKey, lockKey, soldKey));
 
-        assertEquals(40039, code(createOrder(new long[]{1L}, 1, 5, "199")));
+        assertEquals(BaseCode.CACHE_NOT_READY.getCode(), code(createOrder(new long[]{1L}, 1, 5, "199")));
     }
 
     @Test
@@ -209,7 +210,7 @@ class ProgramLuaScriptIT {
     void remainNotSufficient() {
         String result = createOrder(new long[]{1L, 2L}, 2, 5, "199", 1);
 
-        assertEquals(40011, code(result));
+        assertEquals(BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode(), code(result));
         assertNotNull(redis.opsForHash().get(noSoldKey, "1"), "失败时座位必须留在未售区");
         assertEquals("1", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
     }
@@ -217,13 +218,13 @@ class ProgramLuaScriptIT {
     @Test
     @DisplayName("请求内重复座位：返回 40041")
     void duplicateSeat() {
-        assertEquals(40041, code(createOrder(new long[]{1L, 1L}, 2, 5, "199")));
+        assertEquals(BaseCode.SEAT_DUPLICATE.getCode(), code(createOrder(new long[]{1L, 1L}, 2, 5, "199")));
     }
 
     @Test
     @DisplayName("请求价格与缓存价格不一致：返回 40008")
     void priceMismatch() {
-        assertEquals(40008, code(createOrder(new long[]{1L}, 1, 5, "198")));
+        assertEquals(BaseCode.PRICE_ERROR.getCode(), code(createOrder(new long[]{1L}, 1, 5, "198")));
     }
 
     @Test
@@ -232,7 +233,7 @@ class ProgramLuaScriptIT {
         redis.opsForValue().set(accountCountKey, "4");
 
         // 限购 5，历史 4 + 本次 2 = 6 > 5
-        assertEquals(50009, code(createOrder(new long[]{1L, 2L}, 2, 5, "199")));
+        assertEquals(BaseCode.PER_ACCOUNT_PURCHASE_COUNT_OVER_LIMIT.getCode(), code(createOrder(new long[]{1L, 2L}, 2, 5, "199")));
     }
 
     @Test
@@ -240,7 +241,7 @@ class ProgramLuaScriptIT {
     void perAccountLimitKeyMissing() {
         redis.delete(accountCountKey);
 
-        assertEquals(40039, code(createOrder(new long[]{1L}, 1, 5, "199")),
+        assertEquals(BaseCode.CACHE_NOT_READY.getCode(), code(createOrder(new long[]{1L}, 1, 5, "199")),
                 "限购计数缺失必须 fail-closed，否则缓存抖动就能绕过限购");
     }
 
@@ -262,7 +263,7 @@ class ProgramLuaScriptIT {
         String[] args = baseArgs(ticketCountList, seatPayload(new long[]{1L}), 0, 1);
         args[7] = "";
 
-        assertEquals(40044, code(redis.execute(createOrderScript, keys, (Object[]) args)));
+        assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), code(redis.execute(createOrderScript, keys, (Object[]) args)));
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
     }
 
@@ -322,7 +323,7 @@ class ProgramLuaScriptIT {
 
         String result = evalCreateOrder(zeroList, new JSONArray(), 5);
 
-        assertEquals(40006, code(result), "count<=0 必须被脚本拦住，否则 hincrby 会把库存加成 21；实际: " + result);
+        assertEquals(BaseCode.TICKET_COUNT_NOT_EXIST.getCode(), code(result), "count<=0 必须被脚本拦住，否则 hincrby 会把库存加成 21；实际: " + result);
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
         assertNotNull(redis.opsForHash().get(noSoldKey, "1"), "校验失败不能迁移座位");
     }
@@ -335,7 +336,7 @@ class ProgramLuaScriptIT {
 
         String result = createOrder(new long[]{1L}, 1, 5, "199");
 
-        assertEquals(40039, code(result),
+        assertEquals(BaseCode.CACHE_NOT_READY.getCode(), code(result),
                 "锁定区还有座位时余票 hash 缺失属于缓存重建窗口，必须按 40039 让调用方重建；实际: " + result);
     }
 

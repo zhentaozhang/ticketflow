@@ -25,6 +25,24 @@ public class ApiResponse<T> implements Serializable {
     @Schema(description = "响应的具体数据")
     private T data;
 
+    /**
+     * 稳定不变的字符串错误标识（{@link BaseCode#getReason()}），成功时为 {@code "ok"}。
+     * <p>
+     * 新增字段是<b>加法</b>：老客户端忽略它、行为不变；新客户端可以据此判类，
+     * 而不必硬编码数字码。数字码将来若再调整，reason 保持不变。
+     */
+    @Schema(description = "错误标识（稳定字符串，如 gateway.rate.limited）")
+    private String reason;
+
+    /**
+     * 错误类别（决定客户端该怎么做）：par, not_found, conflict, auth, concurrency,
+     * dependency, inconsistency, route, internal。
+     * <p>
+     * 与 {@link #reason} 同为加法字段。前端判断"要不要重试""要不要跳登录"应优先读它。
+     */
+    @Schema(description = "错误类别：param/not_found/conflict/auth/concurrency/dependency/…")
+    private String category;
+
     private ApiResponse() {
     }
 
@@ -35,15 +53,16 @@ public class ApiResponse<T> implements Serializable {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
         apiResponse.code = code;
         apiResponse.message = message;
+        apiResponse.fillReasonAndCategory(code);
         return apiResponse;
     }
 
     /**
-     * 只给错误信息，错误码固定 -100。
+     * 只给错误信息，错误码固定为 {@link BaseCode#SYSTEM_ERROR}。
      */
     public static <T> ApiResponse<T> error(String message) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
-        apiResponse.code = -100;
+        apiResponse.code = BaseCode.SYSTEM_ERROR.getCode();
         apiResponse.message = message;
         return apiResponse;
     }
@@ -55,6 +74,7 @@ public class ApiResponse<T> implements Serializable {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
         apiResponse.code = code;
         apiResponse.data = data;
+        apiResponse.fillReasonAndCategory(code);
         return apiResponse;
     }
 
@@ -65,6 +85,8 @@ public class ApiResponse<T> implements Serializable {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
         apiResponse.code = baseCode.getCode();
         apiResponse.message = baseCode.getMsg();
+        apiResponse.reason = baseCode.getReason();
+        apiResponse.category = baseCode.getCategory().name().toLowerCase();
         return apiResponse;
     }
 
@@ -76,16 +98,18 @@ public class ApiResponse<T> implements Serializable {
         apiResponse.code = baseCode.getCode();
         apiResponse.message = baseCode.getMsg();
         apiResponse.data = data;
+        apiResponse.reason = baseCode.getReason();
+        apiResponse.category = baseCode.getCategory().name().toLowerCase();
         return apiResponse;
     }
 
     /**
-     * 兜底系统错误：code -100，message「系统错误，请稍后重试!」。
+     * 兜底系统错误（{@link BaseCode#SYSTEM_ERROR}）。
      */
     public static <T> ApiResponse<T> error() {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
-        apiResponse.code = -100;
-        apiResponse.message = "系统错误，请稍后重试!";
+        apiResponse.code = BaseCode.SYSTEM_ERROR.getCode();
+        apiResponse.message = BaseCode.SYSTEM_ERROR.getMsg();
         return apiResponse;
     }
 
@@ -103,6 +127,21 @@ public class ApiResponse<T> implements Serializable {
     }
 
     /**
+     * 用码值回填 reason / category（未知码按 internal 处理）。
+     */
+    private void fillReasonAndCategory(Integer code) {
+        BaseCode known = BaseCode.getRc(code);
+        if (known != null) {
+            this.reason = known.getReason();
+            this.category = known.getCategory().name().toLowerCase();
+            return;
+        }
+        BaseCode.Category category = BaseCode.categoryOf(code);
+        this.category = category.name().toLowerCase();
+        this.reason = "unknown." + (code == null ? "null" : code);
+    }
+
+    /**
      * 是否失败（空安全）：code 为空也算失败。
      */
     public boolean isFailure() {
@@ -115,6 +154,7 @@ public class ApiResponse<T> implements Serializable {
     public static <T> ApiResponse<T> ok() {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
         apiResponse.code = 0;
+        apiResponse.reason = BaseCode.SUCCESS.getReason();
         return apiResponse;
     }
 
@@ -124,6 +164,7 @@ public class ApiResponse<T> implements Serializable {
     public static <T> ApiResponse<T> ok(T t) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
         apiResponse.code = 0;
+        apiResponse.reason = BaseCode.SUCCESS.getReason();
         apiResponse.setData(t);
         return apiResponse;
     }

@@ -132,7 +132,7 @@ public class ProgramAdminService {
         requireId(ticketCategoryId);
         TicketCategory ticketCategory = ticketCategoryMapper.selectById(ticketCategoryId);
         if (Objects.isNull(ticketCategory)) {
-            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
+            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST);
         }
         programService.assertNoLiveInventory(ticketCategory.getProgramId(), ticketCategory.getId());
         ticketCategoryMapper.deleteById(ticketCategoryId);
@@ -150,7 +150,7 @@ public class ProgramAdminService {
         requireId(ticketCategoryId);
         TicketCategory ticketCategory = ticketCategoryMapper.selectById(ticketCategoryId);
         if (Objects.isNull(ticketCategory)) {
-            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
+            throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST);
         }
         programService.assertNoLiveInventory(ticketCategory.getProgramId(), ticketCategory.getId());
         ticketCategoryMapper.update(null, Wrappers.lambdaUpdate(TicketCategory.class)

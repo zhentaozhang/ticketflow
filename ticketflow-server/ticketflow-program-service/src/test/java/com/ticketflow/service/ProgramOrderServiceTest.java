@@ -250,7 +250,7 @@ class ProgramOrderServiceTest {
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programOrderService.getTicketCategoryList(dto, new Date()));
-            assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2.getCode(), ex.getCode());
+            assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST.getCode(), ex.getCode());
         }
 
         @Test
@@ -263,7 +263,7 @@ class ProgramOrderServiceTest {
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programOrderService.getTicketCategoryList(dto, new Date()));
-            assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2.getCode(), ex.getCode());
+            assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST.getCode(), ex.getCode());
         }
     }
 

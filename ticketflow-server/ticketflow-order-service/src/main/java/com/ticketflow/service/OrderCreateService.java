@@ -57,33 +57,27 @@ import static com.ticketflow.core.RepeatExecuteLimitConstants.CREATE_PROGRAM_ORD
 public class OrderCreateService {
 
     /**
-     * 确定性业务失败码：重试不会改变结果，直接进 DISCARD_ORDER 留痕 + 对账。
+     * 确定性业务失败判定。
      * <p>
-     * 刻意不包含 {@code CACHE_NOT_READY(40039)} 与 {@code SERVICE_LOCK_FAIL(70005)}：
-     * 前者是缓存重建窗口，后者是并发争抢，两者都会在几百毫秒到几秒内自愈，
-     * 按不可重试处理等于把可恢复故障变成用户丢单。
+     * <b>由错误码类别派生</b>，不再手写码集合：类别 05（并发争抢/限流/限额）与 06（外部依赖暂不可用）
+     * 会在几百毫秒到几秒内自愈，其余类别重试不改变结果。
+     * <p>
+     * 这条派生与旧的 18 项手写 {@code NON_RETRYABLE_ORDER_CODES} 语义完全等价：
+     * 旧清单刻意排除的 {@code CACHE_NOT_READY}（缓存重建窗口）与 {@code SERVICE_LOCK_FAIL}（并发争抢）
+     * 在新编码里分别归 DEPENDENCY / CONCURRENCY，派生结果仍是「可重试」，不会把可恢复故障变成用户丢单。
+     * 等价性由 {@code BaseCodeContractTest#retryableDerivationMatchesLegacySemantics} 守住。
      */
-    private static final Set<Integer> NON_RETRYABLE_ORDER_CODES = Set.of(
-            BaseCode.SEAT_NOT_EXIST.getCode(),
-            BaseCode.SEAT_LOCK.getCode(),
-            BaseCode.SEAT_SOLD.getCode(),
-            BaseCode.SEAT_IS_NOT_NOT_SOLD.getCode(),
-            BaseCode.SEAT_IS_NOT_NOT_LOCK.getCode(),
-            BaseCode.TICKET_REMAIN_NUMBER_NOT_SUFFICIENT.getCode(),
-            BaseCode.TICKET_CATEGORY_NOT_EXIST_V2.getCode(),
-            BaseCode.PRICE_ERROR.getCode(),
-            BaseCode.ORDER_NOT_EXIST.getCode(),
-            BaseCode.ORDER_CANCEL.getCode(),
-            BaseCode.ORDER_PAY.getCode(),
-            BaseCode.ORDER_REFUND.getCode(),
-            BaseCode.ORDER_EXIST.getCode(),
-            BaseCode.TICKET_USER_ORDER_NOT_EXIST.getCode(),
-            BaseCode.PROGRAM_ORDER_STRATEGY_NOT_EXIST.getCode(),
-            BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
-            BaseCode.ORDER_STATUS_CHANGED.getCode(),
-            BaseCode.CAN_NOT_CANCEL.getCode()
-    );
-
+    private static boolean isNonRetryable(TicketFlowFrameException e) {
+        if (Objects.isNull(e.getCode())) {
+            // 没有 code 说明是意料之外的路径，按可重试处理（重试无害，丢弃有损）
+            return false;
+        }
+        BaseCode baseCode = BaseCode.getRc(e.getCode());
+        if (Objects.isNull(baseCode)) {
+            return false;
+        }
+        return !baseCode.isRetryable();
+    }
     private final UidGenerator uidGenerator;
     private final OrderMapper orderMapper;
     private final OrderTicketUserService orderTicketUserService;
@@ -206,7 +200,7 @@ public class OrderCreateService {
     }
 
     private RuntimeException classifyCreateException(TicketFlowFrameException e) {
-        if (Objects.nonNull(e.getCode()) && NON_RETRYABLE_ORDER_CODES.contains(e.getCode())) {
+        if (isNonRetryable(e)) {
             return new NonRetryableOrderException(e.getCode(), e.getMessage(), e);
         }
         return e;

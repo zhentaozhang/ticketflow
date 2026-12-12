@@ -48,7 +48,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
         if (StringUtil.isEmpty(content)) {
             // 不能直接 return：框架把「正常返回」当消费成功，这条消息就此消失。
             // 抛异常才会走框架的重试→死信，至少留下可查的痕迹。
-            throw new TicketFlowFrameException("延迟队列消息内容为空，无法解析订单号");
+            throw new TicketFlowFrameException(BaseCode.MESSAGE_CONTENT_INVALID);
         }
         DelayOrderCancelMessageDto delayOrderCancelMessageDto = JSON.parseObject(content, DelayOrderCancelMessageDto.class);
 

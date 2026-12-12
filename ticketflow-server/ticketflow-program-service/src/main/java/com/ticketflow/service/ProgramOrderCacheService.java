@@ -82,14 +82,14 @@ public class ProgramOrderCacheService {
             for (SeatDto seatDto : seatDtoList) {
                 TicketCategoryVo ticketCategoryVo = ticketCategoryVoMap.get(seatDto.getTicketCategoryId());
                 if (ticketCategoryVo == null) {
-                    throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
+                    throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST);
                 }
                 result.add(ticketCategoryVo);
             }
         } else {
             TicketCategoryVo ticketCategoryVo = ticketCategoryVoMap.get(dto.getTicketCategoryId());
             if (ticketCategoryVo == null) {
-                throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST_V2);
+                throw new TicketFlowFrameException(BaseCode.TICKET_CATEGORY_NOT_EXIST);
             }
             result.add(ticketCategoryVo);
         }

@@ -258,7 +258,7 @@ public class UserService {
         if (Objects.equals(getChannelDataApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
             return getChannelDataApiResponse.getData();
         }
-        throw new TicketFlowFrameException("没有找到ChannelData");
+        throw new TicketFlowFrameException(BaseCode.CHANNEL_DATA_NOT_EXIST);
     }
 
     /**
@@ -380,7 +380,7 @@ public class UserService {
         String oldEmail = user.getEmail();
         String newEmail = userUpdateEmailDto.getEmail();
         if (StringUtil.isEmpty(newEmail)) {
-            throw new TicketFlowFrameException("用户邮箱为空");
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_NOT_EXIST);
         }
         if (Objects.equals(oldEmail, newEmail)) {
             log.info("换绑邮箱与原邮箱一致 userId : {} email : {}", user.getId(), newEmail);

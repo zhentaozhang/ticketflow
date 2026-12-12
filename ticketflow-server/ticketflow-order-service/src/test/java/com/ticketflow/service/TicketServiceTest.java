@@ -133,7 +133,7 @@ class TicketServiceTest {
 
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> ticketService.verify(dto, "gate-1"));
-        assertEquals(60032, e.getCode());
+        assertEquals(BaseCode.TICKET_SIGNATURE_INVALID.getCode(), e.getCode());
     }
 
     @Test

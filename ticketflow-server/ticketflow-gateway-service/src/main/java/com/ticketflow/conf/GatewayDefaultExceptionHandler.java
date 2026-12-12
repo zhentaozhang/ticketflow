@@ -23,7 +23,7 @@ import reactor.core.publisher.Mono;
  *   ResponseStatusException → 404 返回 NOT_FOUND（路径/方法信息），其他状态码返回对应 HTTP 错误描述
  *   TicketFlowFrameException    → 业务码 + 业务消息，HTTP 200（前端按 code 处理）
  *   ArgumentException      → 参数校验失败，携带 ArgumentError 列表
- *   Throwable              → 网络异常（-100），兜底保护
+ *   Throwable              → SYSTEM_ERROR，兜底保护
  *
  * 注意：TicketFlowFrameException 和 ArgumentException 走 HTTP 200 响应——
  *       前端统一按 ApiResponse.code 而非 HTTP 状态码做业务判断
@@ -67,7 +67,7 @@ public class GatewayDefaultExceptionHandler implements ErrorWebExceptionHandler 
             businessExceptionFlag = true;
         } else {
             log.error("网关捕获未处理异常, path={}: ", exchange.getRequest().getPath().value(), ex);
-            finalResponse = ApiResponse.error(-100, "网络异常!");
+            finalResponse = ApiResponse.error(BaseCode.SYSTEM_ERROR);
             businessExceptionFlag = (ex instanceof Exception);
         }
 
