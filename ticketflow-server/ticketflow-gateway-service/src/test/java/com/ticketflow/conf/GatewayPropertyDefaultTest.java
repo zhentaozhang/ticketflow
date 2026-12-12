@@ -33,7 +33,6 @@ class GatewayPropertyDefaultTest {
                 // 以下四条是必须收录的路径（漏配即绕过鉴权）
                 "/ticketflow/order/order/pay/check",
                 "/ticketflow/order/order/get/cache",
-                "/ticketflow/order/order/account/order/count",
                 "/ticketflow/order/order/refund/apply",
                 "/ticketflow/order/order/refund/list",
                 "/ticketflow/order/order/ticket/list",
@@ -54,6 +53,9 @@ class GatewayPropertyDefaultTest {
         // 若把这里配成需要 token，反而会让人误以为「带 token 就能调」。
         String[] opsOnly = {
                 "/ticketflow/order/order/reconciliation/task",
+                // 内部接口：网关在 InternalAccessFilter 里直接 404，永远走不到 token 校验。
+                // 把它写进 token 路径只会变成"永远不可达"的死配置，反而掩盖了"它其实是内部接口"这件事。
+                "/ticketflow/order/order/account/order/count",
         };
         for (String path : opsOnly) {
             assertFalse(matchesAny(property.getCheckTokenPaths(), matcher, path),

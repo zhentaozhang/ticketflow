@@ -51,16 +51,22 @@ public class InternalAccessFilter implements WebFilter {
             "/program/record/task/",
             "/channel/data/",
             "/message/record/",
+            // customize-service 的消费/生产记录写接口：这三个路径（含 insert/update）都能改「消费成功」状态，
+            // 是对账证据链的写入口。只封 /message/record/ 会漏掉它们——匿名请求即可把任意 messageId
+            // 伪造成已消费，绕过整个对账体系。
+            "/message/consumer/record/",
+            "/message/producer/record/",
             "/order/reconciliation/",
-            "/order/create",
-            // V1 同步下单已完成历史使命：它没有 outbox 兜底，DB 与 Redis/对账存在长期漂移窗口。
-            // 对外统一封死，V2 是唯一入口；保留策略 Bean 是给运维内部手工降级用的。
-            "/program/order/create/v1",
             "/order/account/order/count",
             // 孤儿锁座回收的存在性查询：只给 program-service 内部用，外部调用等于把订单表当探测靶子
             "/order/interior/",
             "/user/get/user/ticket/list"
     );
+
+
+    /** 占位符令牌：与下游 InternalTokenFilter 的 fail-fast 口径保持一致。 */
+    private static final java.util.Set<String> PLACEHOLDER_TOKENS = java.util.Set.of(
+            "REPLACE_ME", "CHANGE_ME", "TODO", "PLACEHOLDER");
 
     /** 网关自身 actuator 仅开放探活与指标，其余（env/beans/heapdump/configprops...）一律 404 */
     private static final List<String> ACTUATOR_ALLOWED_PREFIXES = List.of(
@@ -72,6 +78,14 @@ public class InternalAccessFilter implements WebFilter {
     private final String internalToken;
 
     public InternalAccessFilter(@Value("${ticketflow.internal.token:}") String internalToken) {
+        // 网关是唯一会注入内部令牌的地方：令牌为空时网关自己仍能正常启动、探活也通过，
+        // 但所有下游 InternalTokenFilter 都是 fail-closed 的 —— 表现成「网关健康、业务全 403」，
+        // 排障方向会完全跑偏。这里直接让启动失败，把运行期故障提前成启动期失败。
+        if (StringUtil.isEmpty(internalToken) || PLACEHOLDER_TOKENS.contains(internalToken.trim())) {
+            throw new IllegalStateException(
+                    "ticketflow.internal.token 未配置或仍是占位符，网关无法向下游注入内部令牌；"
+                            + "请通过环境变量 INTERNAL_TOKEN 注入真实值");
+        }
         this.internalToken = internalToken;
     }
 

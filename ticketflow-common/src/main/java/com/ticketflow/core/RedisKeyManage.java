@@ -81,7 +81,7 @@ public enum RedisKeyManage {
 
     ORPHAN_RECLAIM_ATTEMPT("d_mai_orphan_reclaim_attempt_%s_%s", "孤儿锁座回收失败次数_节目id_订单号", "value=失败次数（list 长度）；连续失败超过上限转人工", "k"),
 
-    TICKET_VERIFY_LOCK("d_mai_ticket_verify_lock_%s", "票核销锁_票号", "票核销并发互斥，防止一票多核", "k");
+    REGISTER_MOBILE_COUNT("d_mai_register_mobile_count_%s", "注册频控_手机号", "value=单日注册尝试次数，跨副本共享；超过阈值拒绝注册", "k");
 
     private final String key;
 

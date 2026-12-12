@@ -15,6 +15,8 @@ import com.ticketflow.validation.register.AbstractUserRegisterCheckHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 组合验证链：注册时校验验证码。
@@ -54,8 +56,35 @@ public class UserRegisterVerifyCaptcha extends AbstractUserRegisterCheckHandler 
                 throw new TicketFlowFrameException(toBaseCode(responseModel.getRepCode()));
             }
         }
-        // ③ 验证成功后物理销毁凭据（一次性消费），杜绝重放注册
-        redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.VERIFY_CAPTCHA_ID, param.getCaptchaId()));
+        // ③ 验证成功后物理销毁凭据（一次性消费），杜绝重放注册。
+        // 但必须等到注册事务提交之后再删：Redis 不参与 DB 事务，若主表插入失败回滚，
+        // captchaId 已被烧掉，用户重试时必须重新取验证码——纯体验缺陷，且没有任何补偿。
+        deleteCaptchaAfterCommit(param.getCaptchaId());
+    }
+
+    /**
+     * 注册事务提交后再销毁验证码凭据。
+     * <p>
+     * 事务外（无同步活动）时立即删除；事务内注册 afterCommit 回调。
+     */
+    private void deleteCaptchaAfterCommit(String captchaId) {
+        Runnable delete = () -> {
+            try {
+                redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.VERIFY_CAPTCHA_ID, captchaId));
+            } catch (Exception e) {
+                log.warn("销毁验证码凭据失败 captchaId : {}", captchaId, e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    delete.run();
+                }
+            });
+            return;
+        }
+        delete.run();
     }
 
     /**

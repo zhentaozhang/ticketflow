@@ -12,6 +12,8 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 /**
@@ -52,8 +54,10 @@ public class AdminAccessFilter implements WebFilter {
             return chain.filter(exchange);
         }
         String provided = exchange.getRequest().getHeaders().getFirst(ADMIN_TOKEN_HEADER);
+        // 定长时间比较：与 InternalTokenFilter 口径一致，避免按字节短路泄露令牌前缀
         if (StringUtil.isNotEmpty(adminToken) && StringUtil.isNotEmpty(provided)
-                && adminToken.equals(provided)) {
+                && MessageDigest.isEqual(adminToken.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8))) {
             return chain.filter(exchange);
         }
         log.warn("管理端令牌校验失败 path={} remote={}", path, exchange.getRequest().getRemoteAddress());

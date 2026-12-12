@@ -16,6 +16,7 @@ import static com.ticketflow.constant.Constant.INTERNAL_TOKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -33,6 +34,10 @@ class InternalAccessFilterTest {
                 "/ticketflow/program/program/record/task/update",
                 "/ticketflow/basedata/channel/data/getByCode",
                 "/ticketflow/customize/message/record/select",
+                // 消费/生产记录写接口同样是对账证据链的写入口：匿名改「消费成功」= 伪造对账结果
+                "/ticketflow/customize/message/consumer/record/update",
+                "/ticketflow/customize/message/consumer/record/insert",
+                "/ticketflow/customize/message/producer/record/update",
                 // 订单对账是运维接口：匿名调用会把数据库当压测靶子，不该由公网触达
                 "/ticketflow/order/order/reconciliation/task",
                 "/actuator/env",
@@ -129,8 +134,16 @@ class InternalAccessFilterTest {
     }
 
     @Test
-    void dropForgedTokenWhenServerTokenBlank() {
-        InternalAccessFilter filter = new InternalAccessFilter("");
+    void blankServerTokenFailsFastAtStartup() {
+        // 令牌为空时网关仍能启动、探活也通过，但下游 InternalTokenFilter 是 fail-closed 的，
+        // 表现成「网关健康、业务全 403」。这里必须把运行期故障提前成启动期失败。
+        assertThrows(IllegalStateException.class, () -> new InternalAccessFilter(""));
+        assertThrows(IllegalStateException.class, () -> new InternalAccessFilter("REPLACE_ME"));
+    }
+
+    @Test
+    void forgedTokenIsReplacedByServerToken() {
+        InternalAccessFilter filter = new InternalAccessFilter(TOKEN);
         AtomicReference<ServerWebExchange> passed = new AtomicReference<>();
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
                 .post("/ticketflow/user/user/update")
@@ -140,8 +153,8 @@ class InternalAccessFilterTest {
         filter.filter(exchange, capture(passed)).block();
 
         assertTrue(passed.get() != null);
-        assertNull(passed.get().getRequest().getHeaders().getFirst(INTERNAL_TOKEN),
-                "服务端未配置令牌时不得把伪造值透传下去");
+        assertEquals(TOKEN, passed.get().getRequest().getHeaders().getFirst(INTERNAL_TOKEN),
+                "客户端伪造的内部令牌必须被服务端权威值覆盖");
     }
 
     @Test

@@ -230,6 +230,9 @@ public class UserService {
             recordLoginError(mobile, email);
             throw new TicketFlowFrameException(BaseCode.NAME_PASSWORD_ERROR);
         }
+        // 登录成功必须清零失败计数：否则前 4 次输错、成功登录、再错 1 次就会被锁到 TTL 到期，
+        // 对"密码记错一两次"的正常用户是误伤，对攻击者反而是"打 4 次、猜 1 次"的绕过窗口。
+        clearLoginError(mobile, email);
         // 登录成功：写入 Redis session（含 TTL 过期自动登出），生成 JWT token
         // 脱敏副本写入 Redis，清空密码哈希，避免缓存层敏感凭据暴露
         User sessionUser = new User();
@@ -262,6 +265,22 @@ public class UserService {
      * 记录一次登录失败（原子 INCR + 首次设置 EXPIRE），用于暴力破解防护。
      * 手机号/邮箱二选一，二者存在时各自累计。
      */
+    /**
+     * 登录成功后清零该账号维度的失败计数。
+     */
+    private void clearLoginError(String mobile, String email) {
+        try {
+            if (StringUtil.isNotEmpty(mobile)) {
+                redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.LOGIN_USER_MOBILE_ERROR, mobile));
+            }
+            if (StringUtil.isNotEmpty(email)) {
+                redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.LOGIN_USER_EMAIL_ERROR, email));
+            }
+        } catch (Exception e) {
+            log.warn("清零登录失败计数失败 mobile : {} email : {}", mobile, email, e);
+        }
+    }
+
     private void recordLoginError(String mobile, String email) {
         if (StringUtil.isNotEmpty(mobile)) {
             loginErrorCountOperate.loginErrorCount(
@@ -296,12 +315,29 @@ public class UserService {
 
     public GetChannelDataVo getChannelDataByCode(String code) {
         GetChannelDataVo channelDataVo = getChannelDataByRedis(code);
-        if (Objects.isNull(channelDataVo)) {
-            channelDataVo = getChannelDataByClient(code);
+        if (Objects.nonNull(channelDataVo)) {
+            return channelDataVo;
+        }
+        channelDataVo = getChannelDataByClient(code);
+        // 回填：网关侧同类方法一直有回填，这里没有的话每次登录/登出都要多打一次 base-data。
+        // TTL 取短（5 分钟）：渠道密钥轮换后能较快生效，同时挡住登录高峰的同步 Feign。
+        if (Objects.nonNull(channelDataVo)) {
+            try {
+                redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code),
+                        channelDataVo, 5, TimeUnit.MINUTES);
+            } catch (Exception e) {
+                log.warn("回填渠道数据缓存失败 code : {}", code, e);
+            }
         }
         return channelDataVo;
     }
 
+    /**
+     * 修改普通资料（昵称/性别）。
+     * <p>
+     * 显式白名单赋值，不用 {@code copyProperties}：DTO 一旦被加字段（历史上就加过 mobile /
+     * relName / idNumber），copyProperties 会把它悄悄变成可写字段，绕过手机号换绑与实名的全部校验。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void update(UserUpdateDto userUpdateDto) {
         User user = userMapper.selectById(userUpdateDto.getId());
@@ -309,7 +345,9 @@ public class UserService {
             throw new TicketFlowFrameException(BaseCode.USER_EMPTY);
         }
         User updateUser = new User();
-        BeanUtil.copyProperties(userUpdateDto, updateUser);
+        updateUser.setId(user.getId());
+        updateUser.setName(userUpdateDto.getName());
+        updateUser.setGender(userUpdateDto.getGender());
         userMapper.updateById(updateUser);
     }
 

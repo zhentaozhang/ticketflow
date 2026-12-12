@@ -31,7 +31,9 @@ public class GatewayProperty {
             "/**/ticket/user/add,/**/ticket/user/delete,/**/ticket/user/list,/**/user/authentication," +
             "/**/user/get/id,/**/user/logout,/**/user/update,/**/user/update/email,/**/user/update/mobile,/**/user/update/password," +
             "/**/order/cancel,/**/order/pay,/**/order/select/list,/**/order/get," +
-            "/**/order/pay/check,/**/order/get/cache,/**/order/account/order/count," +
+            // 注意：/order/account/order/count 不在这里 —— 它是内部接口，由 InternalAccessFilter
+            // 直接 404，网关根本不会走到 token 校验。放在这里只会变成"永远不可达"的死配置。
+            "/**/order/pay/check,/**/order/get/cache," +
             "/**/order/refund/apply,/**/order/refund/list,/**/order/ticket/list,/**/order/ticket/verify}}")
     private String[] checkTokenPaths;
 
