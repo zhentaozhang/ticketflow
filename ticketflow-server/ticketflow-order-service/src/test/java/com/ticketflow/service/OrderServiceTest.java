@@ -737,8 +737,7 @@ class OrderServiceTest {
         // 这里只验证「编排在取消分支把两件事都交出去了、并且没绕过去直接调节目服务」
         verify(orderProgramCacheReverseService).safeRollbackAccountOrderCount(USER_ID, PROGRAM_ID, 1);
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V1_VERSION.getValue()));
+                eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
         // V1 也走 outbox：延迟消息只有一次机会，失败会让节目 DB 永久停在旧状态
         verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
@@ -777,8 +776,7 @@ class OrderServiceTest {
         verify(orderProgramSyncService).flushAfterCommit(flushCaptor.capture());
         assertEquals(ORDER_NUMBER, flushCaptor.getValue().getOrderNumber());
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V2_VERSION.getValue()));
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -794,8 +792,7 @@ class OrderServiceTest {
         verify(orderMapper).update(updateOrderCaptor.capture(), any(Wrapper.class));
         assertEquals(OrderStatus.PAY.getCode(), updateOrderCaptor.getValue().getOrderStatus());
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V2_VERSION.getValue()));
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
 
     @Test
@@ -811,8 +808,7 @@ class OrderServiceTest {
         assertEquals(SellStatus.SOLD.getCode(), enqueuedPayload.getSellStatus());
         verify(orderProgramSyncService).flushAfterCommit(any());
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V1_VERSION.getValue()));
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -828,7 +824,7 @@ class OrderServiceTest {
             // 同步器激活：Lua 脚本不应立即执行，而是注册到 afterCommit 回调（事务提交后）
             verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
             verify(orderProgramCacheReverseService, never()).syncProgramCache(any(), any(), anyMap(),
-                    any(), any(), any(), anyList(), any());
+                    any(), any(), any(), anyList());
             verify(orderProgramCacheReverseService, never()).safeRollbackAccountOrderCount(any(), any(), anyInt());
             // 节目数据同步也只在事务提交后才推进，不能在状态还没落库时就去推 DB
             verify(orderProgramSyncService, never()).flushAfterCommit(any());
@@ -929,7 +925,7 @@ class OrderServiceTest {
                 || Objects.equals(statusInDb.get(), OrderStatus.CANCEL.getCode()));
         // 资源动作（座位收敛/回补）只能执行一次 —— 输家不能碰资源
         verify(orderProgramCacheReverseService, times(1))
-                .syncProgramCache(any(), any(), anyMap(), any(), any(), any(), anyList(), any());
+                .syncProgramCache(any(), any(), anyMap(), any(), any(), any(), anyList());
     }
 
     private Object runTransition(CountDownLatch start, OrderStatus target) throws Exception {

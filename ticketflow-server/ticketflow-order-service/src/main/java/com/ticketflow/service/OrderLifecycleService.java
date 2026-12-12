@@ -223,8 +223,7 @@ public class OrderLifecycleService {
                         orderStatus,
                         order.getIdentifierId(),
                         order.getUserId(),
-                        seatIdAndTicketUserIdDomainList,
-                        order.getOrderVersion());
+                        seatIdAndTicketUserIdDomainList);
             } catch (Exception e) {
                 log.error("支付/取消后 Redis 收敛失败 订单号 : {} 状态 : {}",
                         orderNumber, orderStatus, e);

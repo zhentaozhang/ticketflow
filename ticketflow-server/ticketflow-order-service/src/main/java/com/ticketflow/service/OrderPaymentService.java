@@ -208,7 +208,13 @@ public class OrderPaymentService {
             log.info("账单退款中，订单状态等待退款确认任务收敛 orderNumber : {}", order.getOrderNumber());
             return orderPayCheckVo;
         }
-        if (Objects.equals(order.getOrderStatus(), payBillStatus)) {
+        // 用显式映射代替「直接比较两个枚举的数值」：
+        // 过去这里靠两个枚举码值恰好对齐（1/2/3/4/5）工作，任何一方新增或重排状态都会
+        // 静默算错——不报错、不为 null，只是判成"已一致"或"不一致"。
+        PayBillStatus observedBillStatus = PayBillStatus.getRc(payBillStatus);
+        OrderStatus equivalentOrderStatus = observedBillStatus == null
+                ? null : observedBillStatus.toOrderStatus();
+        if (equivalentOrderStatus != null && Objects.equals(order.getOrderStatus(), equivalentOrderStatus.getCode())) {
             return orderPayCheckVo;
         }
         if (Objects.equals(payBillStatus, PayBillStatus.PAY.getCode())) {

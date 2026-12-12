@@ -168,8 +168,23 @@ public enum BaseCode {
             Module.PROGRAM, Category.CONFLICT),
     SEAT_IS_NOT_NOT_LOCK(300305, "座位不是锁定", "program.seat.not_locked",
             Module.PROGRAM, Category.CONFLICT),
-    SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD(300306, "座位操作状态只能是售卖或者未售卖",
-            "program.seat.operate_status_invalid", Module.PROGRAM, Category.CONFLICT),
+    /**
+     * 入参里的 sellStatus 非法（既不是"已售卖"也不是"未售卖"）。
+     * <p>
+     * 归 PARAM 而不是 CONFLICT：这是调用方传错了值，重试同一份入参永远不会成功。
+     * 原来它与下面的 {@link #SEAT_STATUS_NOT_ALLOWED} 共用一个码，
+     * 于是"你传错了"和"座位现在不是这个状态"在日志与告警里无法区分——
+     * 前者要改代码/调用方，后者是并发仲裁的正常结果。
+     */
+    SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD(300115, "座位操作状态只能是售卖或者未售卖",
+            "program.seat.operate_status_invalid", Module.PROGRAM, Category.PARAM),
+    /**
+     * 运行期座位当前状态不允许这次迁移（如退款回滚时座位既不在锁定区也不在已售区）。
+     * <p>
+     * 这是并发仲裁的结果，不是调用方传错：同一份入参在座位就位时是能成功的。
+     */
+    SEAT_STATUS_NOT_ALLOWED(300310, "座位当前状态不允许该操作",
+            "program.seat.status_not_allowed", Module.PROGRAM, Category.CONFLICT),
     TICKET_REMAIN_NUMBER_NOT_SUFFICIENT(300307, "余票数量不足",
             "program.ticket.remain_insufficient", Module.PROGRAM, Category.CONFLICT),
     SEAT_DUPLICATE(300308, "座位重复", "program.seat.duplicate", Module.PROGRAM, Category.CONFLICT),

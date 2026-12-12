@@ -116,7 +116,7 @@ class OrderProgramCacheReverseServiceTest {
     void syncProgramCache座位集合为空时抛LOCK_SEAT_LIST_EMPTY() {
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, new java.util.HashMap<>(),
-                        OrderStatus.CANCEL, IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue()));
+                        OrderStatus.CANCEL, IDENTIFIER_ID, USER_ID, List.of()));
         assertEquals(BaseCode.LOCK_SEAT_LIST_EMPTY.getCode(), e.getCode());
     }
 
@@ -127,7 +127,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         // V1 的 DB 收敛同样交给 outbox，方法本身不再投递一次性延迟消息
         verify(programClient, never()).operateProgramData(any());
@@ -140,7 +140,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V1_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         verify(programClient, never()).operateProgramData(any());
     }
@@ -152,7 +152,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         // DB 收敛已移交 outbox：本方法不再做"尽力而为"的 Feign 调用（丢了就没人补）
         verify(programClient, never()).operateProgramData(any());
@@ -165,7 +165,7 @@ class OrderProgramCacheReverseServiceTest {
         stubSeatHashByRegion((relKey, field) -> seatVo);
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), any(Object[].class));
         verify(programClient, never()).operateProgramData(any());
         // V2 取消不走一次性消息，DB 收敛由 outbox 重试保证
@@ -182,7 +182,7 @@ class OrderProgramCacheReverseServiceTest {
         java.util.Map<Long, List<Long>> seatMap = java.util.Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.REFUND,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<List> keysCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
@@ -316,7 +316,7 @@ class OrderProgramCacheReverseServiceTest {
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), dataCaptor.capture());
@@ -375,7 +375,7 @@ class OrderProgramCacheReverseServiceTest {
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID, seatOnlyInSold));
 
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
         verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), dataCaptor.capture());
@@ -400,7 +400,7 @@ class OrderProgramCacheReverseServiceTest {
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
         service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
-                IDENTIFIER_ID, USER_ID, List.of(), ProgramOrderVersion.V2_VERSION.getValue());
+                IDENTIFIER_ID, USER_ID, List.of());
 
         // 一个能被迁移的座位都没有：既不放座、也不回补余票，直接跳过整条 Redis 回写。
         verify(orderProgramCacheRollbackOperate, never()).programCacheReverseOperate(anyList(), any(Object[].class));

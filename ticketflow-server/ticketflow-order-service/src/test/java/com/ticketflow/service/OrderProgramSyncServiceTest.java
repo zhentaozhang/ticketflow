@@ -283,7 +283,7 @@ class OrderProgramSyncServiceTest {
 
         verify(orderProgramCacheReverseService).syncProgramCache(
                 eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(com.ticketflow.enums.OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList(), any());
+                eq(com.ticketflow.enums.OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
         verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
     }
@@ -318,7 +318,7 @@ class OrderProgramSyncServiceTest {
 
         verify(orderProgramCacheReverseService).syncProgramCache(
                 eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
-                eq(OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList(), any());
+                eq(OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
 
     @Test

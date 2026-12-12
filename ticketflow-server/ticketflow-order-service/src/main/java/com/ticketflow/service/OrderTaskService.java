@@ -374,7 +374,7 @@ public class OrderTaskService {
      * 1. 按记录类型(reduce/changeStatus/increase)分组
      * 2. 对每种类型，找出数据库有但Redis没有的座位
      * 3. 构建ProgramRecord
-     * 4. 按 reduce(-1) -> changeStatus(0) -> increase(1) 排序
+     * 4. 按 RecordType.replayOrder 排序（扣减 → 改状态 → 增加）
      * 
      * @param userRecords 该用户的所有购票人订单记录
      * @param redisRecordMap Redis中的节目记录
@@ -401,8 +401,11 @@ public class OrderTaskService {
             result.add(buildProgramRecord(needCompensate, recordType));
         }
         
-        // 3. 按记录类型排序：reduce(-1) -> changeStatus(0) -> increase(1)
-        result.sort(Comparator.comparingInt(pr -> RecordType.getCodeByValue(pr.getRecordType())));
+        // 3. 按记录类型的「重放顺序」排序：扣减 → 改状态 → 增加。
+        // 顺序来自 RecordType.replayOrder（业务声明），不再用 code 数值大小——
+        // 之前那行注释写的 "reduce(-1) -> changeStatus(0) -> increase(1)" 依赖的是码值排序，
+        // 而码值已经从 -1/0/1 改成 1/2/3 了（顺序恰好没变，属巧合）。
+        result.sort(Comparator.comparingInt(pr -> RecordType.replayOrderOf(pr.getRecordType())));
         return result;
     }
     

@@ -109,7 +109,7 @@ public class PaidRefundSettleService {
                 orderProgramCacheReverseService.syncProgramCache(
                         order.getProgramId(), order.getOrderNumber(), seatMap, OrderStatus.REFUND,
                         order.getIdentifierId(),
-                        order.getUserId(), seatUserList, order.getOrderVersion());
+                        order.getUserId(), seatUserList);
                 orderProgramSyncService.flushAfterCommit(payload);
             } catch (Exception e) {
                 log.error("退票后座位/限购收敛失败，交由 outbox 与对账重试 orderNumber : {}",

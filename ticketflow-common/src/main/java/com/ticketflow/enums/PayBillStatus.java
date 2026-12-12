@@ -12,11 +12,11 @@ import java.util.Objects;
  * 与「还没开始退」完全无法区分——重复申请拦不住（每次都能通过前置校验），
  * 对账也看不出一笔账单到底是在途还是已收妥。
  * <p>
- * <b>为什么取 5 而不是 5 以外的值</b>：
- * {@code ticketflow-server/ticketflow-order-service/src/main/java/com/ticketflow/service/OrderPaymentService.java}
- * 的 payCheck 里直接比较 {@code Objects.equals(order.getOrderStatus(), payBillStatus)}，
- * 依赖两个枚举的数值对齐（订单侧 {@link OrderStatus#REFUNDING} 也是 5）。
- * 改这个值必须同步改 OrderStatus，否则 payCheck 会把「订单退款中」误判成「账单状态已一致」。
+ * <b>与 {@link OrderStatus} 的关系</b>：两个枚举的取值语义一一对应，但<b>不靠数值对齐</b>。
+ * 跨枚举的等价判断一律走 {@link #toOrderStatus()}，不要直接比较两个 code——
+ * 那是靠数字巧合耦合，任何一方新增或重排状态都会让比较静默给出错误答案。
+ * 本枚举取 5 是为了与 {@code OrderStatus.REFUNDING} 在数值上也一致（便于人工排查），
+ * 但正确性不依赖这一点。
  * <p>
  * <b>迁移影响</b>：本枚举落库到 {@code d_pay_bill.pay_bill_status}。
  * 新增取值不需要数据迁移（存量行仍是 1/2/3/4），但下游所有按状态分流的判断都要认识 5——
@@ -75,6 +75,32 @@ public enum PayBillStatus {
      */
     public boolean isLockedForChannelWriteback() {
         return this == PAY || this == REFUNDING || this == REFUND || this == CANCEL;
+    }
+
+    /**
+     * 把账单状态映射成等价的订单状态。
+     * <p>
+     * <b>为什么需要显式映射而不是直接比数值</b>：这两个枚举恰好数值对齐（1/2/3/4/5），
+     * 所以过去 {@code OrderPaymentService.payCheck} 里直接写
+     * {@code Objects.equals(order.getOrderStatus(), payBillStatus)} 也能工作。
+     * 但那让「两个聚合的状态机」变成靠数字巧合耦合：任何一方新增或重排状态，
+     * 这个比较就会静默给出错误答案（既不报错、也不为 null，只是判成"相等"或"不等"）。
+     * 显式映射把这条依赖变成编译期可见的代码。
+     * <p>
+     * 语义上这两个状态机确实一一对应（账单是资金视角、订单是交易视角），
+     * 但如果将来它们分叉（例如账单多一个「部分退款」而订单没有），
+     * 这个方法是唯一需要改的地方，而不是散落各处的数值比较。
+     *
+     * @return 对应的订单状态；无法映射时返回 {@code null}（调用方必须显式处理）
+     */
+    public OrderStatus toOrderStatus() {
+        return switch (this) {
+            case NO_PAY -> OrderStatus.NO_PAY;
+            case CANCEL -> OrderStatus.CANCEL;
+            case PAY -> OrderStatus.PAY;
+            case REFUNDING -> OrderStatus.REFUNDING;
+            case REFUND -> OrderStatus.REFUND;
+        };
     }
 
     public static String getMsg(Integer code) {

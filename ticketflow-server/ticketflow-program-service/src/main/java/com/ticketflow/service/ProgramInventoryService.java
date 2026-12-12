@@ -258,8 +258,7 @@ public class ProgramInventoryService {
                 if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
                         && !Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())
                         && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
-                    throw new TicketFlowFrameException(
-                            BaseCode.SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD);
+                    throw new TicketFlowFrameException(BaseCode.SEAT_STATUS_NOT_ALLOWED);
                 }
             } else if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
                     && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {

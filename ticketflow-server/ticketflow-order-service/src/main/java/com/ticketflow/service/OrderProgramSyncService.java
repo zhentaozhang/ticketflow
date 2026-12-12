@@ -390,8 +390,7 @@ public class OrderProgramSyncService {
                     operationStatus,
                     payload.getIdentifierId(),
                     payload.getUserId(),
-                    java.util.Collections.emptyList(),
-                    payload.getOrderVersion());
+                    java.util.Collections.emptyList());
             return redisConverged(payload);
         } catch (Exception e) {
             log.warn("Redis 反向同步重试失败 orderNumber : {}", payload.getOrderNumber(), e);

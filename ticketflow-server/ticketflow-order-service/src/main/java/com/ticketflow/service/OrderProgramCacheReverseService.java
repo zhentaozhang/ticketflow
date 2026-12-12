@@ -99,13 +99,14 @@ public class OrderProgramCacheReverseService {
      * V2 路径只负责 Lua 收敛 Redis；节目服务 DB 的收敛由订单事务里登记的 outbox 推动
      * （{@link OrderProgramSyncService}），推不动就退避重试，不再"推一次失败只看日志"。
      *
-     * @param orderVersion 见 ProgramOrderVersion。当前只有 V2(2) 在跑：V1 无策略实现，
-     *                      节目服务对非 V2 的座位操作会直接拒绝。
+     * <p>
+     * 不再接收 {@code orderVersion}：这个方法只做 Redis 三区迁移和排级索引失效，
+     * DB 侧收敛统一交给 outbox（{@link OrderProgramSyncService}）。以前那个参数是
+     * "V1 走一次性延迟消息"时代的残留，V1/V2 合并后它已经没有任何分支作用。
      */
     public void syncProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
-                                                   OrderStatus orderStatus, Long identifierId, Long userId,
-                                                   List<SeatIdAndTicketUserIdDomain> seatIdAndTicketUserIdDomainList,
-                                                   Integer orderVersion) {
+                                 OrderStatus orderStatus, Long identifierId, Long userId,
+                                 List<SeatIdAndTicketUserIdDomain> seatIdAndTicketUserIdDomainList) {
         if (CollectionUtil.isEmpty(seatMap)) {
             throw new TicketFlowFrameException(BaseCode.LOCK_SEAT_LIST_EMPTY);
         }
