@@ -236,6 +236,26 @@ groups:
           summary: "丢弃订单留痕失败 {{ $value }} 次"
           description: "Redis 与 Kafka DLQ 同时不可用，这批被丢弃的订单没有留下任何可对账痕迹，需按日志中的订单号人工核对库存"
 
+      # ---- 补偿积压"年龄"：条数看不出危险，年龄才看得出 ----
+      # 积压 1 条等了 3 天，比积压 50 条刚入队严重得多——前者说明这条永远处理不掉。
+      - alert: CompensateBacklogAging
+        expr: ticketflow_compensate_backlog_age_seconds > 3600
+        for: 10m
+        labels:
+          severity: P1
+        annotations:
+          summary: "补偿队列（{{ $labels.kind }}）最老一条已等待 {{ $value }} 秒"
+          description: "超过 1 小时未收敛。查 DISCARD_ORDER / ORDER_CREATE_PENDING 里最老那条的 orderNumber，看它为什么每轮都推不动"
+
+      - alert: CompensateBacklogStale
+        expr: ticketflow_compensate_backlog_age_seconds > 86400
+        for: 10m
+        labels:
+          severity: P0
+        annotations:
+          summary: "补偿队列（{{ $labels.kind }}）最老一条已等待超过 24 小时"
+          description: "这不是积压，是死锁：那条记录在每一轮都被跳过或反复失败，需人工按 orderNumber 直接核对节目服务 DB 的座位与余票"
+
       # ---- P0：节目数据同步转人工（DB 与 Redis 分叉无法自动收敛） ----
       - alert: OrderProgramSyncDead
         expr: increase(ticketflow_order_program_sync_total{result="dead"}[1h]) > 0

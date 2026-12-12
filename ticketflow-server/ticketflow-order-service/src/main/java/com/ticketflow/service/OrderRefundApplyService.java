@@ -464,6 +464,23 @@ public class OrderRefundApplyService {
      * 现在改成显式游标 {@code next_confirm_time}：只推这一列，语义单一，
      * 且 {@code (apply_status, next_confirm_time)} 上有索引，取批不再依赖全表排序。
      */
+    /**
+     * 确认过程抛出异常时的退避（供定时任务在 catch 里调用）。
+     * <p>
+     * 以前任务里 catch 只 log，{@code next_confirm_time} 不推进——这条申请会在下一轮
+     * 被**立刻**重新取到，持续占掉本批名额之一。如果它是"数据本身有问题"导致的永久失败，
+     * 它会长期霸占一个位置，而后面真正能推进的申请排队等。
+     * <p>
+     * 这里不区分异常类型：无论什么原因没跑出结论，都应该往后让一让。
+     * 退避只在"本轮没结论"时生效，不影响渠道真正返回结果时的正常推进。
+     */
+    public void markConfirmAttemptFailed(Long orderNumber, Long applyNo) {
+        OrderRefundApply apply = new OrderRefundApply();
+        apply.setOrderNumber(orderNumber);
+        apply.setApplyNo(applyNo);
+        pushNextConfirmTime(apply);
+    }
+
     private void pushNextConfirmTime(OrderRefundApply apply) {
         try {
             orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)

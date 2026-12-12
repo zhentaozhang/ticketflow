@@ -52,6 +52,7 @@ import com.ticketflow.vo.UserVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -139,7 +140,16 @@ public class UserService {
         userMobile.setId(userMobileId);
         userMobile.setUserId(userId);
         userMobile.setMobile(userRegisterDto.getMobile());
-        userMobileMapper.insert(userMobile);
+        try {
+            userMobileMapper.insert(userMobile);
+        } catch (DuplicateKeyException duplicate) {
+            // uk_user_mobile_mobile 挡住了并发注册同一手机号。
+            // 前面的 doExist（布隆）是"快速失败"，它可能漏判（布隆本来就是允许假阴性的概率结构），
+            // 唯一键是最终防线。这里必须转成业务码：裸的 DuplicateKeyException 会走到
+            // DefaultExceptionHandler 变成"系统异常"，前端和用户都不知道是手机号已被注册。
+            log.warn("并发注册同一手机号，唯一键拦截 mobile : {}", userRegisterDto.getMobile());
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
+        }
 
         // 第二步：实体安全落库（用户主体表添加），带跨库逆向补偿兜底
         User user = new User();
@@ -165,15 +175,25 @@ public class UserService {
         return true;
     }
 
+    /**
+     * 手机号占用检查（注册/换绑前的快速判重）。
+     * <p>
+     * <b>布隆只是加速器，权威判据是数据库</b>：布隆说"可能存在"时必须再查一次
+     * {@code d_user_mobile}，只有库里真有这条映射才拒绝。
+     * 这个顺序决定了布隆的假阳性（含换绑后残留的旧手机号）只会让请求多走一次
+     * 查询，而不会把可用手机号误判成已占用。
+     * <p>
+     * 布隆说"不存在"就直接放行——那是有极小概率的假阴性，由
+     * {@code uk_user_mobile_mobile} 唯一键兜底（并发/漏判时由数据库给出最终答案）。
+     */
     public void doExist(String mobile) {
-        boolean contains = bloomFilterHandler.contains(mobile);
-        if (contains) {
-            LambdaQueryWrapper<UserMobile> queryWrapper = Wrappers.lambdaQuery(UserMobile.class)
-                    .eq(UserMobile::getMobile, mobile);
-            UserMobile userMobile = userMobileMapper.selectOne(queryWrapper);
-            if (Objects.nonNull(userMobile)) {
-                throw new TicketFlowFrameException(BaseCode.USER_EXIST);
-            }
+        if (!bloomFilterHandler.contains(mobile)) {
+            return;
+        }
+        UserMobile userMobile = userMobileMapper.selectOne(Wrappers.lambdaQuery(UserMobile.class)
+                .eq(UserMobile::getMobile, mobile));
+        if (Objects.nonNull(userMobile)) {
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
         }
     }
 
@@ -401,7 +421,7 @@ public class UserService {
         // 第一步：前置判重，若新邮箱已被其他用户绑定直接拒绝
         UserEmail existUserEmail = userEmailMapper.selectOne(Wrappers.lambdaQuery(UserEmail.class).eq(UserEmail::getEmail, newEmail));
         if (Objects.nonNull(existUserEmail)) {
-            throw new TicketFlowFrameException(BaseCode.USER_EXIST);
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_EXIST);
         }
 
         // 第二步：凭证占位先行，先向 d_user_email 插入新凭证
@@ -410,7 +430,14 @@ public class UserService {
         newUserEmail.setId(newUserEmailId);
         newUserEmail.setUserId(user.getId());
         newUserEmail.setEmail(newEmail);
-        userEmailMapper.insert(newUserEmail);
+        try {
+            userEmailMapper.insert(newUserEmail);
+        } catch (DuplicateKeyException duplicate) {
+            // 前面的 selectOne 判重与这次 insert 之间存在竞态（两人同时换绑到同一邮箱）。
+            // 唯一键是最终防线，这里转成可操作提示而不是裸异常。
+            log.warn("并发换绑同一邮箱，唯一键拦截 email : {}", newEmail);
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_EXIST);
+        }
 
         // 第三步：实体主表更新，带跨分片逆向补偿兜底
         User updateUser = new User();
@@ -464,7 +491,12 @@ public class UserService {
         newUserMobile.setId(newUserMobileId);
         newUserMobile.setUserId(user.getId());
         newUserMobile.setMobile(newMobile);
-        userMobileMapper.insert(newUserMobile);
+        try {
+            userMobileMapper.insert(newUserMobile);
+        } catch (DuplicateKeyException duplicate) {
+            log.warn("并发换绑同一手机号，唯一键拦截 mobile : {}", newMobile);
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
+        }
 
         // 第三步：实体主表更新，带跨分片逆向补偿兜底
         User updateUser = new User();
@@ -487,7 +519,12 @@ public class UserService {
             userMobileMapper.delete(Wrappers.lambdaQuery(UserMobile.class).eq(UserMobile::getMobile, oldMobile));
         }
 
-        // 第五步：新手机号加入布隆过滤器，注销会话强制重新登录
+        // 第五步：新手机号加入布隆过滤器，注销会话强制重新登录。
+        //
+        // 旧号仍留在布隆里，这是**可接受**的：Redisson 的 RBloomFilter 没有删除 API
+        // （3.52 的接口只有 add/contains/tryInit/count），而布隆本身允许假阳性。
+        // 关键是 doExist 的判据是「布隆说可能存在 → 再查一次库 → 库里真有才拒绝」，
+        // 所以残留的旧号只会让这条走一次慢路径（多一次 select），不会给出错误答案。
         bloomFilterHandler.add(newMobile);
         invalidateSession(user.getId());
     }

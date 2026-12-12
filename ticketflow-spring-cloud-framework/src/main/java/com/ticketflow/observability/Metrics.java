@@ -132,6 +132,20 @@ public final class Metrics {
     public static final String RESULT_LOGICAL_ONLY = "logical_only";
 
     /**
+     * 补偿队列里最老一条的年龄（秒），tags：{@code kind}（discard / pending）。
+     * <p>
+     * 只有"有多少条"看不出"最老那条多久了"。50 条积压 1 分钟与 1 条积压 3 天，
+     * 后者才是要叫人的——前者的量反而更大。这条 gauge 让"正在烂掉"变得可见。
+     */
+    public static final String COMPENSATE_BACKLOG_AGE_SECONDS = "ticketflow_compensate_backlog_age_seconds";
+    /** 积压种类标签名 */
+    public static final String KIND = "kind";
+    /** 被丢弃的订单（DISCARD_ORDER） */
+    public static final String KIND_DISCARD = "discard";
+    /** Kafka 超时降级、待确认的订单（ORDER_CREATE_PENDING） */
+    public static final String KIND_PENDING = "pending";
+
+    /**
      * 节目缓存失效广播（Redis Stream）的推送结果，tags：{@link #RESULT}（success / error）。
      * <p>
      * push 失败时本机缓存已经失效、Redis key 也已经删了，只差"其它实例的本地缓存"没收到通知

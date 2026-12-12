@@ -52,8 +52,12 @@ public class RefundApplyConfirmTask {
                     // 只按 apply_no 查会广播到 16 张物理表。
                     orderRefundApplyService.confirm(apply.getOrderNumber(), apply.getApplyNo());
                 } catch (Exception e) {
-                    // 单笔异常保留退款中，下轮重试
-                    log.error("退票确认异常 applyNo : {}", apply.getApplyNo(), e);
+                    // 单笔异常保留退款中，下轮重试；但必须推进退避时间。
+                    // 不推进的话这条会被下一轮立刻重新取到，持续占住本批名额之一——
+                    // 若它是"数据本身有问题"导致的永久失败，就等于长期挤占后面能推进的申请。
+                    log.error("退票确认异常，已退避到下轮 applyNo : {}", apply.getApplyNo(), e);
+                    orderRefundApplyService.markConfirmAttemptFailed(
+                            apply.getOrderNumber(), apply.getApplyNo());
                 }
             }
         } finally {

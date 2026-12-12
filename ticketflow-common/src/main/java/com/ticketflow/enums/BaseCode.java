@@ -102,6 +102,19 @@ public enum BaseCode {
     USER_EMPTY(200202, "用户不存在", "user.account.not_found", Module.USER, Category.NOT_FOUND),
     USER_EMAIL_NOT_EXIST(200203, "用户邮箱不存在", "user.email.not_found", Module.USER, Category.NOT_FOUND),
     USER_EXIST(200301, "用户已存在", "user.account.duplicate", Module.USER, Category.CONFLICT),
+    /**
+     * 手机号已被注册（唯一键的最终判定）。
+     * <p>
+     * 与 {@link #USER_EXIST} 分开：前端要据此提示"这个手机号已注册，请直接登录"，
+     * 而泛化的"用户已存在"给不出任何可操作信息。
+     */
+    USER_MOBILE_EXIST(200302, "该手机号已被注册", "user.mobile.duplicate",
+            Module.USER, Category.CONFLICT),
+    /**
+     * 邮箱已被绑定（唯一键的最终判定）。
+     */
+    USER_EMAIL_EXIST(200303, "该邮箱已被绑定", "user.email.duplicate",
+            Module.USER, Category.CONFLICT),
     NAME_PASSWORD_ERROR(200401, "账号名或登录密码不正确", "user.login.credential_invalid",
             Module.USER, Category.AUTH),
     VERIFY_CAPTCHA_ID_NOT_EXIST(200402, "校验验证码id不存在", "user.captcha.id_not_found",

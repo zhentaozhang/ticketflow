@@ -121,6 +121,8 @@ public class ReconciliationTask {
             // 所以 SCAN 能捞到的 key 必然已经在 dirty 集合里。留着它只是每 5 分钟一次全库扫描。
             Set<Long> programIdSet = new HashSet<>();
             programIdSet.addAll(loadDirtyProgramIds());
+            // 采样积压年龄：条数看不出"正在烂掉"，最老那条等了多久才看得出。
+            sampleBacklogAge();
 
             Map<Long, Set<Long>> programTaskIds = new HashMap<>();
             if (CollectionUtil.isNotEmpty(programRecordTaskVoList)) {
@@ -249,7 +251,93 @@ public class ReconciliationTask {
     }
 
     /**
-     * 新链路登记过的待对账节目。读取失败时返回空集合，由低频 SCAN 兜底。
+     * 采样两个补偿队列里"最老一条"的年龄，写成 gauge。
+     * <p>
+     * 只看积压条数会漏掉最危险的情形：积压 1 条但已经等了 3 天。
+     * 年龄是单调上升的——它一涨就说明这条永远处理不掉，而不是"量还没上来"。
+     * <p>
+     * 采样失败只记 debug（{@link BusinessMetrics#set} 本身吞异常），
+     * 定时任务绝不能因为观测代码而失败。
+     */
+    private void sampleBacklogAge() {
+        try {
+            Map<String, String> dirtyProgramMap = redisCache.getAllMapForHash(
+                    RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY), String.class);
+            if (CollectionUtil.isEmpty(dirtyProgramMap)) {
+                // 没有待对账节目 = 没有积压，年龄归零（而不是保留上一次的旧值）
+                BusinessMetrics.set(meterRegistry, Metrics.COMPENSATE_BACKLOG_AGE_SECONDS, 0,
+                        Metrics.KIND, Metrics.KIND_DISCARD);
+                BusinessMetrics.set(meterRegistry, Metrics.COMPENSATE_BACKLOG_AGE_SECONDS, 0,
+                        Metrics.KIND, Metrics.KIND_PENDING);
+                return;
+            }
+            for (String programId : dirtyProgramMap.keySet()) {
+                try {
+                    Long id = Long.valueOf(programId);
+                    sampleOldestAge(Metrics.KIND_DISCARD, RedisKeyManage.DISCARD_ORDER, id);
+                    sampleOldestAge(Metrics.KIND_PENDING, RedisKeyManage.ORDER_CREATE_PENDING, id);
+                } catch (NumberFormatException ignored) {
+                    // 非法节目标记跳过（写入侧已校验，这里只防御历史脏数据）
+                }
+            }
+        } catch (Exception e) {
+            log.debug("采样补偿积压年龄失败（不影响对账）", e);
+        }
+    }
+
+    /**
+     * 取某个节目某个队列里最老一条的年龄，并更新对应 gauge（只保留全局最大值）。
+     * <p>
+     * 取列表头部一条：两个队列都是 {@code rightPush} 追加，头部即最老。
+     * 只读 1 条而不是遍历整个列表——列表可能很长，而"最老一条"只需要一个元素。
+     */
+    private void sampleOldestAge(String kind, RedisKeyManage queueKey, Long programId) {
+        try {
+            RedisKeyBuild key = RedisKeyBuild.createRedisKey(queueKey, programId);
+            Long size = redisCache.lenForList(key);
+            if (size == null || size <= 0) {
+                return;
+            }
+            // 只取头部 1 条：两个队列都是 rightPush 追加，头部即最老。
+            // 不遍历整个列表——"最老一条"只需要一个元素，而列表本身可能很长。
+            java.util.List<Object> head = redisCache.rangeForList(key, 0L, 0L, Object.class);
+            if (CollectionUtil.isEmpty(head)) {
+                return;
+            }
+            long ageSeconds = estimateAgeSeconds(head.get(0));
+            if (ageSeconds <= 0) {
+                return;
+            }
+            BusinessMetrics.set(meterRegistry, Metrics.COMPENSATE_BACKLOG_AGE_SECONDS, ageSeconds,
+                    Metrics.KIND, kind);
+        } catch (Exception e) {
+            log.debug("采样队列最老记录年龄失败 kind : {} programId : {}", kind, programId, e);
+        }
+    }
+
+    /**
+     * 从队列元素算出它入队至今多少秒。
+     * <p>
+     * 元素带 {@code createdAt}（入队时写入的毫秒时间戳）。历史元素可能是没有该字段的旧 JSON，
+     * 反序列化后为 null——此时**返回 0 表示"取不到"，gauge 保持上一个值**。
+     * 宁可暂时不更新，也不要写一个假的 0 把真实积压抹平。
+     */
+    private long estimateAgeSeconds(Object element) {
+        Long createdAt = null;
+        if (element instanceof com.ticketflow.domain.DiscardOrder discardOrder) {
+            createdAt = discardOrder.getCreatedAt();
+        } else if (element instanceof com.ticketflow.domain.PendingOrder pendingOrder) {
+            createdAt = pendingOrder.getCreatedAt();
+        }
+        if (createdAt == null || createdAt <= 0) {
+            return 0L;
+        }
+        long ageMillis = System.currentTimeMillis() - createdAt;
+        return ageMillis <= 0 ? 0L : ageMillis / 1000L;
+    }
+
+    /**
+     * 新链路登记过的待对账节目。读取失败时返回空集合，本轮跳过补偿。
      */
     private Set<Long> loadDirtyProgramIds() {
         Set<Long> result = new HashSet<>();

@@ -86,6 +86,8 @@ public enum RedisKeyManage {
     REGISTER_MOBILE_COUNT("d_mai_register_mobile_count_%s", "注册频控_手机号", "value=单日注册尝试次数，跨副本共享；超过阈值拒绝注册", "k"),
 
     ES_INDEX_RETRY("d_mai_es_index_retry", "ES 索引待补偿节目集合", "写入失败时登记 programId，由定时任务重试写入", "k"),
+    USER_BLOOM_READY("d_mai_user_bloom_ready", "用户布隆过滤器全量加载完成标记",
+            "启动时读它判断是否需要全量重灌；只写在本轮加载完整结束之后，中途失败则不存在", "k"),
 
     CAPTCHA_CHECK("RUNNING:CAPTCHA:%s", "验证码坐标校验", "滑块校验通过后写入的一次性坐标凭据", "k"),
 

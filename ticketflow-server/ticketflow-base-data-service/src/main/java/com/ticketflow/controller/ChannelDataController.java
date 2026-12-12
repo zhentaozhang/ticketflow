@@ -36,4 +36,21 @@ public class ChannelDataController {
         GetChannelDataVo getChannelDataVo = channelDataService.getSecretByCode(getChannelDataByCodeDto);
         return ApiResponse.ok(getChannelDataVo);
     }
+
+    /**
+     * 失效指定渠道的本地缓存（密钥轮换 / 渠道停用后由运维调用）。
+     * <p>
+     * <b>为什么必须有这个入口</b>：本服务的渠道数据有 5 分钟本地缓存。
+     * 没有失效入口时，密钥轮换要等 TTL 自然到期——期间用旧密钥签的请求全部失败，
+     * 而运维手上唯一的应对手段是"重启服务"。
+     * <p>
+     * 只清本地缓存，不动 Redis 与数据库：那时长数据由各自的 TTL / 写入方负责。
+     * 路径落在 {@code /channel/**} 下，已由网关的 InternalAccessFilter 拦成仅服务间可调用。
+     */
+    @Operation(summary = "失效渠道本地缓存（仅内部调用）")
+    @PostMapping(value = "/evict")
+    public ApiResponse<Boolean> evict(@Valid @RequestBody GetChannelDataByCodeDto getChannelDataByCodeDto) {
+        channelDataService.evict(getChannelDataByCodeDto.getCode());
+        return ApiResponse.ok(Boolean.TRUE);
+    }
 }

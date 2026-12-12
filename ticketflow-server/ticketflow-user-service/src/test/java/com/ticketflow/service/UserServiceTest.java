@@ -183,7 +183,8 @@ class UserServiceTest {
         TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class,
                 () -> userService.doExist("13800000000"));
 
-        assertEquals(BaseCode.USER_EXIST.getCode(), exception.getCode());
+        // 精确到"手机号已注册"，前端才能提示"请直接登录"；泛化的"用户已存在"给不出可操作信息
+        assertEquals(BaseCode.USER_MOBILE_EXIST.getCode(), exception.getCode());
     }
 
     @Test
@@ -407,7 +408,7 @@ class UserServiceTest {
 
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                 () -> userService.updateMobile(dto));
-        assertEquals(BaseCode.USER_EXIST.getCode(), ex.getCode());
+        assertEquals(BaseCode.USER_MOBILE_EXIST.getCode(), ex.getCode());
 
         verify(userMobileMapper, never()).insert(any(UserMobile.class));
         verify(userMapper, never()).updateById(any(User.class));
@@ -487,7 +488,7 @@ class UserServiceTest {
 
         TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                 () -> userService.updateEmail(dto));
-        assertEquals(BaseCode.USER_EXIST.getCode(), ex.getCode());
+        assertEquals(BaseCode.USER_EMAIL_EXIST.getCode(), ex.getCode());
 
         verify(userEmailMapper, never()).insert(any(UserEmail.class));
         verify(userMapper, never()).updateById(any(User.class));
