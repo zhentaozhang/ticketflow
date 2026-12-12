@@ -26,8 +26,13 @@ public class UserCaptchaConfig {
 
     /**
      * 登录/注册是否强制走图形验证码。
+     * <p>
+     * 两个入口共用同一个判定（{@link com.ticketflow.service.CaptchaVerifier}）：
      * 1 = 永远要求（默认，生产口径）；0 = 由 RequestCounter 按 QPS 阈值决定。
-     * 联调或压测时用环境变量 ALWAYS_VERIFY_CAPTCHA=0 临时关掉，不必改文件。
+     * 联调或压测时用环境变量 ALWAYS_VERIFY_CAPTCHA=0 临时放宽，不必改文件。
+     * <p>
+     * 生产环境请保持 1：登录是撞库的主要入口，仅靠"失败计数超阈值就拒"挡不住
+     * 换手机号继续试——每个号都没超过阈值，全程不需要人机校验。
      */
     private int alwaysVerify = 1;
 }

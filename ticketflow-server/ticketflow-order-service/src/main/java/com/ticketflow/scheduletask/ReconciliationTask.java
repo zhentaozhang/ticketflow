@@ -64,14 +64,6 @@ public class ReconciliationTask {
      */
     private static final int MAX_PAGES = 10;
 
-    /**
-     * 兼容旧版本的 SCAN 兜底间隔。新写入都会登记 dirty-program；
-     * SCAN 只用于捞取上线前已经存在、没有登记标记的 Redis key。
-     */
-    private static final long FALLBACK_SCAN_INTERVAL_MILLIS = TimeUnit.MINUTES.toMillis(5);
-
-    private volatile long lastFallbackScanMillis = 0L;
-
     /** 对账记录主键游标的业务后缀（与节目维度无关，全局一条游标即可）。 */
     private static final String TASK_CURSOR_SUFFIX = "record_task";
 
@@ -118,16 +110,17 @@ public class ReconciliationTask {
             if (programRecordTaskVoList == null) {
                 return;
             }
-            // 兜底触发源不依赖对账记录：先把 DISCARD_ORDER / ORDER_CREATE_PENDING 涉及的节目并入触发集合，
-            // 再判断对账记录是否为空——否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
+            // 触发源不依赖对账记录：先把已登记的待对账节目并入集合，再判断对账记录是否为空——
+            // 否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
+            //
+            // 这里**只**读 dirty-program，不再做 keyspace SCAN 兜底。
+            // 那段 SCAN 的自述用途是"捞上线前已存在、没有登记标记的 key"，而本项目未上线；
+            // 而 DISCARD_ORDER / ORDER_CREATE_PENDING 的每一个写入点
+            //（CreateOrderDiscardRecorder、ProgramOrderCompensationService、
+            // ProgramOrderMqService.writePendingOrder）都紧接着调用了 markProgramReconciliationDirty，
+            // 所以 SCAN 能捞到的 key 必然已经在 dirty 集合里。留着它只是每 5 分钟一次全库扫描。
             Set<Long> programIdSet = new HashSet<>();
             programIdSet.addAll(loadDirtyProgramIds());
-            long now = System.currentTimeMillis();
-            if (now - lastFallbackScanMillis >= FALLBACK_SCAN_INTERVAL_MILLIS) {
-                lastFallbackScanMillis = now;
-                programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.DISCARD_ORDER.getKey().replace("%s", "*")));
-                programIdSet.addAll(scanProgramIdsByKeyPattern("*" + RedisKeyManage.ORDER_CREATE_PENDING.getKey().replace("%s", "*")));
-            }
 
             Map<Long, Set<Long>> programTaskIds = new HashMap<>();
             if (CollectionUtil.isNotEmpty(programRecordTaskVoList)) {
@@ -274,40 +267,10 @@ public class ReconciliationTask {
                 }
             }
         } catch (Exception e) {
-            log.warn("读取待对账节目集合失败，等待 SCAN 兜底", e);
+            // 读不到 dirty 集合 = 本轮没有触发源，只能等下一轮（对账记录那条路径仍然独立成立）
+            log.warn("读取待对账节目集合失败，本轮跳过补偿", e);
         }
         return result;
-    }
-
-    /**
-     * 按 key 通配模式 SCAN 出节目 id（用 SCAN 而非 KEYS，避免阻塞 Redis）。
-     * 从 "{前缀}-d_mai_discard_order_{programId}" / "{前缀}-d_mai_order_create_pending_{programId}"
-     * 这类 key 中提取末尾的 programId，仅作为补偿触发源的兜底，失败不影响主流程。
-     *
-     * @param pattern key 通配模式（如 "*d_mai_discard_order_*"）
-     * @return 命中的节目 id 集合（可能为空）
-     */
-    private Set<Long> scanProgramIdsByKeyPattern(String pattern) {
-        Set<Long> programIdSet = new HashSet<>();
-        try {
-            List<String> keys = redisCache.scan(pattern, 1000);
-            if (CollectionUtil.isEmpty(keys)) {
-                return programIdSet;
-            }
-            for (String key : keys) {
-                int idx = key.lastIndexOf('_');
-                if (idx > 0 && idx < key.length() - 1) {
-                    try {
-                        programIdSet.add(Long.valueOf(key.substring(idx + 1)));
-                    } catch (NumberFormatException ignored) {
-                        // 非数字后缀的 key 忽略（占位/测试 key）
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("扫描补偿触发 key 失败 pattern : {}", pattern, e);
-        }
-        return programIdSet;
     }
 
     /**

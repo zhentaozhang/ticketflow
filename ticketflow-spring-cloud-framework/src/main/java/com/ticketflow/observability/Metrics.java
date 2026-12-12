@@ -132,6 +132,14 @@ public final class Metrics {
     public static final String RESULT_LOGICAL_ONLY = "logical_only";
 
     /**
+     * 节目缓存失效广播（Redis Stream）的推送结果，tags：{@link #RESULT}（success / error）。
+     * <p>
+     * push 失败时本机缓存已经失效、Redis key 也已经删了，只差"其它实例的本地缓存"没收到通知
+     * （靠 TTL 兜底）。这条计数让这种"部分成功"可见，而不是整条链路报一个笼统的失败。
+     */
+    public static final String CACHE_INVALIDATION_TOTAL = "ticketflow_cache_invalidation_total";
+
+    /**
      * 提交后动作的派发结果，tags：{@link #RESULT}（dispatched / rejected / sync_fallback）。
      * <p>
      * 池满时"有兜底"的工作会被丢弃——这条计数是唯一能看见它的地方。

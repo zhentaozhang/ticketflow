@@ -85,4 +85,20 @@ public enum RecordType {
         }
         return Integer.MIN_VALUE;
     }
+
+    /**
+     * 从码值取 value 字符串。
+     * <p>
+     * 存在的意义是让"写入时同时要落 code 与 value"这件事只有一处派生，
+     * 而不是每个写入点各写一次 {@code RecordType.XXX.getValue()}。
+     * 两列（{@code record_type_code} 与 {@code record_type_value}）是同一概念的两个表示，
+     * {@code code} 是权威，{@code value} 只是 Redis hash field 的可读前缀（需与 Lua 的
+     * {@code KEYS[5]} / {@code KEYS[7]} 保持同一字符串）。
+     * <p>
+     * 传 null 或未知码返回 {@code null}：调用方必须显式处理，不要静默当成某个类型。
+     */
+    public static String getValueByCode(Integer code) {
+        RecordType type = getRecordType(code);
+        return type == null ? null : type.value;
+    }
 }

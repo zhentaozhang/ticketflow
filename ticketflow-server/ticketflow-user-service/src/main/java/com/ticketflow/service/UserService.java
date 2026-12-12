@@ -90,6 +90,13 @@ public class UserService {
     private final BaseDataClient baseDataClient;
     private final LoginErrorCountOperate loginErrorCountOperate;
     /**
+     * 验证码校验器（与注册共用同一套规则）。
+     * <p>
+     * 登录必须校验验证码：只靠"错误计数超阈值就拒"是失败后惩罚，
+     * 挡不住撞库——攻击者换手机号继续试，每个号都没超过阈值，全程不需要人机校验。
+     */
+    private final CaptchaVerifier captchaVerifier;
+    /**
      * 密码哈希器（BCrypt，自带随机盐）。注册/改密写哈希，登录用 matches 校验，
      * 数据库中不再出现明文密码。
      */
@@ -187,6 +194,10 @@ public class UserService {
         if (StringUtil.isEmpty(mobile) && StringUtil.isEmpty(email)) {
             throw new TicketFlowFrameException(BaseCode.USER_MOBILE_AND_EMAIL_NOT_EXIST);
         }
+        // 验证码校验放在查库之前：它是"人机"这一层，必须在任何"这个号存不存在"的信息
+        // 泄漏之前完成。是否需要验证由服务端判定（ticketflow.captcha.always-verify 默认 1 表示强制），
+        // 客户端无法用一个请求参数跳过它。
+        captchaVerifier.verify(userLoginDto.getCaptchaId(), userLoginDto.getCaptchaVerification());
         Long userId;
         // 手机号登录分支：先检查 Redis 错误计数（超过 5 次则拒绝），查 UserMobile 表获取 userId
         if (StringUtil.isNotEmpty(mobile)) {

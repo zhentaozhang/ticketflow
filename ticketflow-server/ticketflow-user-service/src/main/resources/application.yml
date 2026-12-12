@@ -47,7 +47,10 @@ management:
     tags:
       application: user-service
 
-# 1 = 永远要求验证码；0 = 由 RequestCounter 按 QPS 阈值决定。联调时用 ALWAYS_VERIFY_CAPTCHA=0 覆盖。
+# 1 = 永远要求验证码（登录与注册共用同一判定）；0 = 由 RequestCounter 按 QPS 阈值决定。
+# 联调/压测时用 ALWAYS_VERIFY_CAPTCHA=0 覆盖，不必改文件。
+# 注意：置 0 只是"降低要求"，不是"关闭验证码"——阈值内仍不要求人机校验，
+# 生产环境请保持 1：登录是撞库的主要入口，只靠失败计数挡不住"换号继续试"。
 ticketflow:
   captcha:
     always-verify: ${ALWAYS_VERIFY_CAPTCHA:1}

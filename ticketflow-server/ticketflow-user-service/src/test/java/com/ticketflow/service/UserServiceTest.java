@@ -93,6 +93,15 @@ class UserServiceTest {
     @Mock
     private LoginErrorCountOperate loginErrorCountOperate;
 
+    /**
+     * 验证码校验器：登录现在会调它。
+     * <p>
+     * 单测用 mock 而不是真实实现——真实实现要查 Redis、调验证码框架，
+     * 那是 CaptchaVerifierTest 的责任；这里只关心"登录流程有没有调用校验"。
+     */
+    @Mock
+    private CaptchaVerifier captchaVerifier;
+
     private UserService userService;
 
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder =
@@ -112,7 +121,7 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userMapper, userMobileMapper, userEmailMapper, uidGenerator, redisCache, userSessionStore, ticketUserMapper, bloomFilterHandler, compositeContainer, baseDataClient, loginErrorCountOperate);
+        userService = new UserService(userMapper, userMobileMapper, userEmailMapper, uidGenerator, redisCache, userSessionStore, ticketUserMapper, bloomFilterHandler, compositeContainer, baseDataClient, loginErrorCountOperate, captchaVerifier);
         ReflectionTestUtils.setField(userService, "tokenExpireTime", 40L);
     }
 

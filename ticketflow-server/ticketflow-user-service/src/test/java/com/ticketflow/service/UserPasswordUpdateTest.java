@@ -57,7 +57,7 @@ class UserPasswordUpdateTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userMapper, mock(UserMobileMapper.class), mock(UserEmailMapper.class), mock(UidGenerator.class), mock(RedisCache.class), userSessionStore, mock(TicketUserMapper.class), mock(BloomFilterHandler.class), mock(CompositeContainer.class), mock(BaseDataClient.class), mock(LoginErrorCountOperate.class));
+        userService = new UserService(userMapper, mock(UserMobileMapper.class), mock(UserEmailMapper.class), mock(UidGenerator.class), mock(RedisCache.class), userSessionStore, mock(TicketUserMapper.class), mock(BloomFilterHandler.class), mock(CompositeContainer.class), mock(BaseDataClient.class), mock(LoginErrorCountOperate.class), mock(CaptchaVerifier.class));
         BaseParameterHolder.setParameter(Constant.CODE, "ticketflow");
     }
 

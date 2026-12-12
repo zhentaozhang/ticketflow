@@ -122,7 +122,8 @@ class ProgramServiceTest {
         ProgramCacheInvalidationService cacheInvalidationService = new ProgramCacheInvalidationService(
                 programMapper, ticketCategoryMapper, seatMapper, redisCache,
                 mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
-                localCacheProgramShowTime, localCacheTicketCategory);
+                localCacheProgramShowTime, localCacheTicketCategory,
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         ProgramInventoryService inventoryService = new ProgramInventoryService(
                 seatMapper, ticketCategoryMapper, orderLockRecordMapper, redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,

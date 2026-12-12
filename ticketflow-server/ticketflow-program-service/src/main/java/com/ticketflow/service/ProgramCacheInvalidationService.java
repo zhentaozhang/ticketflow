@@ -17,7 +17,10 @@ import com.ticketflow.mapper.SeatMapper;
 import com.ticketflow.mapper.TicketCategoryMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.stream.RedisStreamPushHandler;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.vo.ProgramVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +52,7 @@ public class ProgramCacheInvalidationService {
     private final LocalCacheProgramGroup localCacheProgramGroup;
     private final LocalCacheProgramShowTime localCacheProgramShowTime;
     private final LocalCacheTicketCategory localCacheTicketCategory;
+    private final MeterRegistry meterRegistry;
 
     public void evictProgramMetadataAfterCommit(Long programId) {
         runAfterCommit(() -> evictProgramMetadata(programId));
@@ -99,7 +103,20 @@ public class ProgramCacheInvalidationService {
         delLocalCache(programId, programGroupId);
         String payload = programGroupId != null
                 ? (programId + ":" + programGroupId) : String.valueOf(programId);
-        redisStreamPushHandler.push(payload);
+        // 广播失败不能让整个失效流程失败：
+        // Redis 的 key 已经删了、本机本地缓存也已失效，这两件事才是"这次刷新是否生效"的关键；
+        // push 只影响"其它实例的本地缓存什么时候跟上"，而本地缓存本身有 TTL 上界兜底。
+        // 若在这里抛出，调用方（afterCommit 回调）会把一次"大部分已成功"的失效当成整体失败，
+        // 运维看到的是"缓存刷新失败"，实际只差一个广播。
+        try {
+            redisStreamPushHandler.push(payload);
+            BusinessMetrics.increment(meterRegistry, Metrics.CACHE_INVALIDATION_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SUCCESS);
+        } catch (Exception e) {
+            log.error("缓存失效广播失败（本机缓存已失效，其它实例靠 TTL 兜底）programId : {}", programId, e);
+            BusinessMetrics.increment(meterRegistry, Metrics.CACHE_INVALIDATION_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
+        }
     }
 
     private void evictProgramInventory(Long programId) {
