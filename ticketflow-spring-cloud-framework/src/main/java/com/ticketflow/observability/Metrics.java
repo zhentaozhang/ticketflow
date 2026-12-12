@@ -63,7 +63,7 @@ public final class Metrics {
     public static final String RESULT = "result";
     /** 扣减成功（Lua code=0） */
     public static final String RESULT_SUCCESS = "success";
-    /** 业务拒绝：座位/余票/价格校验失败（code 40001~40011 等） */
+    /** 业务拒绝：座位/余票/价格校验失败（节目域 30 段的参数/不存在/冲突类码） */
     public static final String RESULT_FAIL = "fail";
 
     /** 脚本执行异常 */

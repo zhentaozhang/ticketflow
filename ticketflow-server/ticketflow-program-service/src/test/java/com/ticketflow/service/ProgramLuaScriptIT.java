@@ -168,7 +168,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("座位已在锁定区：返回 40002，不扣库存、不动任何数据")
+    @DisplayName("座位已在锁定区：返回 SEAT_LOCK，不扣库存、不动任何数据")
     void seatAlreadyLocked() {
         redis.opsForHash().delete(noSoldKey, "1");
         redis.opsForHash().put(lockKey, "1", seatJson(1L, 1, 1, 199, 2));
@@ -181,7 +181,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("座位已在已售区：返回 40003")
+    @DisplayName("座位已在已售区：返回 SEAT_SOLD")
     void seatAlreadySold() {
         redis.opsForHash().delete(noSoldKey, "1");
         redis.opsForHash().put(soldKey, "1", seatJson(1L, 1, 1, 199, 3));
@@ -190,7 +190,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("座位三区都不存在：返回 40001（座位不存在），不是 40039")
+    @DisplayName("座位三区都不存在：返回 SEAT_NOT_EXIST，不是 CACHE_NOT_READY")
     void seatNotExist() {
         redis.opsForHash().delete(noSoldKey, "1");
 
@@ -198,7 +198,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("三个座位 hash 整段缺失：返回 40039 让调用方重建缓存")
+    @DisplayName("三个座位 hash 整段缺失：返回 CACHE_NOT_READY 让调用方重建缓存")
     void seatCacheMissing() {
         redis.delete(Arrays.asList(noSoldKey, lockKey, soldKey));
 
@@ -206,7 +206,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("余票不足：返回 40011，座位不动")
+    @DisplayName("余票不足：返回 TICKET_REMAIN_NUMBER_NOT_SUFFICIENT，座位不动")
     void remainNotSufficient() {
         String result = createOrder(new long[]{1L, 2L}, 2, 5, "199", 1);
 
@@ -216,7 +216,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("请求内重复座位：返回 40041")
+    @DisplayName("请求内重复座位：返回 SEAT_DUPLICATE")
     void duplicateSeat() {
         assertEquals(BaseCode.SEAT_DUPLICATE.getCode(), code(createOrder(new long[]{1L, 1L}, 2, 5, "199")));
     }
@@ -228,7 +228,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("限购超限：返回 50009")
+    @DisplayName("限购超限：返回 PER_ACCOUNT_PURCHASE_COUNT_OVER_LIMIT")
     void perAccountLimitExceeded() {
         redis.opsForValue().set(accountCountKey, "4");
 
@@ -237,7 +237,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("限购计数 key 缺失：返回 40039，不降级成 0 历史订单")
+    @DisplayName("限购计数 key 缺失：返回 CACHE_NOT_READY，不降级成 0 历史订单")
     void perAccountLimitKeyMissing() {
         redis.delete(accountCountKey);
 
@@ -255,7 +255,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("orderNumber 为空：返回 40044，不做任何变更")
+    @DisplayName("orderNumber 为空：返回 ORDER_LOCK_STATE_CONFLICT，不做任何变更")
     void orderNumberRequired() {
         JSONArray ticketCountList = new JSONArray();
         ticketCountList.add(ticketCount(1));
@@ -329,7 +329,7 @@ class ProgramLuaScriptIT {
     }
 
     @Test
-    @DisplayName("余票 hash 整段缺失但锁定区仍有座位：返回 40039 让调用方重建，而不是 40010")
+    @DisplayName("余票 hash 整段缺失但锁定区仍有座位：返回 CACHE_NOT_READY 让调用方重建，而不是 TICKET_CATEGORY_NOT_EXIST")
     void remainHashMissingWithLockedSeatsReturnsCacheNotReady() {
         redis.delete(remainKey);
         redis.opsForHash().put(lockKey, "9", seatJson(9L, 1, 9, 199, 2));
@@ -337,7 +337,7 @@ class ProgramLuaScriptIT {
         String result = createOrder(new long[]{1L}, 1, 5, "199");
 
         assertEquals(BaseCode.CACHE_NOT_READY.getCode(), code(result),
-                "锁定区还有座位时余票 hash 缺失属于缓存重建窗口，必须按 40039 让调用方重建；实际: " + result);
+                "锁定区还有座位时余票 hash 缺失属于缓存重建窗口，必须按 CACHE_NOT_READY 让调用方重建；实际: " + result);
     }
 
     @Test

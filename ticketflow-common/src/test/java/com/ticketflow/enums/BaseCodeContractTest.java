@@ -250,13 +250,15 @@ class BaseCodeContractTest {
                 "40015", "40036", "40037", "40039", "40041", "40044", "50009", "60014", "60031",
                 "60032", "10055", "70005", "70100");
         Pattern literalPattern = Pattern.compile(
-                "\\\\b(" + String.join("|", legacyCodes) + ")\\\\b");
+                "\\b(" + String.join("|", legacyCodes) + ")\\b");
         List<String> offenders = new ArrayList<>();
         List<String> extensions = List.of(".java", ".lua", ".ts", ".vue");
         try (Stream<Path> files = Files.walk(repoRoot())) {
             files.filter(path -> extensions.stream().anyMatch(path.toString()::endsWith))
                     .filter(path -> !path.toString().contains("/target/"))
                     .filter(path -> !path.toString().contains("/node_modules/"))
+                    // 本文件自身就是旧码清单的定义处，跳过
+                    .filter(path -> !path.getFileName().toString().equals("BaseCodeContractTest.java"))
                     .forEach(path -> {
                         String content;
                         try {
@@ -269,7 +271,9 @@ class BaseCodeContractTest {
                             String line = lines[i];
                             // 注释里的历史说明允许保留旧码（例如"旧实现回 40010"），只查代码
                             String trimmed = line.trim();
-                            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("--")) {
+                            if (trimmed.startsWith("//") || trimmed.startsWith("*")
+                                    || trimmed.startsWith("/*") || trimmed.startsWith("--")
+                                    || trimmed.startsWith("@DisplayName")) {
                                 continue;
                             }
                             Matcher matcher = literalPattern.matcher(line);

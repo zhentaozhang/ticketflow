@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
  * <p>
  * 重点是<b>顺序</b>：缓存预热必须在进入票档本地锁之前完成。
  * 座位缓存是一个票档两万个 field 的全量 Hash，冷缓存时加载要读整张座位表，
- * 放在锁内做会把第一批请求的锁占满，后面所有请求在 tryLock(3s) 上排队失败（70005）——
+ * 放在锁内做会把第一批请求的锁占满，后面所有请求在 tryLock(3s) 上排队失败（SERVICE_LOCK_FAIL）——
  * 而冷缓存恰恰就是开票第一波流量。
  */
 @ExtendWith(MockitoExtension.class)
@@ -95,9 +95,9 @@ class ProgramOrderV2StrategyTest {
     @Test
     void 拿不到本地锁时不发Kafka消息() {
         ProgramOrderCreateDto dto = new ProgramOrderCreateDto();
-        // tryLock 3 秒拿不到锁 -> 抛 70005，后面的发消息不应该被执行
+        // tryLock 3 秒拿不到锁 -> 抛 SERVICE_LOCK_FAIL，后面的发消息不应该被执行
         when(baseProgramOrder.localLockExecute(eq(PROGRAM_ORDER_CREATE_V2), any(ProgramOrderCreateDto.class), any()))
-                .thenThrow(new RuntimeException("70005"));
+                .thenThrow(new RuntimeException("lock failed"));
 
         assertThrowsRuntimeException(() -> programOrderV2Strategy.createOrder(dto));
         verify(programOrderService, never()).createNewAsyncAfterLock(any(), any(), any());
