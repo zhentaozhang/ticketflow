@@ -107,6 +107,9 @@ public final class ScheduledRoundRunner {
                             log.warn("{} 上一轮仍在执行，本轮跳过", taskName);
                             BusinessMetrics.increment(registry(), metricName,
                                     Metrics.RESULT, Metrics.RESULT_SKIPPED);
+                            // 轮次口径也要记 skipped：否则"每轮都在被跳过"这种最典型的停摆形态
+                            // 在 ticketflow_scheduled_round_total 上完全不可见（三态缺一）。
+                            recordRound(Metrics.RESULT_SKIPPED);
                         },
                         registry());
             }
@@ -173,7 +176,7 @@ public final class ScheduledRoundRunner {
     public void shutdown() {
         ThreadPoolExecutor current = executor;
         if (current != null) {
-            ThreadPoolFactory.releaseShutdownHook(taskName);
+            ThreadPoolFactory.releaseShutdownHook(current);
             current.shutdown();
         }
     }

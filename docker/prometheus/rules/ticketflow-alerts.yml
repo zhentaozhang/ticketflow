@@ -296,12 +296,97 @@ groups:
           summary: "锁场景 {{ $labels.scene }} 持锁 P99 超过 1s"
           description: "锁内出现远程调用（Feign/Redis 批量/SQL 扫描），会把同订单的支付回调、取消、其它实例一起堵住"
 
-      # ---- P1：任意定时任务停摆（统一口径，覆盖所有 ScheduledRoundRunner 任务） ----
-      - alert: ScheduledTaskStalled
-        expr: absent_over_time(ticketflow_scheduled_round_total[30m])
+      # ---- P1：定时任务停摆（按任务名逐条，覆盖全部 ScheduledRoundRunner 任务） ----
+      # 不能用 absent_over_time(ticketflow_scheduled_round_total[30m]) 一条搞定：
+      # absent_over_time 只在 selector 整体无样本时返回 1，且返回的合成序列不带 task 标签——
+      # 于是它既无法指出是哪个任务，也只有在「所有任务同时停摆」时才会响。
+      # 这里按任务逐条写，每条只看自己的时间线。新增定时任务时记得同步加一条。
+      - alert: ScheduledTaskStalledReconciliation
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="reconciliation-task"}[30m])
         for: 15m
         labels:
           severity: P1
+          task: reconciliation-task
         annotations:
-          summary: "任务 {{ $labels.task }} 30 分钟没有任何轮次结果"
-          description: "任务可能未调度、单轮卡死或服务异常。ticketflow_scheduled_round_total 三态齐全，缺失即说明根本没跑完一轮"
+          summary: "对账任务 30 分钟没有任何轮次结果"
+          description: "任务可能未调度、单轮卡死或服务异常（调度间隔 1 分钟）"
+
+      - alert: ScheduledTaskStalledOrderProgramSync
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="order-program-sync-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: order-program-sync-task
+        annotations:
+          summary: "节目数据同步任务 30 分钟没有任何轮次结果"
+          description: "检查 order-service 的 outbox 执行端是否还在跑"
+
+      - alert: ScheduledTaskStalledOrderProgramUnsyncedScan
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="order-program-unsynced-scan-task"}[30m])
+        for: 15m
+        labels:
+          severity: P2
+          task: order-program-unsynced-scan-task
+        annotations:
+          summary: "节目同步差异扫描 30 分钟没有任何轮次结果"
+          description: "差异扫描停摆时「终态订单没有同步登记」这类问题不会被发现"
+
+      - alert: ScheduledTaskStalledUnpaidCancel
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="unpaid-order-cancel-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: unpaid-order-cancel-task
+        annotations:
+          summary: "超时未支付兜底关单 30 分钟没有任何轮次结果"
+          description: "兜底关单停摆时僵尸订单会一直占着座位与余票"
+
+      - alert: ScheduledTaskStalledPaymentReconcile
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="payment-reconcile-task"}[30m])
+        for: 15m
+        labels:
+          severity: P0
+          task: payment-reconcile-task
+        annotations:
+          summary: "支付对账任务 30 分钟没有任何轮次结果"
+          description: "支付对账停摆时「渠道已收款但本地已取消」不会被发现，直接资损"
+
+      - alert: ScheduledTaskStalledPayBillReconcile
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="pay-bill-reconcile-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: pay-bill-reconcile-task
+        annotations:
+          summary: "支付账单主动查单 30 分钟没有任何轮次结果"
+          description: "查单停摆时回调丢失的账单不会被补正"
+
+      - alert: ScheduledTaskStalledRefundCheck
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="refund-check-task"}[30m])
+        for: 15m
+        labels:
+          severity: P0
+          task: refund-check-task
+        annotations:
+          summary: "退款确认任务 30 分钟没有任何轮次结果"
+          description: "退款确认停摆时「已受理未到账」的退款单会永远停在 0 态"
+
+      - alert: ScheduledTaskStalledMessageRecord
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="message-record-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: message-record-task
+        annotations:
+          summary: "消息对账任务 30 分钟没有任何轮次结果"
+          description: "消息对账停摆时未送达消息不会被重投"
+
+      - alert: ScheduledTaskStalledOrphanScan
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="program-record-orphan-scan"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: program-record-orphan-scan
+        annotations:
+          summary: "孤儿锁座扫描 30 分钟没有任何轮次结果"
+          description: "孤儿锁座扫描停摆时失联订单的锁座会一直锁死"

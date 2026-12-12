@@ -44,6 +44,12 @@ public class RegisterMobileLimiter {
 
     @PostConstruct
     public void init() {
+        // 配置错误必须启动失败：limit<=0 时脚本恒返回「拒绝」，全站注册会被拦下，
+        // 而错误码是「注册频率过高」，排障方向直接跑偏。
+        if (mobileDailyLimit <= 0) {
+            throw new IllegalStateException(
+                    "user.register.mobile-daily-limit 必须为正数，当前值=" + mobileDailyLimit);
+        }
         DefaultRedisScript<Long> redisScript = new DefaultRedisScript<>();
         redisScript.setScriptSource(new ResourceScriptSource(
                 new ClassPathResource("lua/registerMobileLimit.lua")));
@@ -66,7 +72,13 @@ public class RegisterMobileLimiter {
                     RedisKeyManage.REGISTER_MOBILE_COUNT, mobile);
             Long allowed = redisCache.executeScript(script, List.of(key.getRelKey()),
                     String.valueOf(mobileDailyLimit), String.valueOf(WINDOW_SECONDS));
-            return allowed == null || allowed != 1L;
+            if (allowed == null) {
+                // null = 脚本没给出结论（未加载/被降级），与「Redis 不可用」同路径：放行 + 告警。
+                // 不能把"不知道"当成"超限"，否则一次缓存抖动会让全站无法注册。
+                log.warn("注册手机号频控未返回结论，本次放行 mobile : {}", mobile);
+                return false;
+            }
+            return allowed != 1L;
         } catch (Exception e) {
             // 频控依赖 Redis：不可用时不能因此阻塞注册主流程（注册本身还有唯一键与验证码兜底）
             log.warn("注册手机号频控计数失败，本次放行 mobile : {}", mobile, e);

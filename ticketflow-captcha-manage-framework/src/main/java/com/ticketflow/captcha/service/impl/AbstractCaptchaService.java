@@ -92,21 +92,12 @@ public abstract class AbstractCaptchaService implements CaptchaService {
             }
             // 二次校验取值后，即刻失效（先取值再删除，保证一次性语义不被并发绕过）
             cacheService.delete(codeKey);
-            // 绑定业务主体：只判"key 存在"时，任何拿到 captchaVerification 的第三方
-            // 都能在 3 分钟内复用这张通行证（它不绑账号、也不绑业务）。
-            //
-            // 兼容性：凭据值只有在 check 阶段调用方**确实带了** captchaId 时才带 "captchaId|" 前缀。
-            // 前缀存在就必须匹配；不存在则按旧凭据放行（前端目前 check 只传 token/pointJson，
-            // 此时无法绑定主体，硬拦会把正常注册全挡掉）。这条分支是"一旦客户端补上 captchaId 就自动生效"。
-            int separator = stored.indexOf('|');
-            if (separator > 0) {
-                String boundCaptchaId = stored.substring(0, separator);
-                if (StringUtils.isEmpty(captchaVO.getCaptchaId())
-                        || !boundCaptchaId.equals(captchaVO.getCaptchaId())) {
-                    logger.warn("验证码凭据与业务主体不匹配 captchaId : {}", captchaVO.getCaptchaId());
-                    return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
-                }
-            }
+            // 已知遗留：这张通行证目前不绑业务主体 —— 任何拿到 captchaVerification 的第三方
+            // 都能在 3 分钟内复用一次。之所以没在这里补校验，是因为写入侧（check）的入参
+            // {captchaType, pointJson, token} 里根本没有主体信息，前端在验证通过后还会重新取一枚
+            // captchaId 再提交注册，任何"用 captchaId 绑定"的写法都必然恒假（等于把注册全挡掉）。
+            // 正确做法是 check 阶段由服务端签发一次性凭据 id 并随 captchaVerification 返回，
+            // 属独立改造，不在本次范围内。
         } catch (Exception e) {
             logger.error("验证码坐标解析失败", e);
             return ResponseModel.errorMsg(e.getMessage());

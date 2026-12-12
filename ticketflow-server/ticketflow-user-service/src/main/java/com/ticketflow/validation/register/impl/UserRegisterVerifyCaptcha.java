@@ -49,8 +49,6 @@ public class UserRegisterVerifyCaptcha extends AbstractUserRegisterCheckHandler 
             log.info("传入的captchaVerification:{}", param.getCaptchaVerification());
             CaptchaVO captchaVO = new CaptchaVO();
             captchaVO.setCaptchaVerification(param.getCaptchaVerification());
-            // 把业务主体一起带上：凭据里若绑定了 captchaId，这里才是唯一能与它比对的地方。
-            captchaVO.setCaptchaId(param.getCaptchaId());
             ResponseModel responseModel = captchaService.verification(captchaVO);
             if (!responseModel.isSuccess()) {
                 // 验证码框架的应答码是字符串（6110/6111/6112/6113），映射到本项目统一的 BaseCode，

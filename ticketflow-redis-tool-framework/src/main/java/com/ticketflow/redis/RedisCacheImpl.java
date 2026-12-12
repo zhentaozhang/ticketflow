@@ -345,10 +345,21 @@ public class RedisCacheImpl implements RedisCache {
                     ? stringValue : JSON.toJSONString(entry.getValue());
         }
         args[index] = String.valueOf(ttlSeconds);
-        Long result = redisTemplate.execute(PUT_HASH_MAP_WITH_EXPIRE_SCRIPT,
-                java.util.Collections.singletonList(key), args);
+        Long result = null;
+        try {
+            result = redisTemplate.execute(PUT_HASH_MAP_WITH_EXPIRE_SCRIPT,
+                    java.util.Collections.singletonList(key), args);
+        } catch (RuntimeException e) {
+            // 脚本执行异常（参数过长、脚本未加载、集群 slot 不符）不能让整批写入直接失败：
+            // 调用方是「写座位表/对账记录」这类要么全写要么完全不写的主路径，
+            // 抛出会让上层把缓存当不可用。与返回码兜底走同一条降级通道。
+            log.warn("putHash 批量原子写抛异常，降级为 HSET + EXPIRE key : {} fields : {}",
+                    key, map.size(), e);
+        }
         if (result == null || result != 1L) {
-            log.warn("putHash 批量原子写失败（脚本返回 {}），降级为 HSET + EXPIRE key : {}", result, key);
+            if (result != null) {
+                log.warn("putHash 批量原子写失败（脚本返回 {}），降级为 HSET + EXPIRE key : {}", result, key);
+            }
             putHash(redisKeyBuild, map);
             redisTemplate.expire(key, ttlSeconds, TimeUnit.SECONDS);
         }

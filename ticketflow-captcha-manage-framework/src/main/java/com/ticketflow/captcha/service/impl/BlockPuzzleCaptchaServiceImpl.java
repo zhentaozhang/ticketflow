@@ -61,7 +61,9 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
 
     @Override
     public ResponseModel check(CaptchaVO captchaVO) {
-        String codeKey = String.format(checkKey(captchaVO.getToken()));
+        // 不要写 String.format(checkKey(token))：checkKey 内部已按模板填过 token，
+        // 外层再 format 一次会把客户端可控的 token 当成格式串，token 含 % 直接 500。
+        String codeKey = checkKey(captchaVO.getToken());
         if (!cacheService.exists(codeKey)) {
             return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
         }
@@ -94,12 +96,11 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             return ResponseModel.errorMsg(e.getMessage());
         }
         String secondKey = secondKey(value);
-        // value 里带 captchaId：二次校验时要能验证"这张通行证是发给谁/哪个会话的"，
-        // 只写 token 的话任何人拿到 captchaVerification 都能在 3 分钟内复用。
-        String boundValue = StringUtils.isEmpty(captchaVO.getCaptchaId())
-                ? captchaVO.getToken()
-                : captchaVO.getCaptchaId() + "|" + captchaVO.getToken();
-        cacheService.set(secondKey, boundValue, EXPIRE_SIN_THREE);
+        // 只写 token：本接口的入参就是前端 VerifySlide.vue 发的 {captchaType, pointJson, token}，
+        // 里面没有 captchaId，硬拼前缀只会得到一段永远为假的绑定（见寄存器注释）。
+        // 真正的「凭据不绑主体」问题在此刻画不了 —— 需要服务端在 check 阶段自行签发一次性凭据 id，
+        // 而不是借用前端字段，这条留待单独改造。
+        cacheService.set(secondKey, captchaVO.getToken(), EXPIRE_SIN_THREE);
         captchaVO.setResult(true);
         captchaVO.setCaptchaVerification(value);
         return ResponseModel.successData(captchaVO);
@@ -150,7 +151,7 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             dataVO.setSecretKey(point.getSecretKey());
 
             //将坐标信息存入redis中
-            String codeKey = String.format(checkKey(dataVO.getToken()));
+            String codeKey = checkKey(dataVO.getToken());
             cacheService.set(codeKey, JSON.toJSONString(point), EXPIRE_SIN_SECONDS);
             logger.debug("token：{},point:{}", dataVO.getToken(), JSON.toJSONString(point));
             return dataVO;
