@@ -656,6 +656,7 @@ CREATE TABLE `d_order_refund_apply_0` (
   `audit_remark` varchar(256) DEFAULT NULL COMMENT '审核备注',
   `audit_time` datetime DEFAULT NULL COMMENT '审核时间',
   `refund_time` datetime DEFAULT NULL COMMENT '退款到账时间',
+  `next_confirm_time` datetime NOT NULL COMMENT '下次允许确认渠道结果的时间（退避游标；确认任务按它取批，没有结论就往后推，避免个别永久处理中的申请占满批次）',
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
@@ -665,7 +666,7 @@ CREATE TABLE `d_order_refund_apply_0` (
   UNIQUE KEY `uk_refund_apply_active_order` (`active_order_number`),
   KEY `idx_refund_apply_order` (`order_number`),
   KEY `idx_refund_apply_user` (`user_id`,`apply_status`),
-  KEY `idx_refund_apply_status_time` (`apply_status`,`edit_time`)
+  KEY `idx_refund_apply_confirm_due` (`apply_status`,`next_confirm_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退票申请单';
 
 CREATE TABLE `d_order_refund_apply_1` LIKE `d_order_refund_apply_0`;

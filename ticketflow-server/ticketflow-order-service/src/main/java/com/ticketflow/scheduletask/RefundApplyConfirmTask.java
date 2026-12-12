@@ -48,7 +48,9 @@ public class RefundApplyConfirmTask {
             }
             for (OrderRefundApply apply : applyList) {
                 try {
-                    orderRefundApplyService.confirm(apply.getApplyNo());
+                    // 带上 order_number（分片键）：确认是每 2 分钟一轮的批量入口，
+                    // 只按 apply_no 查会广播到 16 张物理表。
+                    orderRefundApplyService.confirm(apply.getOrderNumber(), apply.getApplyNo());
                 } catch (Exception e) {
                     // 单笔异常保留退款中，下轮重试
                     log.error("退票确认异常 applyNo : {}", apply.getApplyNo(), e);

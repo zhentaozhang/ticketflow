@@ -203,7 +203,7 @@ class OrderPaymentServiceLockScopeTest {
     @DisplayName("confirm 方法上不能再出现 @ServiceLock")
     void refundConfirmMustNotBeAnnotatedWithServiceLock() throws Exception {
         java.lang.reflect.Method confirm = OrderRefundApplyService.class
-                .getMethod("confirm", Long.class);
+                .getMethod("confirm", Long.class, Long.class);
         assertFalse(confirm.isAnnotationPresent(
                         com.ticketflow.redisson.servicelock.annotion.ServiceLock.class),
                 "confirm 不能再用 @ServiceLock 包整个方法：渠道查询/退款必须留在锁外");

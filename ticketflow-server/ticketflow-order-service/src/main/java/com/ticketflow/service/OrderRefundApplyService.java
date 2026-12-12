@@ -65,6 +65,15 @@ public class OrderRefundApplyService {
      */
     private static final long DRIVE_MIN_INTERVAL_SECONDS = 300L;
 
+    /**
+     * 一次确认没有结论时，这条申请往后推多久再确认。
+     * <p>
+     * 取 180 秒：确认任务每 2 分钟跑一轮，退避略长于一个周期，避免"每轮都取到同一条、
+     * 每轮都白查一次渠道"；同时不至于让渠道已经返回结果的那笔等太久。
+     * 这是调度参数、不影响资金正确性——真正的时间上限由渠道侧的退款时效决定。
+     */
+    private static final long CONFIRM_BACKOFF_SECONDS = 180L;
+
     private final OrderMapper orderMapper;
     private final OrderRefundApplyMapper orderRefundApplyMapper;
     private final PayClient payClient;
@@ -114,6 +123,8 @@ public class OrderRefundApplyService {
         apply.setCreateTime(now);
         apply.setEditTime(now);
         apply.setStatus(1);
+        // PENDING 阶段还不需要确认渠道，但列是 NOT NULL；置为创建时间，审核通过时再推到"立刻可确认"。
+        apply.setNextConfirmTime(now);
         try {
             orderRefundApplyMapper.insert(apply);
         } catch (DuplicateKeyException e) {
@@ -142,6 +153,10 @@ public class OrderRefundApplyService {
      * 审核退票申请。通过后先把订单推进到退款中，再调用渠道；拒绝只改申请单。
      */
     public RefundApplyVo audit(RefundAuditDto refundAuditDto) {
+        // 这里是唯一按 apply_no 单键查询的入口：审核 DTO 只带申请单号，没有 order_number。
+        // 所以这一次查询会广播到 16 张物理表。可以接受，因为审核是管理端的人工低频动作；
+        // 真正要避免广播的是每 2 分钟跑一轮的确认任务与每次状态收尾（见 reload(orderNumber, applyNo)）。
+        // 若将来审核变成批量/高频，应让 DTO 带上 orderNumber 或按 apply_no 建全局索引表。
         OrderRefundApply apply = orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
                 .eq(OrderRefundApply::getApplyNo, refundAuditDto.getApplyNo()));
         if (Objects.isNull(apply)) {
@@ -153,6 +168,9 @@ public class OrderRefundApplyService {
         Date now = DateUtils.now();
         if (!Boolean.TRUE.equals(refundAuditDto.getApproved())) {
             int rows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                    // order_number 是分片键：带上它才能路由到单张物理表，
+                    // 只按 apply_no 的 UPDATE 会被广播到 16 张表去执行。
+                    .eq(OrderRefundApply::getOrderNumber, apply.getOrderNumber())
                     .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
                     .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
                     .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REJECTED.getCode())
@@ -164,7 +182,7 @@ public class OrderRefundApplyService {
             }
             BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_APPLY_TOTAL,
                     Metrics.RESULT, Metrics.RESULT_REJECTED);
-            return toVo(reload(apply.getApplyNo()));
+            return toVo(reload(apply.getOrderNumber(), apply.getApplyNo()));
         }
 
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
@@ -192,11 +210,14 @@ public class OrderRefundApplyService {
                     throw new TicketFlowFrameException(BaseCode.REFUND_ORDER_STATUS_NOT_PERMIT);
                 }
                 int applyRows = orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                        .eq(OrderRefundApply::getOrderNumber, apply.getOrderNumber())
                         .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
                         .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.PENDING.getCode())
                         .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
                         .set(OrderRefundApply::getAuditRemark, refundAuditDto.getRemark())
                         .set(OrderRefundApply::getAuditTime, now)
+                        // 刚进退款中：立刻允许确认一次（渠道通常几秒内就有结果）
+                        .set(OrderRefundApply::getNextConfirmTime, now)
                         .set(OrderRefundApply::getEditTime, now));
                 if (applyRows <= 0) {
                     throw new TicketFlowFrameException(BaseCode.REFUND_APPLY_STATUS_NOT_PERMIT);
@@ -210,7 +231,7 @@ public class OrderRefundApplyService {
         // 渠道退款在订单锁之外发起：driveRefund 的幂等键是 refund-apply:{applyNo}，重复调用不会退两次
         executeRefund(apply, order);
         // 同步确认一次：渠道同步返回成功时立即收尾，未确认则留给定时任务
-        return confirm(apply.getApplyNo());
+        return confirm(apply.getOrderNumber(), apply.getApplyNo());
     }
 
     /**
@@ -227,8 +248,8 @@ public class OrderRefundApplyService {
      * 以前整段包在订单锁里，渠道一慢就把支付回调、取消、其它实例的确认全部堵住——
      * 而确认任务本身是每分钟批量跑的，一次抖动就能让锁排队排满。
      */
-    public RefundApplyVo confirm(Long applyNo) {
-        OrderRefundApply apply = reload(applyNo);
+    public RefundApplyVo confirm(Long orderNumber, Long applyNo) {
+        OrderRefundApply apply = reload(orderNumber, applyNo);
         if (Objects.isNull(apply) || !Objects.equals(apply.getApplyStatus(), RefundApplyStatus.REFUNDING.getCode())) {
             return Objects.isNull(apply) ? null : toVo(apply);
         }
@@ -240,11 +261,11 @@ public class OrderRefundApplyService {
         // 终态分支不需要锁：它们只是把申请单补成与订单一致
         if (Objects.equals(order.getOrderStatus(), OrderStatus.PAY.getCode())) {
             markApplyFailed(apply, "订单已回退到已支付");
-            return toVo(reload(applyNo));
+            return toVo(reload(orderNumber, applyNo));
         }
         if (Objects.equals(order.getOrderStatus(), OrderStatus.REFUND.getCode())) {
             markApplySuccess(apply);
-            return toVo(reload(applyNo));
+            return toVo(reload(orderNumber, applyNo));
         }
         if (!Objects.equals(order.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
             return toVo(apply);
@@ -258,15 +279,14 @@ public class OrderRefundApplyService {
             // 本地既没有计数也没有退避，渠道被打的频率不受控。
             idempotentExecutor.runOnce("refund-apply-drive", String.valueOf(applyNo), DRIVE_MIN_INTERVAL_SECONDS,
                     () -> driveRefund(apply, order));
-            touchRefundApply(apply);
-            return toVo(reload(applyNo));
+            pushNextConfirmTime(apply);
+            return toVo(reload(orderNumber, applyNo));
         }
         if (refundStatus != 2 && refundStatus != 3) {
-            // 处理中 / 查询未知：状态不动，但必须把这一条挪出队头。
-            // listRefunding 按 edit_time 升序取批次，常年停在"处理中"的申请会永久占住前 N 个名额，
-            // 后面的（可能已经退成功的）申请永远轮不到确认 —— 这就是退款确认的队头阻塞。
-            touchRefundApply(apply);
-            return toVo(reload(applyNo));
+            // 处理中 / 查询未知：状态不动，把下次确认时间往后推，避免它占住本批名额。
+            // （以前靠刷新 edit_time 轮转，既多写一次分片表，也让调度顺序被业务更新扰动。）
+            pushNextConfirmTime(apply);
+            return toVo(reload(orderNumber, applyNo));
         }
 
         RLock orderLock = lockOrder(apply.getOrderNumber());
@@ -276,7 +296,7 @@ public class OrderRefundApplyService {
                     .eq(Order::getOrderNumber, apply.getOrderNumber()));
             if (Objects.isNull(latest)
                     || !Objects.equals(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
-                return toVo(reload(applyNo));
+                return toVo(reload(orderNumber, applyNo));
             }
             if (refundStatus == 2) {
                 if (paidRefundSettleService.settlePaidRefund(latest)) {
@@ -285,7 +305,7 @@ public class OrderRefundApplyService {
             } else {
                 revertOrderToPay(latest, apply);
             }
-            return toVo(reload(applyNo));
+            return toVo(reload(orderNumber, applyNo));
         } finally {
             unlock(orderLock);
         }
@@ -383,6 +403,7 @@ public class OrderRefundApplyService {
     private void markApplyFailed(OrderRefundApply apply, String remark) {
         Date now = DateUtils.now();
         orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                .eq(OrderRefundApply::getOrderNumber, apply.getOrderNumber())
                 .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
                 .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
                 .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.FAILED.getCode())
@@ -395,6 +416,7 @@ public class OrderRefundApplyService {
     private void markApplySuccess(OrderRefundApply apply) {
         Date now = DateUtils.now();
         orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                .eq(OrderRefundApply::getOrderNumber, apply.getOrderNumber())
                 .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
                 .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
                 .set(OrderRefundApply::getApplyStatus, RefundApplyStatus.SUCCESS.getCode())
@@ -419,33 +441,52 @@ public class OrderRefundApplyService {
                 .stream().map(this::toVo).toList();
     }
 
+    /**
+     * 取一批"到期该确认"的退款中申请。
+     * <p>
+     * 按 {@code (apply_status, next_confirm_time)} 走索引取批，只取 {@code next_confirm_time <= now} 的。
+     * 这样"永久处理中"的申请退避后就不会再占批次名额，也不需要靠刷新 edit_time 来轮转。
+     */
     public List<OrderRefundApply> listRefunding(int limit) {
         return orderRefundApplyMapper.selectList(Wrappers.lambdaQuery(OrderRefundApply.class)
                 .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
-                .orderByAsc(OrderRefundApply::getEditTime)
+                .le(OrderRefundApply::getNextConfirmTime, DateUtils.now())
+                .orderByAsc(OrderRefundApply::getNextConfirmTime)
                 .last("limit " + Math.max(1, limit)));
     }
 
     /**
-     * 只刷新 edit_time，不动业务状态。
+     * 本轮没有结论：把这条的下次确认时间往后推，不动业务状态。
      * <p>
-     * 作用是把"本轮没有结论"的申请挪到确认队列尾部（{@link #listRefunding} 按 edit_time 升序取批），
-     * 避免少数永久"处理中"的申请占满批次名额、饿死后面所有待确认的申请。
+     * 以前是"刷新 edit_time 把这条挪到队尾"，靠 {@code order by edit_time asc} 实现轮转。
+     * 那种做法有两个问题：一是每确认一次就要写一次这张分片表；二是它把"调度游标"
+     * 和"最后修改时间"混在同一个字段上，任何业务更新都会意外改变调度顺序。
+     * 现在改成显式游标 {@code next_confirm_time}：只推这一列，语义单一，
+     * 且 {@code (apply_status, next_confirm_time)} 上有索引，取批不再依赖全表排序。
      */
-    private void touchRefundApply(OrderRefundApply apply) {
+    private void pushNextConfirmTime(OrderRefundApply apply) {
         try {
             orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                    .eq(OrderRefundApply::getOrderNumber, apply.getOrderNumber())
                     .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
                     .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
-                    .set(OrderRefundApply::getEditTime, DateUtils.now()));
+                    .set(OrderRefundApply::getNextConfirmTime,
+                            DateUtils.addSecond(DateUtils.now(), (int) CONFIRM_BACKOFF_SECONDS)));
         } catch (Exception e) {
-            // 只是调度顺序优化，失败不影响资金正确性
-            log.warn("刷新退票确认时间失败 applyNo : {}", apply.getApplyNo(), e);
+            // 只是调度顺序优化，失败不影响资金正确性（下一轮会立刻再取到它）
+            log.warn("推进退票确认时间失败 applyNo : {}", apply.getApplyNo(), e);
         }
     }
 
-    private OrderRefundApply reload(Long applyNo) {
+    /**
+     * 重载申请单。
+     * <p>
+     * 必须带 {@code order_number}（分片键）：只按 {@code apply_no} 查会广播到 16 张物理表，
+     * 再各取一条回来。所有调用点都能从手上已有的 apply 对象拿到 orderNumber。
+     */
+    private OrderRefundApply reload(Long orderNumber, Long applyNo) {
         return orderRefundApplyMapper.selectOne(Wrappers.lambdaQuery(OrderRefundApply.class)
+                .eq(OrderRefundApply::getOrderNumber, orderNumber)
                 .eq(OrderRefundApply::getApplyNo, applyNo));
     }
 

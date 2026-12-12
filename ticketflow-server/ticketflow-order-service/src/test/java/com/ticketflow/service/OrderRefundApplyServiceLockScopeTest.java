@@ -133,7 +133,7 @@ class OrderRefundApplyServiceLockScopeTest {
         });
         when(paidRefundSettleService.settlePaidRefund(any())).thenReturn(true);
 
-        service.confirm(APPLY_NO);
+        service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(paidRefundSettleService).settlePaidRefund(any());
     }
@@ -149,7 +149,7 @@ class OrderRefundApplyServiceLockScopeTest {
             return ApiResponse.ok("ok");
         });
 
-        service.confirm(APPLY_NO);
+        service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(payClient).refund(any());
     }
@@ -160,7 +160,7 @@ class OrderRefundApplyServiceLockScopeTest {
         givenRefunding();
         when(payClient.refundStatus(any())).thenReturn(ApiResponse.ok(refundStatus(1)));
 
-        service.confirm(APPLY_NO);
+        service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(serviceLockTool, never()).getLock(any(), anyString(), any());
         verify(paidRefundSettleService, never()).settlePaidRefund(any());
@@ -176,7 +176,7 @@ class OrderRefundApplyServiceLockScopeTest {
                 .thenReturn(order(OrderStatus.REFUND.getCode()));
         when(payClient.refundStatus(any())).thenReturn(ApiResponse.ok(refundStatus(2)));
 
-        service.confirm(APPLY_NO);
+        service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(paidRefundSettleService, never()).settlePaidRefund(any());
     }
@@ -192,7 +192,7 @@ class OrderRefundApplyServiceLockScopeTest {
             return 1;
         });
 
-        service.confirm(APPLY_NO);
+        service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(orderRefundApplyMapper).update(any(), any());
     }

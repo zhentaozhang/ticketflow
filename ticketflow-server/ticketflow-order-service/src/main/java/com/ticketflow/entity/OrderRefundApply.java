@@ -54,4 +54,14 @@ public class OrderRefundApply extends BaseTableData implements Serializable {
     private Date auditTime;
 
     private Date refundTime;
+
+    /**
+     * 下次允许确认渠道结果的时间。
+     * <p>
+     * 确认任务按 {@code (apply_status, next_confirm_time)} 取批，而不是按 {@code edit_time}：
+     * 以前靠"确认一次就刷新 edit_time 把这条挪到队尾"来解决队头阻塞，代价是每次确认都要
+     * 写一次这张表（在 16 张物理分片上，只带 apply_no 的 UPDATE 还会广播）。
+     * 现在改成显式的退避游标：没结论就把它往后推，到期才再取。
+     */
+    private Date nextConfirmTime;
 }

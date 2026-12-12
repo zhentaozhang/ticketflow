@@ -289,36 +289,24 @@ public class MessageRecordService {
     }
 
     /**
-     * 查询对应的消息消费记录
-     * */
+     * 按 messageId 批量取消费记录。
+     * <p>
+     * {@code d_message_consumer_record} 上有 {@code uk_message_consumer_record_message_id} 唯一键，
+     * 一个 messageId 只会有一行。这里刻意<b>不再</b>写 merge 函数去"挑一条更可信的"：
+     * 那种"挑法"（成功优先 / id 更大优先）本身就是多行数据的产物，挑选规则一多，
+     * 列表页与对账路径就会各显示一个答案。唯一键把它收敛成"取到哪条就是哪条"。
+     * <p>
+     * 仍然保留 merge 函数形态：唯一键在数据库上，代码不该假设它永远成立
+     * （比如未来某个降级实现、或数据修复期间的临时多行）。冲突时取后出现的那条，
+     * 与"最后一次写入即当前状态"一致。
+     */
     private Map<Long, MessageConsumerRecord> getMessageConsumerRecordMap(List<Long> messageIdList){
         LambdaQueryWrapper<MessageConsumerRecord> messageConsumerRecordWrapper = Wrappers.lambdaQuery(MessageConsumerRecord.class);
         messageConsumerRecordWrapper.in(MessageConsumerRecord::getMessageId, messageIdList);
         List<MessageConsumerRecord> messageConsumerRecordList = messageConsumerRecordMapper.selectList(messageConsumerRecordWrapper);
-        // message_id 只有普通索引，同一消息重试消费会留下多条消费记录；
-        // 必须给 merge 函数，否则遇到重复 key 直接抛 IllegalStateException，
-        // 被 executeReconciliationTask 的 catch 吞掉后该消息类型当轮对账整体中断（消息永远停在未对账）。
         return messageConsumerRecordList.stream().collect(Collectors.toMap(
                 MessageConsumerRecord::getMessageId,
                 messageConsumerRecord -> messageConsumerRecord,
-                MessageRecordService::preferDeliveredConsumerRecord));
-    }
-
-    /**
-     * 同一 messageId 多条消费记录时挑一条可信的：消费成功优先（能证明消息已送达），
-     * 其次取 id 更大（更晚写入）的那条。
-     */
-    private static MessageConsumerRecord preferDeliveredConsumerRecord(MessageConsumerRecord left,
-                                                                      MessageConsumerRecord right) {
-        boolean leftSuccess = Objects.equals(left.getMessageConsumerStatus(),
-                MessageConsumerStatus.CONSUMER_SUCCESS.getCode());
-        boolean rightSuccess = Objects.equals(right.getMessageConsumerStatus(),
-                MessageConsumerStatus.CONSUMER_SUCCESS.getCode());
-        if (leftSuccess != rightSuccess) {
-            return rightSuccess ? right : left;
-        }
-        long leftId = Objects.isNull(left.getId()) ? Long.MIN_VALUE : left.getId();
-        long rightId = Objects.isNull(right.getId()) ? Long.MIN_VALUE : right.getId();
-        return rightId >= leftId ? right : left;
+                (left, right) -> right));
     }
 }
