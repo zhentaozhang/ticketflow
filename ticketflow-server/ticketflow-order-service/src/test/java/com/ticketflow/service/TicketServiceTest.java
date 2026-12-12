@@ -7,6 +7,8 @@ import com.ticketflow.dto.TicketVerifyDto;
 import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.entity.Ticket;
+import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.TicketMapper;
@@ -89,6 +91,7 @@ class TicketServiceTest {
     void 核销时验签通过并推进状态() {
         Ticket ticket = buildTicket(1);
         when(ticketMapper.selectOne(any())).thenReturn(ticket);
+        when(orderMapper.selectOne(any())).thenReturn(orderWithStatus(OrderStatus.PAY));
         when(ticketMapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
 
         TicketVerifyDto dto = new TicketVerifyDto();
@@ -105,6 +108,7 @@ class TicketServiceTest {
     void 已核销的票重复扫码按幂等返回不再次更新() {
         Ticket ticket = buildTicket(2);
         when(ticketMapper.selectOne(any())).thenReturn(ticket);
+        when(orderMapper.selectOne(any())).thenReturn(orderWithStatus(OrderStatus.PAY));
 
         TicketVerifyDto dto = new TicketVerifyDto();
         dto.setQrCode(ticket.getQrCode());
@@ -130,6 +134,66 @@ class TicketServiceTest {
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> ticketService.verify(dto, "gate-1"));
         assertEquals(60032, e.getCode());
+    }
+
+    @Test
+    void 已退款订单的票必须被拒绝核销() {
+        Ticket ticket = buildTicket(1);
+        when(ticketMapper.selectOne(any())).thenReturn(ticket);
+        when(orderMapper.selectOne(any())).thenReturn(orderWithStatus(OrderStatus.REFUND));
+
+        TicketVerifyDto dto = new TicketVerifyDto();
+        dto.setQrCode(ticket.getQrCode());
+        dto.setVerifyBy("gate-1");
+
+        TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
+                () -> ticketService.verify(dto, "gate-1"));
+        assertEquals(BaseCode.TICKET_ALREADY_VERIFIED.getCode(), e.getCode());
+        verify(ticketMapper, never()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void 已取消订单的票必须被拒绝核销() {
+        Ticket ticket = buildTicket(1);
+        when(ticketMapper.selectOne(any())).thenReturn(ticket);
+        when(orderMapper.selectOne(any())).thenReturn(orderWithStatus(OrderStatus.CANCEL));
+
+        TicketVerifyDto dto = new TicketVerifyDto();
+        dto.setQrCode(ticket.getQrCode());
+        dto.setVerifyBy("gate-1");
+
+        assertThrows(TicketFlowFrameException.class, () -> ticketService.verify(dto, "gate-1"));
+        verify(ticketMapper, never()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void 订单不存在时票面不得核销() {
+        Ticket ticket = buildTicket(1);
+        when(ticketMapper.selectOne(any())).thenReturn(ticket);
+        when(orderMapper.selectOne(any())).thenReturn(null);
+
+        TicketVerifyDto dto = new TicketVerifyDto();
+        dto.setQrCode(ticket.getQrCode());
+        dto.setVerifyBy("gate-1");
+
+        assertThrows(TicketFlowFrameException.class, () -> ticketService.verify(dto, "gate-1"));
+        verify(ticketMapper, never()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void 作废只影响未核销的票() {
+        when(ticketMapper.update(isNull(), any(Wrapper.class))).thenReturn(2);
+
+        int rows = ticketService.voidTicketsByOrderNumbers(List.of(ORDER_NUMBER));
+
+        assertEquals(2, rows);
+        verify(ticketMapper).update(isNull(), any(Wrapper.class));
+    }
+
+    private Order orderWithStatus(OrderStatus orderStatus) {
+        Order order = buildOrder();
+        order.setOrderStatus(orderStatus.getCode());
+        return order;
     }
 
     private Order buildOrder() {

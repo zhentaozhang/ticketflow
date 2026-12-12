@@ -6,6 +6,7 @@ import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.entity.Ticket;
 import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.TicketMapper;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -146,6 +148,27 @@ public class TicketService {
                     ticketNo, orderNumber, authenticatedOperator);
             throw new TicketFlowFrameException(BaseCode.TICKET_ALREADY_VERIFIED.getCode(), "票已作废");
         }
+        // 订单状态是票面有效性的上游依据：退款/取消后票面会被置为作废（见 voidTicketsByOrderNumbers），
+        // 但作废是异步/补偿执行的，闸机必须先按订单状态拒一次，不能只依赖票面状态。
+        // orderNumber 是分片键，这是一次单分片点查，不会广播 16 张表。
+        Order ownerOrder = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                .eq(Order::getOrderNumber, orderNumber));
+        if (Objects.isNull(ownerOrder)) {
+            log.warn("TICKET_VERIFY_AUDIT result=order_missing ticketNo={} orderNumber={} operator={}",
+                    ticketNo, orderNumber, authenticatedOperator);
+            throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);
+        }
+        if (Objects.equals(ownerOrder.getOrderStatus(), OrderStatus.CANCEL.getCode())
+                || Objects.equals(ownerOrder.getOrderStatus(), OrderStatus.REFUND.getCode())
+                || Objects.equals(ownerOrder.getOrderStatus(), OrderStatus.REFUNDING.getCode())) {
+            BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                    Metrics.RESULT, "order_not_active");
+            log.warn("TICKET_VERIFY_AUDIT result=order_not_active ticketNo={} orderNumber={} "
+                            + "orderStatus={} operator={}",
+                    ticketNo, orderNumber, ownerOrder.getOrderStatus(), authenticatedOperator);
+            throw new TicketFlowFrameException(BaseCode.TICKET_ALREADY_VERIFIED.getCode(),
+                    "订单已取消或已退款，票面不可核销");
+        }
         if (Objects.equals(ticket.getVerifyStatus(), VERIFY_STATUS_USED)) {
             // 重复扫码：幂等成功，前端可展示"已核销"
             BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
@@ -205,6 +228,33 @@ public class TicketService {
         List<Ticket> tickets = ticketMapper.selectList(Wrappers.lambdaQuery(Ticket.class)
                 .eq(Ticket::getOrderNumber, orderNumber));
         return tickets.stream().map(this::toVo).toList();
+    }
+
+    /**
+     * 作废订单下的未核销票面（退款/取消收尾调用，与订单状态推进同一本地事务）。
+     * <p>
+     * 只作废 1（未核销）的票：已核销的票代表"人已经入场"，把它改成 3 会掩盖既成事实；
+     * 已作废的重复写入没有意义。返回实际作废行数，供调用方打点。
+     */
+    public int voidTicketsByOrderNumbers(Collection<Long> orderNumbers) {
+        if (orderNumbers == null || orderNumbers.isEmpty()) {
+            return 0;
+        }
+        List<Long> targets = orderNumbers.stream().filter(Objects::nonNull).distinct().toList();
+        if (targets.isEmpty()) {
+            return 0;
+        }
+        int rows = ticketMapper.update(null, Wrappers.lambdaUpdate(Ticket.class)
+                .in(Ticket::getOrderNumber, targets)
+                .eq(Ticket::getVerifyStatus, VERIFY_STATUS_UNUSED)
+                .set(Ticket::getVerifyStatus, VERIFY_STATUS_VOID)
+                .set(Ticket::getVerifyTime, DateUtils.now()));
+        if (rows > 0) {
+            BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
+                    Metrics.RESULT, "voided");
+            log.info("票面作废完成 orderNumbers : {} rows : {}", targets, rows);
+        }
+        return rows;
     }
 
     private String buildQrCode(Long ticketNo, Long orderNumber) {

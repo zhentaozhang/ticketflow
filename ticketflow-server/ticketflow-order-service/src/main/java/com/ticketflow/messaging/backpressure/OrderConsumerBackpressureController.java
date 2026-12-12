@@ -26,9 +26,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @RequiredArgsConstructor
 public class OrderConsumerBackpressureController {
 
-    public static final String LISTENER_ID = "createOrderKafkaListener";
+    public static final String DEFAULT_LISTENER_ID = "createOrderKafkaListener";
     public static final String METRIC_BACKPRESSURE_PAUSE_TOTAL = "order_consumer_backpressure_pause_total";
     public static final String METRIC_BACKPRESSURE_RESUME_TOTAL = "order_consumer_backpressure_resume_total";
+
+    /**
+     * 暂停/恢复的目标容器不存在时的计数。
+     * <p>
+     * 监听器 id 配错（或配置中心改掉 spring.kafka.consumer.listener-id）时，
+     * getListenerContainer 返回 null，pause 变成静默 no-op —— 背压整体失效但日志里看不出来。
+     * 这个指标非零就说明「背压开关在，但按不到刹车上」。
+     */
+    public static final String METRIC_BACKPRESSURE_MISS_TOTAL = "order_consumer_backpressure_miss_total";
 
     /**
      * 背压总开关。调度线程每 500ms 读一次，配置中心改了要立刻生效，所以是 volatile；
@@ -42,6 +51,15 @@ public class OrderConsumerBackpressureController {
      */
     @Value("${ticketflow.backpressure.throttle-sleep-ms:50}")
     private volatile long throttleSleepMs = 50L;
+
+    /**
+     * 目标监听器 id，必须与 @KafkaListener#id 的取值一致。
+     * <p>
+     * 以前是硬编码常量：一旦监听器 id 被配置中心改掉（spring.kafka.consumer.listener-id），
+     * 这里就再也拿不到容器，pause/resume 全部静默失效。
+     */
+    @Value("${spring.kafka.consumer.listener-id:" + "createOrderKafkaListener" + "}")
+    private String listenerId = DEFAULT_LISTENER_ID;
 
     private final AtomicBoolean paused = new AtomicBoolean(false);
 
@@ -126,24 +144,46 @@ public class OrderConsumerBackpressureController {
     }
 
     private void pauseListenerContainer() {
-        if (kafkaListenerEndpointRegistry == null) {
-            return;
-        }
-        MessageListenerContainer container = kafkaListenerEndpointRegistry.getListenerContainer(LISTENER_ID);
+        MessageListenerContainer container = resolveContainer("pause");
         if (container != null && !container.isPauseRequested()) {
             container.pause();
-            log.info("Kafka 监听器容器 [{}] 已暂停拉取", LISTENER_ID);
+            log.info("Kafka 监听器容器 [{}] 已暂停拉取", listenerId);
         }
     }
 
     private void resumeListenerContainer() {
-        if (kafkaListenerEndpointRegistry == null) {
-            return;
-        }
-        MessageListenerContainer container = kafkaListenerEndpointRegistry.getListenerContainer(LISTENER_ID);
+        MessageListenerContainer container = resolveContainer("resume");
         if (container != null && container.isPauseRequested()) {
             container.resume();
-            log.info("Kafka 监听器容器 [{}] 已恢复拉取", LISTENER_ID);
+            log.info("Kafka 监听器容器 [{}] 已恢复拉取", listenerId);
         }
+    }
+
+    /**
+     * 取目标容器；取不到时明确告警并打点，而不是静默 return。
+     */
+    private MessageListenerContainer resolveContainer(String action) {
+        if (kafkaListenerEndpointRegistry == null) {
+            recordMiss(action, "registry_absent");
+            return null;
+        }
+        MessageListenerContainer container = kafkaListenerEndpointRegistry.getListenerContainer(listenerId);
+        if (container == null) {
+            recordMiss(action, "listener_absent");
+            log.error("[BACKPRESSURE_MISS] 监听器容器 [{}] 不存在，{} 未生效，检查 spring.kafka.consumer.listener-id",
+                    listenerId, action);
+        }
+        return container;
+    }
+
+    private void recordMiss(String action, String cause) {
+        if (meterRegistry != null) {
+            BusinessMetrics.increment(meterRegistry, METRIC_BACKPRESSURE_MISS_TOTAL,
+                    "action", action, "cause", cause);
+        }
+    }
+
+    String getListenerId() {
+        return listenerId;
     }
 }

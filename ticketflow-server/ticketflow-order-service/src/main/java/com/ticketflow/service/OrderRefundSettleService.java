@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -41,6 +42,7 @@ public class OrderRefundSettleService {
 
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
+    private final TicketService ticketService;
     private final MeterRegistry meterRegistry;
     /**
      * 退款成功后的本地收尾：主表 CAS 置已退单 + 写退款时间/对账标记，购票人子表同步置已退单。
@@ -77,6 +79,8 @@ public class OrderRefundSettleService {
             log.warn("退款收尾：购票人子表没有「已取消」记录可更新，限购额度可能仍被占用 orderNumber : {}",
                     orderNumber);
         }
+        // 已取消订单被渠道收款后退款：票面同样必须作废，语义与已支付退款一致
+        ticketService.voidTicketsByOrderNumbers(List.of(orderNumber));
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_SETTLE_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
         log.info("退款收尾完成：订单置已退单并写退款时间 orderNumber : {} 子表更新行数 : {}",

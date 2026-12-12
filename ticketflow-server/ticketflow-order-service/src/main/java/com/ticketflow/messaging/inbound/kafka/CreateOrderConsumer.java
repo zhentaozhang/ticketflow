@@ -162,8 +162,12 @@ public class CreateOrderConsumer {
             boolean durable = discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY,
                     "消费延迟", released);
             if (!durable) {
-                // Redis 与 Kafka 都失败时不能正常返回，否则 offset 提交会永久丢掉这条丢弃记录。
-                throw new IllegalStateException("消费延迟丢弃记录未能持久化，拒绝提交 offset");
+                // 留痕彻底失败（Redis 与 DLQ 同时不可用）：这里绝不能抛异常。
+                // 抛出会让 offset 永不提交，下次 poll 还是这条消息 → 再次超闸 → 再次留痕失败，
+                // 形成分区活锁：整个分区（1/48 建单能力）在故障期间永久停摆。
+                // 代价是这条「放弃」的事实只留在日志与指标里，由 ORDER_DISCARD_PERSIST_FAIL_TOTAL 告警兜住。
+                log.error("丢弃订单留痕彻底失败，接受该条消息丢失并提交 offset 订单号 : {}",
+                        orderCreateMq.getOrderNumber());
             }
             return;
         }

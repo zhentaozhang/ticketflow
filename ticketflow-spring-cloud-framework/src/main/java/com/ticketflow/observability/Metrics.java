@@ -145,6 +145,7 @@ public final class Metrics {
      *   <li>{@link #RESULT_RETRY}：本次没收敛，已排下一轮重试；</li>
      *   <li>{@link #RESULT_NOT_CONVERGED}：Redis（权威）还没收敛，拒绝推进 DB，退避重试；</li>
      *   <li>{@link #RESULT_DEAD}：重试次数用尽，转人工——<b>这是要叫人的信号</b>；</li>
+     *   <li>{@link #RESULT_OCCUPIED}：座位已被另一个订单占用（抢票场景的正常结果），无需同步、直接收尾；</li>
      *   <li>{@link #RESULT_UNSYNCED}：差异扫描发现"终态订单却没有同步登记"，同样需要人工确认；</li>
      *   <li>{@link #RESULT_ERROR}：同步过程抛异常。</li>
      * </ul>
@@ -160,6 +161,8 @@ public final class Metrics {
     public static final String RESULT_DEAD = "dead";
     /** 差异扫描发现终态订单未登记节目数据同步 */
     public static final String RESULT_UNSYNCED = "unsynced";
+    /** 座位已被其它订单占用：反向同步不可能成功，也无需同步 */
+    public static final String RESULT_OCCUPIED = "occupied";
 
     /* ==================== 退款收尾（order-service，渠道退款成功后） ==================== */
 

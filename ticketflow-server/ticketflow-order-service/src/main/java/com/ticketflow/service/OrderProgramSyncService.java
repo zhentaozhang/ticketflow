@@ -28,6 +28,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Date;
 import java.util.Collections;
@@ -97,6 +98,12 @@ public class OrderProgramSyncService {
     private final OrderProgramCacheReverseService orderProgramCacheReverseService;
     private final MeterRegistry meterRegistry;
     /**
+     * 标记收尾（新表 + 旧列）必须在同一个事务里提交：
+     * 两次独立 UPDATE 时第二个失败会让旧列永久停在 1，而差异扫描只查 program_sync_status=0，
+     * 数据治理又要求 program_sync_status in (0,2) —— 这批订单会永远既不重试也不归档。
+     */
+    private final TransactionTemplate transactionTemplate;
+    /**
      * 事务提交后的第一次推送（由 {@code OrderService.updateOrderRelatedData} 的 afterCommit 调用）。
      * <p>
      * 这里仍然只做"尽力而为 + 立即登记失败原因"：调用方已经不在事务里，抛异常没有意义，
@@ -111,7 +118,16 @@ public class OrderProgramSyncService {
         Long orderNumber = payload.getOrderNumber();
         try {
             // 规则 2：Redis 还没收敛就不许推进 DB
-            if (!ensureRedisConverged(payload)) {
+            Convergence convergence = ensureRedisConverged(payload);
+            if (convergence == Convergence.OCCUPIED_ELSEWHERE) {
+                // 座位已被另一个订单占用：反向同步不可能成功，也不需要再做任何事
+                markDone(orderNumber);
+                record(Metrics.RESULT_OCCUPIED);
+                log.info("节目数据无需同步：座位已被其它订单占用 orderNumber : {} programId : {} sellStatus : {}",
+                        orderNumber, payload.getProgramId(), payload.getSellStatus());
+                return;
+            }
+            if (convergence != Convergence.CONVERGED) {
                 log.warn("节目数据同步延后：Redis 尚未收敛，交由重试任务推进 orderNumber : {} programId : {} sellStatus : {}",
                         orderNumber, payload.getProgramId(), payload.getSellStatus());
                 retryOrDead(orderNumber, 1, "redis_not_converged");
@@ -208,7 +224,14 @@ public class OrderProgramSyncService {
             return false;
         }
         // 规则 2：Redis 未收敛 → 拒绝推进 DB
-        if (!ensureRedisConverged(payload)) {
+        Convergence convergence = ensureRedisConverged(payload);
+        if (convergence == Convergence.OCCUPIED_ELSEWHERE) {
+            markDone(orderNumber);
+            record(Metrics.RESULT_OCCUPIED);
+            log.info("节目数据无需同步：座位已被其它订单占用 orderNumber : {}", orderNumber);
+            return true;
+        }
+        if (convergence != Convergence.CONVERGED) {
             retryOrDead(orderNumber, attemptedTimes + 1, "redis_not_converged");
             record(Metrics.RESULT_NOT_CONVERGED);
             return false;
@@ -242,11 +265,25 @@ public class OrderProgramSyncService {
      * 逐座位 GET 而不是 multiGet：{@code multiGetForHash} 会丢掉 null 位（且首个元素为 null 时直接返回空列表），
      * 用它判断“某座位是否还在 LOCK 区”会漏判。
      */
-    private boolean redisConverged(ProgramSyncPayload payload) {
+    /**
+     * Redis 相对目标状态的收敛判定结果。
+     * <p>
+     * 必须区分三种情形，不能用 boolean：
+     * <ul>
+     *   <li>{@link #CONVERGED} —— 可以推进节目 DB；</li>
+     *   <li>{@link #NOT_CONVERGED} —— 反向 Lua 还没生效，退避重试；</li>
+     *   <li>{@link #OCCUPIED_ELSEWHERE} —— 座位已被另一个订单占用（抢票场景里"取消时座位刚好被别人买走"
+     *       是完全正常的业务结果）。这种情况下反向同步永远不可能成功，按"未收敛"重试只会把每次正常
+     *       业务都变成 6 次 Feign 调用 + 一轮退避，最后进死信等人工。正确语义是"无需同步"。</li>
+     * </ul>
+     */
+    private enum Convergence { CONVERGED, NOT_CONVERGED, OCCUPIED_ELSEWHERE }
+
+    private Convergence redisConverged(ProgramSyncPayload payload) {
         Map<Long, List<Long>> ticketCategorySeatMap = payload.getTicketCategorySeatMap();
         Integer sellStatus = payload.getSellStatus();
         if (Objects.isNull(ticketCategorySeatMap) || ticketCategorySeatMap.isEmpty() || Objects.isNull(sellStatus)) {
-            return false;
+            return Convergence.NOT_CONVERGED;
         }
         boolean sold = Objects.equals(sellStatus, SellStatus.SOLD.getCode());
         OrderStatus operationStatus = resolveOperationStatus(payload);
@@ -257,7 +294,7 @@ public class OrderProgramSyncService {
                 Long ticketCategoryId = entry.getKey();
                 List<Long> seatIdList = entry.getValue();
                 if (Objects.isNull(ticketCategoryId) || CollectionUtil.isEmpty(seatIdList)) {
-                    return false;
+                    return Convergence.NOT_CONVERGED;
                 }
                 RedisKeyBuild lockKey = RedisKeyBuild.createRedisKey(
                         RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, payload.getProgramId(), ticketCategoryId);
@@ -284,12 +321,18 @@ public class OrderProgramSyncService {
                     String owner = owners.get(hashKey);
                     if (Objects.equals(owner, String.valueOf(payload.getOrderNumber()))) {
                         // 反向 Lua 还没有执行，DB 不能先走。
-                        return false;
+                        return Convergence.NOT_CONVERGED;
                     }
                     SeatVo lockSeatVo = locks.get(hashKey);
                     if (Objects.nonNull(lockSeatVo)) {
-                        // Lua 的 HDEL 还没生效：Redis 尚未收敛
-                        return false;
+                        // Lua 的 HDEL 还没生效：Redis 尚未收敛。
+                        // 例外：取消单的目标区没有它、锁定区却有它，且 owner 不指向本单——
+                        // 说明这张座位已被另一个订单重新锁定，"取消后座位被别人买走"是正常结果，
+                        // 反向同步永远不可能成功，按"无需同步"收尾。
+                        if (!sold && !refund) {
+                            return Convergence.OCCUPIED_ELSEWHERE;
+                        }
+                        return Convergence.NOT_CONVERGED;
                     }
                     SeatVo targetSeatVo = targets.get(hashKey);
                     if (Objects.isNull(targetSeatVo)) {
@@ -298,14 +341,14 @@ public class OrderProgramSyncService {
                         if (refund) {
                             SeatVo soldSeatVo = solds.get(hashKey);
                             if (Objects.nonNull(soldSeatVo)) {
-                                return false;
+                                return Convergence.NOT_CONVERGED;
                             }
                         } else if (!sold) {
-                            // 未支付取消同理：目标区缺失而 SOLD 区有票，说明订单实际已支付，
-                            // 不能把 DB 推成未售。
+                            // 未支付取消：目标区缺失而 SOLD 区有票，说明这张座位已被另一个订单买走，
+                            // 不能把 DB 推成未售，也不需要再推——交给那张订单自己的 outbox。
                             SeatVo soldSeatVo = solds.get(hashKey);
                             if (Objects.nonNull(soldSeatVo)) {
-                                return false;
+                                return Convergence.OCCUPIED_ELSEWHERE;
                             }
                         }
                         // 缓存整段缺失：不是“Lua 明确没执行”，允许 DB 收敛，后续缓存会从 DB 重建。
@@ -313,7 +356,7 @@ public class OrderProgramSyncService {
                         continue;
                     }
                     if (!Objects.equals(targetSeatVo.getSellStatus(), sellStatus)) {
-                        return false;
+                        return Convergence.NOT_CONVERGED;
                     }
                 }
             }
@@ -324,9 +367,9 @@ public class OrderProgramSyncService {
         } catch (Exception e) {
             // Redis 不可用属于"不知道"，按未收敛处理（宁可晚一点推 DB，也不能推早了）
             log.warn("校验 Redis 收敛状态失败，按未收敛处理 orderNumber : {}", payload.getOrderNumber(), e);
-            return false;
+            return Convergence.NOT_CONVERGED;
         }
-        return true;
+        return Convergence.CONVERGED;
     }
 
     /**
@@ -335,9 +378,10 @@ public class OrderProgramSyncService {
      * 新 Lua 已经按 orderNumber 做归属校验并具备幂等性，重放不会重复回补余票。
      * 因此这里可以在 outbox 重试时主动补跑一次反向同步，而不是只能依赖 afterCommit 那一次。
      */
-    private boolean ensureRedisConverged(ProgramSyncPayload payload) {
-        if (redisConverged(payload)) {
-            return true;
+    private Convergence ensureRedisConverged(ProgramSyncPayload payload) {
+        Convergence current = redisConverged(payload);
+        if (current != Convergence.NOT_CONVERGED) {
+            return current;
         }
         try {
             OrderStatus operationStatus = resolveOperationStatus(payload);
@@ -353,7 +397,7 @@ public class OrderProgramSyncService {
             return redisConverged(payload);
         } catch (Exception e) {
             log.warn("Redis 反向同步重试失败 orderNumber : {}", payload.getOrderNumber(), e);
-            return false;
+            return Convergence.NOT_CONVERGED;
         }
     }
 
@@ -470,8 +514,12 @@ public class OrderProgramSyncService {
 
     private void markDone(Long orderNumber) {
         try {
-            orderProgramSyncMapper.markDone(orderNumber);
-            orderProgramSyncMapper.markLegacyDone(orderNumber);
+            // 新表与旧列必须同一事务：分开提交时第二个失败会让旧列永久停在 1，
+            // 而差异扫描只认 program_sync_status=0、数据治理只归档 (0,2) —— 这批订单会永远悬空。
+            transactionTemplate.executeWithoutResult(status -> {
+                orderProgramSyncMapper.markDone(orderNumber);
+                orderProgramSyncMapper.markLegacyDone(orderNumber);
+            });
         } catch (Exception e) {
             // 标记失败会让这条被重复推进：节目服务对重复推送是幂等的，可以接受
             log.error("标记节目数据已同步失败（下轮可能重复推进，节目服务侧幂等）orderNumber : {}", orderNumber, e);
@@ -487,8 +535,10 @@ public class OrderProgramSyncService {
         String error = truncate(reason);
         if (attemptedTimes >= MAX_ATTEMPTS) {
             try {
-                orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, error);
-                orderProgramSyncMapper.markLegacyDead(orderNumber, attemptedTimes, error);
+                transactionTemplate.executeWithoutResult(status -> {
+                    orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, error);
+                    orderProgramSyncMapper.markLegacyDead(orderNumber, attemptedTimes, error);
+                });
             } catch (Exception e) {
                 log.error("标记节目数据同步死信失败 orderNumber : {}", orderNumber, e);
             }
@@ -499,8 +549,10 @@ public class OrderProgramSyncService {
         }
         Date nextTime = DateUtils.addSecond(DateUtils.now(), (int) backoffSeconds(attemptedTimes));
         try {
-            orderProgramSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
-            orderProgramSyncMapper.markLegacyRetry(orderNumber, attemptedTimes, nextTime, error);
+            transactionTemplate.executeWithoutResult(status -> {
+                orderProgramSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
+                orderProgramSyncMapper.markLegacyRetry(orderNumber, attemptedTimes, nextTime, error);
+            });
         } catch (Exception e) {
             log.error("登记节目数据同步重试失败 orderNumber : {}", orderNumber, e);
         }

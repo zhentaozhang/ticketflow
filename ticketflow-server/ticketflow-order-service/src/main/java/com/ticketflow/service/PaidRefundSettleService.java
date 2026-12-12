@@ -46,6 +46,7 @@ public class PaidRefundSettleService {
     private final OrderProgramCacheReverseService orderProgramCacheReverseService;
     private final OrderProgramSyncMapper orderProgramSyncMapper;
     private final OrderProgramSyncService orderProgramSyncService;
+    private final TicketService ticketService;
     private final MeterRegistry meterRegistry;
 
     /**
@@ -72,6 +73,9 @@ public class PaidRefundSettleService {
                         OrderStatus.PAY.getCode(), OrderStatus.REFUNDING.getCode())
                 .set(OrderTicketUser::getOrderStatus, OrderStatus.REFUND.getCode())
                 .set(OrderTicketUser::getEditTime, now));
+        // 退款成功即票面失效：与订单/购票人子表在同一事务内作废，
+        // 否则用户拿原二维码仍能通过验签并在闸机核销成功（核销侧另有订单状态兜底）。
+        ticketService.voidTicketsByOrderNumbers(List.of(order.getOrderNumber()));
 
         List<OrderTicketUser> ticketUsers = orderTicketUserMapper.selectList(
                 Wrappers.lambdaQuery(OrderTicketUser.class)
