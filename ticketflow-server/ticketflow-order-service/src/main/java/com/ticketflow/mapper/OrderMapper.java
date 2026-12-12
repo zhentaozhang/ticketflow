@@ -22,15 +22,11 @@ public interface OrderMapper extends BaseMapper<Order> {
      * */
     Integer accountOrderCount(@Param("userId")Long userId,@Param("programId")Long programId);
 
-    /**
-     * 已支付但完全没有电子票的订单。出票事务是 all-or-nothing，因此“无票”等价于整单出票失败。
+    /*
+     * 已移除 selectPaidWithoutTickets：它是「整单无票」判据，而补票任务现在扫的是
+     * 「最近已支付的订单 + 应用侧比对票数」（见 selectRecentPaidOrders），一条都不漏。
+     * 保留它会留下第二个判据来源，容易让人以为"补票只补整单无票"。
      */
-    @Select("SELECT o.* FROM d_order o LEFT JOIN d_ticket t ON t.order_number = o.order_number "
-            + "WHERE o.order_status = 3 AND o.status = 1 "
-            + "AND (o.pay_order_time >= #{from} OR (o.pay_order_time IS NULL AND o.create_order_time >= #{from})) "
-            + "AND t.id IS NULL "
-            + "ORDER BY o.pay_order_time ASC LIMIT #{limit}")
-    List<Order> selectPaidWithoutTickets(@Param("from") Date from, @Param("limit") int limit);
 
     /**
      * 已支付、且在给定窗口内可扫的订单（供补票任务逐单核对票数）。
