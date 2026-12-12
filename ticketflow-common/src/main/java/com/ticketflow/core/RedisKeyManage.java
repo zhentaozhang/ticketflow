@@ -83,7 +83,9 @@ public enum RedisKeyManage {
 
     ORPHAN_RECLAIM_ATTEMPT("d_mai_orphan_reclaim_attempt_%s_%s", "孤儿锁座回收失败次数_节目id_订单号", "value=失败次数（list 长度）；连续失败超过上限转人工", "k"),
 
-    REGISTER_MOBILE_COUNT("d_mai_register_mobile_count_%s", "注册频控_手机号", "value=单日注册尝试次数，跨副本共享；超过阈值拒绝注册", "k");
+    REGISTER_MOBILE_COUNT("d_mai_register_mobile_count_%s", "注册频控_手机号", "value=单日注册尝试次数，跨副本共享；超过阈值拒绝注册", "k"),
+
+    ES_INDEX_RETRY("d_mai_es_index_retry", "ES 索引待补偿节目集合", "写入失败时登记 programId，由定时任务重试写入", "k");
 
     private final String key;
 

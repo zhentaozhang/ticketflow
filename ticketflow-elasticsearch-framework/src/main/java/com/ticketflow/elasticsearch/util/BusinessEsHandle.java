@@ -54,12 +54,21 @@ public class BusinessEsHandle {
      * @param indexName 索引名字
      * @param list      参数集合
      */
-    public void createIndex(String indexName, List<EsDocumentMappingDto> list) throws IOException {
+    /**
+     * 创建索引。
+     * <p>
+     * 返回 {@code boolean} 而不是 void：以前 {@code consumeQuietly(execute(...))} 把状态码与响应体
+     * 一起丢掉，调用方只能"没抛异常就算成功"。mapping 被 ES 拒绝、索引名非法、副本数在单节点集群
+     * 导致 yellow —— 这些都不会抛异常，但索引其实没建好。
+     *
+     * @return true = ES 明确 acknowledged；false = 开关关闭/参数为空/ES 未确认
+     */
+    public boolean createIndex(String indexName, List<EsDocumentMappingDto> list) throws IOException {
         if (!Boolean.TRUE.equals(esSwitch)) {
-            return;
+            return false;
         }
         if (CollectionUtil.isEmpty(list)) {
-            return;
+            return false;
         }
         JSONObject properties = new JSONObject();
         for (EsDocumentMappingDto esDocumentMappingDto : list) {
@@ -91,7 +100,21 @@ public class BusinessEsHandle {
         String source = root.toJSONString();
         log.info("create index execute dsl : {}", source);
         HttpEntity entity = new NStringEntity(source, ContentType.APPLICATION_JSON);
-        consumeQuietly(execute("PUT", "/" + indexName, entity));
+        try {
+            Response response = execute("PUT", "/" + indexName, entity);
+            int statusCode = response.getStatusLine().getStatusCode();
+            String body = response.getEntity() == null ? "" : EntityUtils.toString(response.getEntity());
+            boolean acknowledged = body.contains("\"acknowledged\":true");
+            if (statusCode / 100 != 2 || !acknowledged) {
+                log.error("createIndex 未确认 indexName : {} statusCode : {} body : {}", indexName, statusCode, body);
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            // 索引已存在（resource_already_exists_exception）等 4xx 会以 ResponseException 抛出
+            log.error("createIndex 失败 indexName : {}", indexName, e);
+            return false;
+        }
     }
 
     /**
@@ -144,6 +167,35 @@ public class BusinessEsHandle {
         return allSuccess;
     }
 
+    /**
+     * 解析 bulk 响应里的 item 级错误（前 10 条），用于定位"哪条、为什么"。
+     */
+    private void logItemErrors(String indexName, JSONObject resultJsonObject) {
+        try {
+            com.alibaba.fastjson.JSONArray items = resultJsonObject.getJSONArray("items");
+            if (Objects.isNull(items)) {
+                return;
+            }
+            int logged = 0;
+            for (int i = 0; i < items.size() && logged < 10; i++) {
+                JSONObject item = items.getJSONObject(i);
+                if (Objects.isNull(item)) {
+                    continue;
+                }
+                JSONObject action = item.getJSONObject(item.keySet().iterator().next());
+                JSONObject error = Objects.isNull(action) ? null : action.getJSONObject("error");
+                if (Objects.isNull(error)) {
+                    continue;
+                }
+                log.error("bulk item 失败 indexName : {} id : {} type : {} reason : {}",
+                        indexName, action.getString("_id"), error.getString("type"), error.getString("reason"));
+                logged++;
+            }
+        } catch (Exception e) {
+            log.warn("解析 bulk 错误明细失败 indexName : {}", indexName, e);
+        }
+    }
+
     private boolean doBulkAdd(String indexName, List<Map<String, Object>> batch) {
         try {
             StringBuilder bulkBody = new StringBuilder(batch.size() * 128);
@@ -162,7 +214,9 @@ public class BusinessEsHandle {
             String result = EntityUtils.toString(response.getEntity());
             JSONObject resultJsonObject = JSONObject.parseObject(result);
             if (Objects.nonNull(resultJsonObject) && Boolean.TRUE.equals(resultJsonObject.getBoolean("errors"))) {
-                log.error("batchAdd partial errors, indexName:{}, result:{}", indexName, result);
+                // 只判 errors 布尔等于"知道有失败但不知道失败在哪"：mapping 冲突、字段超长、
+                // 单条文档过大都会走到这里，解析出前若干条明细才排得动障。
+                logItemErrors(indexName, resultJsonObject);
                 return false;
             }
             return true;

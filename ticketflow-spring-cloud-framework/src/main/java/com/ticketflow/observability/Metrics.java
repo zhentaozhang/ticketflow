@@ -86,6 +86,17 @@ public final class Metrics {
      */
     public static final String RECONCILE_INVALID_KEY_TOTAL = "ticketflow_reconcile_invalid_key_total";
 
+    /**
+     * ES 索引初始化结果，tags：{@link #RESULT}（success/error/skipped）。
+     * <p>
+     * 缺这个指标时，"索引没建好"只表现为搜索页数据陈旧，
+     * 而日志里是一行被轮转掉的 error。
+     */
+    public static final String ES_INDEX_INIT_TOTAL = "ticketflow_es_index_init_total";
+
+    /** 单文档索引写入结果，tags：{@link #RESULT}（success/error）。 */
+    public static final String ES_INDEX_WRITE_TOTAL = "ticketflow_es_index_write_total";
+
     /* ==================== 定时任务轮次（统一口径） ==================== */
 
     /**

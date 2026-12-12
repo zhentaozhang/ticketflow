@@ -5,6 +5,12 @@ import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.entity.TicketCategoryAggregate;
 import com.ticketflow.service.ProgramService;
 import com.ticketflow.vo.ProgramVo;
+import com.ticketflow.redis.RedisCache;
+import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,6 +37,8 @@ public class ProgramSearchIndexService {
 
     private final BusinessEsHandle businessEsHandle;
     private final ProgramService programService;
+    private final RedisCache redisCache;
+    private final MeterRegistry meterRegistry;
 
     /**
      * 把单个节目写入/刷新到 ES 索引。
@@ -40,6 +48,9 @@ public class ProgramSearchIndexService {
      *
      * @param programId 节目 id
      */
+    /** 待补偿记录的保留时长：与日志窗口对齐，足够人工发现并处理。 */
+    private static final long RETRY_RETAIN_HOURS = 24L;
+
     public void indexProgram(Long programId) {
         if (programId == null) {
             return;
@@ -55,9 +66,33 @@ public class ProgramSearchIndexService {
             boolean ok = businessEsHandle.indexDocument(indexName(), String.valueOf(programId), document);
             if (ok) {
                 log.info("节目 ES 索引已刷新 programId : {}", programId);
+            } else {
+                // 写失败必须有出口：以前 ok == false 时没有任何分支，
+                // 管理端改了节目、DB 成功、ES 静默失败，搜索页就一直展示旧数据，
+                // 直到下次全量重建（而全量重建在索引已存在时也不会跑）。
+                log.error("节目 ES 索引写入失败，已登记待补偿 programId : {}", programId);
+                markPendingRetry(programId);
+                BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_ERROR);
             }
         } catch (Exception e) {
             log.error("刷新节目 ES 索引失败，等待下次全量重建 programId : {}", programId, e);
+        }
+    }
+
+    /**
+     * 登记"待补偿的节目 id"，由定时任务重试写入。
+     * <p>
+     * 用 Redis Hash 而不是内存集合：索引写失败通常伴随进程/网络异常，
+     * 内存集合会随重启一起丢，而这条记录是唯一的补偿线索。
+     */
+    private void markPendingRetry(Long programId) {
+        try {
+            redisCache.putHash(
+                    RedisKeyBuild.createRedisKey(RedisKeyManage.ES_INDEX_RETRY),
+                    String.valueOf(programId), "1", RETRY_RETAIN_HOURS, java.util.concurrent.TimeUnit.HOURS);
+        } catch (Exception e) {
+            log.error("登记 ES 索引待补偿失败，需人工重建 programId : {}", programId, e);
         }
     }
 

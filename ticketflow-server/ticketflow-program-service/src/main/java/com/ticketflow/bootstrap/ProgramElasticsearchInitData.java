@@ -6,11 +6,14 @@ import com.ticketflow.search.ProgramSearchIndexService;
 
 import com.ticketflow.base.BusinessThreadPool;
 import com.ticketflow.core.SpringUtil;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.elasticsearch.dto.EsDocumentMappingDto;
 import com.ticketflow.initialize.StartupTask;
 import com.ticketflow.service.ProgramService;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.vo.ProgramVo;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,6 +33,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
     private final BusinessEsHandle businessEsHandle;
     private final ProgramService programService;
     private final ProgramSearchIndexService programSearchIndexService;
+    private final MeterRegistry meterRegistry;
 
     /**
      * 执行优先级
@@ -50,13 +54,22 @@ public class ProgramElasticsearchInitData implements StartupTask {
             log.warn("ES not configured, skip ES data initialization");
             return;
         }
-        BusinessThreadPool.execute(() -> {
-            try {
-                initElasticsearchData();
-            } catch (Exception e) {
-                log.error("ES data init error", e);
-            }
-        });
+        try {
+            BusinessThreadPool.execute(() -> {
+                try {
+                    initElasticsearchData();
+                } catch (Exception e) {
+                    log.error("ES data init error", e);
+                    BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_ERROR);
+                }
+            });
+        } catch (RuntimeException rejected) {
+            // 线程池饱和时初始化不会发生：必须显式告警，否则表现为"启动成功、搜索静默退化"
+            log.error("业务线程池饱和，ES 索引初始化被跳过（搜索会退化到 DB）", rejected);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SKIPPED);
+        }
     }
 
     /**
@@ -104,10 +117,17 @@ public class ProgramElasticsearchInitData implements StartupTask {
             return true;
         }
         try {
-            businessEsHandle.createIndex(indexName, getEsMapping());
+            if (!businessEsHandle.createIndex(indexName, getEsMapping())) {
+                log.error("ES 索引创建未被确认（mapping 可能被拒或索引名非法）indexName : {}", indexName);
+                return false;
+            }
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SUCCESS);
             return true;
         } catch (Exception e) {
             log.error("createIndex error", e);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
         }
         return false;
     }
