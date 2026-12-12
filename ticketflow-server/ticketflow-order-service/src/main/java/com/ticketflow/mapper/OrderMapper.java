@@ -33,18 +33,17 @@ public interface OrderMapper extends BaseMapper<Order> {
     List<Order> selectPaidWithoutTickets(@Param("from") Date from, @Param("limit") int limit);
 
     /**
-     * 已支付但票数**少于购票人数**的订单（含部分出票）。
+     * 已支付、且在给定窗口内可扫的订单（供补票任务逐单核对票数）。
      * <p>
-     * {@link #selectPaidWithoutTickets} 的 {@code t.id IS NULL} 只覆盖"一张都没有"。
-     * 并发出票（afterCommit 与补票任务同时跑）时"3 张只出了 2 张"是常态，
-     * 这类订单永远不会被再扫到，用户少一张票且没有任何指标暴露。
-     * 这里按订单聚合比较票数与购票人数量。
+     * 这里刻意<b>只做单表查询</b>，票数/购票人数的一致性由调用方在 Java 侧比对：
+     * d_order、d_ticket、d_order_ticket_user 虽然在 bindingTables 里同组，但"票数少于购票人数"
+     * 用关联子查询表达时，分片改写后的行为没有 IT 覆盖 —— 一旦路由不成立就会静默返回空集，
+     * 比"漏扫"更危险（看起来跑了、其实永远扫不到）。
+     * 单表 + 应用侧比对虽然多两次点查（都带 order_number 分片键），但结果是可验证的。
      */
     @Select("SELECT o.* FROM d_order o "
             + "WHERE o.order_status = 3 AND o.status = 1 "
             + "AND (o.pay_order_time >= #{from} OR (o.pay_order_time IS NULL AND o.create_order_time >= #{from})) "
-            + "AND (SELECT COUNT(*) FROM d_ticket t WHERE t.order_number = o.order_number) "
-            + "< (SELECT COUNT(*) FROM d_order_ticket_user tu WHERE tu.order_number = o.order_number) "
             + "ORDER BY o.pay_order_time ASC LIMIT #{limit}")
-    List<Order> selectPaidWithMissingTickets(@Param("from") Date from, @Param("limit") int limit);
+    List<Order> selectRecentPaidOrders(@Param("from") Date from, @Param("limit") int limit);
 }

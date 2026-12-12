@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.mapper.OrderMapper;
+import com.ticketflow.entity.Ticket;
 import com.ticketflow.mapper.OrderTicketUserMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
@@ -38,6 +39,7 @@ public class TicketIssueReconcileTask {
 
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
+    private final com.ticketflow.mapper.TicketMapper ticketMapper;
     private final TicketService ticketService;
     private final ServiceLockTool serviceLockTool;
     private final MeterRegistry meterRegistry;
@@ -65,9 +67,10 @@ public class TicketIssueReconcileTask {
             return;
         }
         try {
-            // 用"票数 < 购票人数"而不是"一张票都没有"：并发出票时部分成功（3 张出了 2 张）
-            // 是常态，用 t.id IS NULL 永远补不齐，用户会少一张票且没有指标暴露。
-            List<Order> orders = orderMapper.selectPaidWithMissingTickets(
+            // 扫描「最近已支付的订单」，票数一致性在下面逐单比对：
+            // 既覆盖"一张票都没有"，也覆盖"3 张只出了 2 张"（并发出票时是常态）。
+            // 不用单条关联子查询做这件事：分片改写后行为没有 IT 覆盖，静默返回空集比漏扫更难发现。
+            List<Order> orders = orderMapper.selectRecentPaidOrders(
                     DateUtils.addDay(DateUtils.now(), -Math.max(1, lookbackDays)), Math.max(1, batchSize));
             if (orders.isEmpty()) {
                 BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,
@@ -81,6 +84,16 @@ public class TicketIssueReconcileTask {
                     if (ticketUsers.isEmpty()) {
                         continue;
                     }
+                    // 票数已够就跳过：否则每 5 分钟会把同一批正常订单重新走一遍出票事务
+                    // （issueForPaidOrder 内部虽幂等，但每次都要查一次全量票 + 逐座位试插入）。
+                    long issuedCount = ticketMapper.selectCount(
+                            Wrappers.lambdaQuery(Ticket.class)
+                                    .eq(Ticket::getOrderNumber, order.getOrderNumber()));
+                    if (issuedCount >= ticketUsers.size()) {
+                        continue;
+                    }
+                    log.warn("补票任务发现票数不足 orderNumber : {} tickets : {} ticketUsers : {}",
+                            order.getOrderNumber(), issuedCount, ticketUsers.size());
                     List<com.ticketflow.entity.Ticket> created =
                             ticketService.issueForPaidOrder(order, ticketUsers);
                     if (!created.isEmpty()) {

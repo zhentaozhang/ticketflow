@@ -29,6 +29,7 @@ class TicketIssueReconcileTaskTest {
 
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
+    private com.ticketflow.mapper.TicketMapper ticketMapper;
     private TicketService ticketService;
     private ServiceLockTool serviceLockTool;
     private RLock lock;
@@ -43,8 +44,9 @@ class TicketIssueReconcileTaskTest {
         serviceLockTool = mock(ServiceLockTool.class);
         lock = mock(RLock.class);
         meterRegistry = new SimpleMeterRegistry();
+        ticketMapper = mock(com.ticketflow.mapper.TicketMapper.class);
         task = new TicketIssueReconcileTask(
-                orderMapper, orderTicketUserMapper, ticketService, serviceLockTool, meterRegistry);
+                orderMapper, orderTicketUserMapper, ticketMapper, ticketService, serviceLockTool, meterRegistry);
         ReflectionTestUtils.setField(task, "enabled", true);
         ReflectionTestUtils.setField(task, "batchSize", 10);
         ReflectionTestUtils.setField(task, "lookbackDays", 2);
@@ -56,7 +58,7 @@ class TicketIssueReconcileTaskTest {
 
     @Test
     void emptyRoundRecordsMetricAndReleasesLock() {
-        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of());
+        when(orderMapper.selectRecentPaidOrders(any(), anyInt())).thenReturn(List.of());
 
         task.reconcile();
 
@@ -75,7 +77,7 @@ class TicketIssueReconcileTaskTest {
         ticketUser.setOrderNumber(1001L);
         ticketUser.setSeatId(2001L);
         Ticket ticket = new Ticket();
-        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of(order));
+        when(orderMapper.selectRecentPaidOrders(any(), anyInt())).thenReturn(List.of(order));
         when(orderTicketUserMapper.selectList(any())).thenReturn(List.of(ticketUser));
         when(ticketService.issueForPaidOrder(order, List.of(ticketUser))).thenReturn(List.of(ticket));
 
@@ -94,7 +96,7 @@ class TicketIssueReconcileTaskTest {
         Order ok = new Order();
         ok.setOrderNumber(1002L);
         OrderTicketUser ticketUser = new OrderTicketUser();
-        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of(failed, ok));
+        when(orderMapper.selectRecentPaidOrders(any(), anyInt())).thenReturn(List.of(failed, ok));
         when(orderTicketUserMapper.selectList(any())).thenReturn(List.of(ticketUser));
         when(ticketService.issueForPaidOrder(eq(failed), any())).thenThrow(new RuntimeException("db down"));
         when(ticketService.issueForPaidOrder(eq(ok), any())).thenReturn(List.of());
