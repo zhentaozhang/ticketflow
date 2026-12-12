@@ -101,7 +101,10 @@ public final class HotKeyDetector {
         KeyWindow window = keyWindows.get(key);
         if (window == null) {
             if (keyWindows.size() >= MAX_TRACKED_KEYS) {
-                keyWindows.clear();
+                // 容量满了绝不能整体 clear：那恰好发生在"被随机 key 打满"的时候，
+                // 清空等于把真实热 key 的统计一起归零，攻击者只要刷满一次就能让热 key 判定失效。
+                // 达上限后探测器降级为「只观测已跟踪 key」：新 key 不接纳，也不再返回"热"。
+                return false;
             }
             window = keyWindows.computeIfAbsent(key, k -> new KeyWindow(bucketCount, bucketSizeMs));
         }

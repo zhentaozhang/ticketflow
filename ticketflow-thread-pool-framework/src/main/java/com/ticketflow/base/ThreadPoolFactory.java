@@ -29,7 +29,33 @@ public final class ThreadPoolFactory {
 
     private static final long BULKHEAD_KEEP_ALIVE_SECONDS = 60L;
 
+    /**
+     * 等不到 MeterRegistry 的池：指标注册要等到 registry 真正可用（各业务服务的 actuator 提供），
+     * 而静态池在类加载期就建好了。以前这条链路直接传 null，导致最忙的两个池
+     * （business / program-record-task）在 Prometheus 里根本没有时间线。
+     * 这里先攒着，等 {@link #attachDefaultRegistry} 时补注册。
+     */
+    private static final java.util.Map<String, ThreadPoolExecutor> PENDING_METRICS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 已注册的 shutdown hook（按池名），用于避免重复注册与支持移除。 */
+    private static final java.util.Map<String, Thread> SHUTDOWN_HOOKS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private ThreadPoolFactory() {
+    }
+
+    /**
+     * 把启动期建好的静态池补上指标。由各服务的自动配置在拿到 MeterRegistry 后调用一次。
+     * <p>
+     * 幂等：重复调用不会重复注册 gauge（Micrometer 按 name+tags 去重）。
+     */
+    public static void attachDefaultRegistry(MeterRegistry registry) {
+        if (registry == null) {
+            return;
+        }
+        PENDING_METRICS.forEach((name, pool) -> ThreadPoolMetrics.register(pool, name, registry));
+        PENDING_METRICS.clear();
     }
 
     /**
@@ -52,7 +78,11 @@ public final class ThreadPoolFactory {
                 corePoolSize, maximumPoolSize, BULKHEAD_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(queueCapacity),
                 new NamedThreadFactory(name), handler);
-        ThreadPoolMetrics.register(pool, name, registry);
+        if (registry == null) {
+            PENDING_METRICS.put(name, pool);
+        } else {
+            ThreadPoolMetrics.register(pool, name, registry);
+        }
         registerShutdownHook(pool, name);
         return pool;
     }
@@ -75,7 +105,11 @@ public final class ThreadPoolFactory {
                 1, 1, 0L, TimeUnit.MILLISECONDS,
                 new SynchronousQueue<>(),
                 new NamedThreadFactory(name), handler);
-        ThreadPoolMetrics.register(pool, name, registry);
+        if (registry == null) {
+            PENDING_METRICS.put(name, pool);
+        } else {
+            ThreadPoolMetrics.register(pool, name, registry);
+        }
         registerShutdownHook(pool, name);
         return pool;
     }
@@ -85,7 +119,12 @@ public final class ThreadPoolFactory {
      * 用于覆盖 static 单例池等没有 Spring 生命周期回调的场景。
      */
     private static void registerShutdownHook(ThreadPoolExecutor pool, String name) {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        // 同名池（测试上下文刷新、重启时重建）只注册一次：
+        // 每次 add 一个不可移除的 hook 会累积，进程退出时逐个 awaitTermination 白白拖长停机。
+        if (SHUTDOWN_HOOKS.containsKey(name)) {
+            return;
+        }
+        Thread hook = new Thread(() -> {
             pool.shutdown();
             try {
                 if (!pool.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -95,6 +134,11 @@ public final class ThreadPoolFactory {
                 pool.shutdownNow();
                 Thread.currentThread().interrupt();
             }
-        }, "thread-pool-shutdown-" + name));
+        }, "thread-pool-shutdown-" + name);
+        Thread existing = SHUTDOWN_HOOKS.putIfAbsent(name, hook);
+        if (existing != null) {
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(hook);
     }
 }

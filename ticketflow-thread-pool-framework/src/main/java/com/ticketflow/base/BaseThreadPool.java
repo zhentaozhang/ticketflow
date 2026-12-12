@@ -3,6 +3,7 @@ package com.ticketflow.base;
 import com.ticketflow.threadlocal.BaseParameterHolder;
 import org.slf4j.MDC;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -33,7 +34,11 @@ public final class BaseThreadPool {
      * 导致复用线程上的脏数据永远不会被清理。
      */
     public static Map<String, String> getContextForHold() {
-        return BaseParameterHolder.getParameterMap();
+        // 必须返回副本：原引用会被父子线程共享，而 BaseParameterHolder 内部是普通 HashMap。
+        // 子任务里任何 setParameter 都会改到父线程上下文，多 worker 并发写还会在扩容期丢数据。
+        // TraceContextHandle 早就因为同一个坑改成了 copyOrNull，这里漏了。
+        Map<String, String> current = BaseParameterHolder.getParameterMap();
+        return current == null ? null : new HashMap<>(current);
     }
 
     public static Runnable wrapTask(final Runnable runnable, final Map<String, String> parentMdcContext, final Map<String, String> parentHoldContext) {
@@ -75,7 +80,7 @@ public final class BaseThreadPool {
         if (parentHoldContext == null) {
             BaseParameterHolder.removeParameterMap();
         } else {
-            BaseParameterHolder.setParameterMap(parentHoldContext);
+            BaseParameterHolder.setParameterMap(new HashMap<>(parentHoldContext));
         }
         return new ContextSnapshot(mdcContext, holdContext);
     }

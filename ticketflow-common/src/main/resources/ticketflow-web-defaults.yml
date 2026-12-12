@@ -32,11 +32,12 @@ spring:
       matching-strategy: ant_path_matcher
     servlet:
       load-on-startup: 1
-    jackson:
-      time-zone: GMT+8
-      date-format: yyyy-MM-dd HH:mm:ss
-      generator:
-        WRITE_NUMBERS_AS_STRINGS: true
+    # 注意：这里以前还有一块 spring.mvc.jackson（time-zone / date-format /
+    # generator.WRITE_NUMBERS_AS_STRINGS）。那三个键挂在 WebMvcProperties 下，
+    # 该类没有 jackson 成员，Boot 会静默忽略——配了等于没配。
+    # 序列化口径的真实来源是 JacksonCustom（time-zone / Long→String / 日期格式），
+    # 且那里刻意不开 WRITE_NUMBERS_AS_STRINGS（会把 Integer 状态码、分页计数也变成字符串）。
+    # 谁把这段"修"成 spring.jackson 就会踩这个坑，所以直接删掉而不是留着误导。
 
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml

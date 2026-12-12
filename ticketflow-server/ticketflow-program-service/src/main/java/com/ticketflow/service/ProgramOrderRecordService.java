@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 
@@ -33,6 +34,9 @@ public class ProgramOrderRecordService {
             "program-record-task", 4, 16, 10000,
             new ThreadPoolExecutor.CallerRunsPolicy());
     private static final int BATCH_SIZE = 50;
+
+    /** 停机刷写的最大轮数：防止 flush 持续失败时停机被无限拖长。 */
+    private static final int MAX_FLUSH_ROUNDS_AT_SHUTDOWN = 200;
 
     private final UidGenerator uidGenerator;
     private final ProgramRecordTaskMapper programRecordTaskMapper;
@@ -79,9 +83,28 @@ public class ProgramOrderRecordService {
         }
     }
 
+    /**
+     * 停机收尾：先把队列里剩下的记录全部刷下去，再关线程池。
+     * <p>
+     * 以前这里只调一次 {@code flush()}（一批 50 条），队列上限 10000 ——
+     * 停机时剩下的记录直接丢，而这批记录正是"这单需要被对账"的触发源。
+     */
     @PreDestroy
     void shutdown() {
-        flush();
+        PROGRAM_RECORD_TASK_EXECUTOR.shutdown();
+        int rounds = 0;
+        try {
+            while (!pending.isEmpty() && rounds < MAX_FLUSH_ROUNDS_AT_SHUTDOWN) {
+                flush();
+                rounds++;
+            }
+            PROGRAM_RECORD_TASK_EXECUTOR.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.error("停机刷写节目对账记录失败，残留 {} 条需人工核对", pending.size(), e);
+        }
+        if (!pending.isEmpty()) {
+            log.error("停机仍有 {} 条节目对账记录未落库，已放弃（需人工核对）", pending.size());
+        }
     }
 
     private ProgramRecordTask build(Long programId) {

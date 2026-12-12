@@ -39,6 +39,17 @@
             <groupId>com.ticketflow</groupId>
             <artifactId>ticketflow-common</artifactId>
         </dependency>
+
+        <!--
+          租约健康检查（SnowflakeLeaseHealthIndicator）只需要 actuator 的 health API。
+          用 optional：本模块被多个服务共用，个别上下文（工具、单测）没有 actuator。
+          调用方用 @ConditionalOnClass 兜底，缺失时不注册该 Bean。
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

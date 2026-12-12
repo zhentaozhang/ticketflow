@@ -768,7 +768,8 @@ public class ProgramService {
         if (StringUtil.isEmpty(userId)) {
             return;
         }
-        BusinessThreadPool.execute(() -> {
+        try {
+            BusinessThreadPool.execute(() -> {
             try {
                 if (!redisCache.hasKey(RedisKeyBuild.createRedisKey(RedisKeyManage.TICKET_USER_LIST, userId))) {
                     TicketUserListDto ticketUserListDto = new TicketUserListDto();
@@ -787,7 +788,13 @@ public class ProgramService {
             } catch (Exception e) {
                 log.error("预热加载购票人列表失败", e);
             }
-        });
+            });
+        } catch (RuntimeException rejected) {
+            // 预热是可选的性能优化：池满时直接放弃本次预热，
+            // 不能因为一次拒绝把详情页/下单请求打挂。
+            // 真正的正确性由下单校验里的 fail-closed 兜住（缓存缺失会抛 CACHE_NOT_READY）。
+            log.warn("业务线程池饱和，跳过购票人列表预热 userId : {}", userId, rejected);
+        }
     }
 
     /**
@@ -833,7 +840,12 @@ public class ProgramService {
         if (StringUtil.isEmpty(userId)) {
             return;
         }
-        BusinessThreadPool.execute(() -> ensureAccountOrderCountCached(Long.parseLong(userId), programId));
+        try {
+            BusinessThreadPool.execute(() -> ensureAccountOrderCountCached(Long.parseLong(userId), programId));
+        } catch (RuntimeException rejected) {
+            // 同上：预热失败只降级为"这次没有预热"，下单校验仍会同步补缓存并 fail-closed
+            log.warn("业务线程池饱和，跳过限购计数预热 userId : {} programId : {}", userId, programId, rejected);
+        }
     }
 
     /**

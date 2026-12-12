@@ -58,7 +58,12 @@ public class ProgramRecordTaskCleanTask {
         }
         try {
             if (dryRun) {
-                log.info("节目对账记录清理 dry-run：仅统计，不删除（reconcileDays={}）", reconcileDays);
+                // dry-run 必须真的统计：只打一行"仅统计不删除"等于什么都没观察到，
+                // 也就无法据此决定要不要打开真实执行。
+                long pendingRows = programRecordTaskService.countHandledBefore(
+                        DateUtils.addDay(DateUtils.now(), -reconcileDays));
+                log.info("节目对账记录清理 dry-run：符合条件 {} 行，本批上限 {}（reconcileDays={}）",
+                        pendingRows, batchSize, reconcileDays);
                 BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
                         Metrics.RESULT, Metrics.RESULT_DRY_RUN);
                 return;
@@ -66,6 +71,7 @@ public class ProgramRecordTaskCleanTask {
             int deleted = programRecordTaskService.purgeHandledBefore(
                     DateUtils.addDay(DateUtils.now(), -reconcileDays), batchSize);
             log.info("节目对账记录清理完成，删除 {} 行", deleted);
+            // 物理删除（原生 DELETE）而不是逻辑删除，所以这个桶是真的 success 而不是 logical_only
             BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
                     Metrics.RESULT, Metrics.RESULT_SUCCESS);
         } catch (Exception e) {

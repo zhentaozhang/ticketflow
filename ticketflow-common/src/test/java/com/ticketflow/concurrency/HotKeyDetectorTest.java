@@ -89,4 +89,32 @@ class HotKeyDetectorTest {
         assertTrue(detector.isHot("concurrentKey"));
         executor.shutdown();
     }
+
+    /**
+     * 容量打满时必须保住真实热 key 的统计。
+     * <p>
+     * 旧实现在 size >= MAX 时整体 clear：那恰好发生在"被随机 key 打满"的时候，
+     * 等于清空真实热 key 的计数，攻击者刷满一次就能让热 key 判定失效。
+     */
+    @Test
+    @DisplayName("跟踪容量打满：新 key 不接纳，已跟踪的热 key 判定不受影响")
+    void testCapacityCapKeepsTrackedKeys() {
+        HotKeyDetector detector = new HotKeyDetector(10000L, 5, 10L);
+        // 先把一个真实热 key 打热
+        for (int i = 0; i < 10; i++) {
+            detector.recordAndCheck("hotKey");
+        }
+        assertTrue(detector.isHot("hotKey"));
+
+        // 用远超容量上限的随机 key 把跟踪表撑爆
+        for (int i = 0; i < 12000; i++) {
+            detector.recordAndCheck("flood-" + i);
+        }
+
+        // 关键断言：真实热 key 的统计没有被清空
+        assertTrue(detector.isHot("hotKey"), "容量打满不得清空已跟踪的热 key 统计");
+        // 超限后的新 key 不再进入跟踪表（探测器降级为只观测已跟踪 key）
+        assertFalse(detector.isHot("flood-11999"));
+    }
+
 }

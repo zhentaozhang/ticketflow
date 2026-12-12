@@ -97,6 +97,20 @@ public class ProgramRecordTaskService {
         }
     }
 
+    /**
+     * 统计符合清理条件的行数（dry-run 用）。
+     * <p>
+     * dry-run 的价值就是"先看清量级再决定要不要真删"，所以它必须真的查一次 count，
+     * 而不是只打一行日志。
+     */
+    public long countHandledBefore(java.util.Date cutoff) {
+        Long count = programRecordTaskMapper.selectCount(
+                Wrappers.lambdaQuery(ProgramRecordTask.class)
+                        .eq(ProgramRecordTask::getHandleStatus, HANDLE_STATUS_YES)
+                        .lt(ProgramRecordTask::getCreateTime, cutoff));
+        return count == null ? 0L : count;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Integer updateByCreateTime(ProgramRecordTaskUpdateDto programRecordTaskUpdateDto){
         Set<Long> idSet = programRecordTaskUpdateDto.getIdSet();
