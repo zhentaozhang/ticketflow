@@ -122,13 +122,12 @@ public enum RecordType {
     }
 
     /**
-     * 从码值取 value 字符串。
+     * 从码值派生 value 字符串。
      * <p>
-     * 存在的意义是让"写入时同时要落 code 与 value"这件事只有一处派生，
-     * 而不是每个写入点各写一次 {@code RecordType.XXX.getValue()}。
-     * 两列（{@code record_type_code} 与 {@code record_type_value}）是同一概念的两个表示，
-     * {@code code} 是权威，{@code value} 只是 Redis hash field 的可读前缀（需与 Lua 的
-     * {@code KEYS[5]} / {@code KEYS[7]} 保持同一字符串）。
+     * <b>为什么需要它</b>：{@code value}（reduce/changeStatus/increase）不再落库，
+     * 只在需要拼 Redis hash field 的地方临时派生——那个字符串必须与 Lua 的
+     * {@code KEYS[5]} / {@code KEYS[7]} 保持一致。派生集中在这里，就不会出现
+     * "两个写入点各写一份、加新类型时漏改一处"的问题。
      * <p>
      * 传 null 或未知码返回 {@code null}：调用方必须显式处理，不要静默当成某个类型。
      */
