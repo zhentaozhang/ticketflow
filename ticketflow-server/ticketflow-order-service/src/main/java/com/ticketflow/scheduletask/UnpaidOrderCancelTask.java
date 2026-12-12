@@ -2,7 +2,14 @@ package com.ticketflow.scheduletask;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.constant.ProgramOrderConstant;
+import com.ticketflow.client.PayClient;
+import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.OrderCancelDto;
+import com.ticketflow.dto.TradeCheckDto;
+import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.PayBillStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.vo.TradeCheckVo;
 import com.ticketflow.entity.Order;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.mapper.OrderMapper;
@@ -70,6 +77,7 @@ public class UnpaidOrderCancelTask {
 
     private final OrderService orderService;
     private final OrderMapper orderMapper;
+    private final PayClient payClient;
     private final ServiceLockTool serviceLockTool;
     /**
      * 兜底关单指标。原先本类一条指标都没有：僵尸订单被关掉多少、有没有跑过，
@@ -117,6 +125,18 @@ public class UnpaidOrderCancelTask {
         int successCount = 0;
         for (Order order : timeoutOrders) {
             try {
+                // 关单前的硬门：先问渠道这笔到底付没付。
+                // 回调彻底丢失时，pay 账单会被主动查单任务补成已支付，但那条链路只改账单、
+                // 不会通知订单；如果这里直接关单，用户付了钱却被关单，随后只能等对账退款
+                // ——「付了钱拿不到票」的高频投诉来源。问渠道比等账单状态更可靠：
+                // 它绕过了账单侧候选集的排队，且渠道才是资金事实的权威。
+                if (isPaidAtChannel(order)) {
+                    log.error("渠道已确认收款但订单仍是未支付，跳过兜底关单等待支付链路补正 orderNumber : {}",
+                            order.getOrderNumber());
+                    BusinessMetrics.increment(meterRegistry, Metrics.UNPAID_ORDER_CANCEL_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_PAID);
+                    continue;
+                }
                 OrderCancelDto cancelDto = new OrderCancelDto();
                 cancelDto.setOrderNumber(order.getOrderNumber());
                 boolean cancelled = orderService.cancel(cancelDto);
@@ -131,6 +151,36 @@ public class UnpaidOrderCancelTask {
         log.info("超时未支付订单定时关单完成，成功关单数 : {}/{}", successCount, timeoutOrders.size());
         BusinessMetrics.increment(meterRegistry, Metrics.UNPAID_ORDER_CANCEL_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
+    }
+
+    /**
+     * 关单前的渠道硬门。
+     * <p>
+     * 只把「渠道明确说已支付」当作拦截条件；查询失败/未知/渠道不支持时一律维持原关单行为
+     * —— 兜底任务的职责是释放僵尸库存，不能因为一次渠道抖动就把关单整体停掉（那会让座位永远锁死）。
+     */
+    private boolean isPaidAtChannel(Order order) {
+        if (Objects.isNull(order.getPayOrderType())) {
+            return false;
+        }
+        try {
+            TradeCheckDto tradeCheckDto = new TradeCheckDto();
+            tradeCheckDto.setOutTradeNo(String.valueOf(order.getOrderNumber()));
+            PayChannel payChannel = PayChannel.getRc(order.getPayOrderType());
+            if (Objects.isNull(payChannel)) {
+                return false;
+            }
+            tradeCheckDto.setChannel(payChannel.getValue());
+            ApiResponse<TradeCheckVo> response = payClient.tradeCheck(tradeCheckDto);
+            if (Objects.isNull(response) || !Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())
+                    || Objects.isNull(response.getData())) {
+                return false;
+            }
+            return Objects.equals(response.getData().getPayBillStatus(), PayBillStatus.PAY.getCode());
+        } catch (Exception e) {
+            log.warn("关单前查询渠道支付状态失败，维持原关单行为 orderNumber : {}", order.getOrderNumber(), e);
+            return false;
+        }
     }
 
     /**

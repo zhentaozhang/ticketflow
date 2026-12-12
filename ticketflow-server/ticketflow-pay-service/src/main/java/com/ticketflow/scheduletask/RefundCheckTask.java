@@ -168,17 +168,22 @@ public class RefundCheckTask {
         long pendingMinutes = Objects.isNull(refundBill.getCreateTime())
                 ? 0L : (DateUtils.now().getTime() - refundBill.getCreateTime().getTime()) / 60000L;
         if (accepted && pendingMinutes >= ACCEPT_ALERT_MINUTES) {
+            // 钱可能已经退出去了、渠道却一直不给结果：这是必须叫人的信号，
+            // 以前只有一行 log.error（会被日志轮转掉），Prometheus 里也没有对应规则。
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_STALE);
             log.error("退款受理后 {} 分钟仍未确认，转人工核对 refundBillId : {} outRefundNo : {} message : {}",
                     pendingMinutes, refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
         }
         log.error("退款确认失败 refundBillId : {} outRefundNo : {} message : {}",
                 refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
         RefundBill updateRefundBill = new RefundBill();
-        updateRefundBill.setId(refundBill.getId());
         updateRefundBill.setRefundStatus(RefundStatus.REFUND_FAIL.getCode());
+        // CAS：只从"读到的状态"流转，避免把并发写入的 SUCCESS 覆盖成 FAIL
         refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
                 .eq(RefundBill::getOutOrderNo, refundBill.getOutOrderNo())
-                .eq(RefundBill::getId, refundBill.getId()));
+                .eq(RefundBill::getId, refundBill.getId())
+                .eq(RefundBill::getRefundStatus, refundBill.getRefundStatus()));
         BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_FAIL);
     }

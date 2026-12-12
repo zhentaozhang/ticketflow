@@ -43,6 +43,19 @@ import java.util.Map;
 @AllArgsConstructor
 public class AlipayStrategyHandler implements PayStrategyHandler {
 
+    /** 渠道侧「交易不存在」：明确的"还没付"，不是查询失败。 */
+    private static final String TRADE_NOT_EXIST_SUB_CODE = "ACQ.TRADE_NOT_EXIST";
+
+    /**
+     * 明确拒绝退款的渠道子码：这些情况下钱不可能退出去，
+     * 必须给退款单一个终态出口（否则会一直按 unknown 停在待确认里）。
+     */
+    private static final java.util.Set<String> EXPLICIT_REFUND_REJECT_SUB_CODES = java.util.Set.of(
+            "ACQ.REFUND_AMT_NOT_EQUAL_TOTAL",
+            "ACQ.TRADE_STATUS_ERROR",
+            "ACQ.TRADE_HAS_FINISHED",
+            "ACQ.REFUND_FEE_ERROR");
+
     /**
      * 支付宝的SDK
      * */
@@ -168,8 +181,20 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
                     tradeResult.setPayBillStatus(convertPayBillStatus(alipayTradeQueryResponse.getString("trade_status")));
                     return tradeResult;
                 }
-            }else {
-                log.error("支付宝交易查询结果失败 response : {}",JSON.toJSONString(response));
+            } else {
+                // ACQ.TRADE_NOT_EXIST：用户还没扫码/从未创建交易，支付宝侧根本没有这笔单。
+                // 这是一个「明确的未支付」结论，不是查询失败。旧实现把它落进 else → success=false，
+                // 调用方只能报错，用户点「我已支付」收到的是错误而不是「未支付」——
+                // 这是当前最高频的用户可见故障面。
+                String subCode = response.getSubCode();
+                if (TRADE_NOT_EXIST_SUB_CODE.equals(subCode)) {
+                    tradeResult.setSuccess(true);
+                    tradeResult.setOutTradeNo(outTradeNo);
+                    tradeResult.setPayBillStatus(PayBillStatus.NO_PAY.getCode());
+                    // 渠道侧没有金额可对：保持 null，调用方（tradeCheck）会跳过金额比对
+                    return tradeResult;
+                }
+                log.error("支付宝交易查询结果失败 response : {}", JSON.toJSONString(response));
             }
         }catch (Exception e) {
             log.error("alipay trade query error",e);
@@ -192,8 +217,15 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
             AlipayTradeRefundResponse response = alipayClient.execute(request);
             if (!response.isSuccess()) {
                 // 失败响应里既有"业务明确拒绝"，也有"系统繁忙/网络抖动"。
-                // 在拿到可判定状态前一律按未知处理：退款单保持 0 态，由确认任务查询，
+                // 明确拒绝（金额超过可退、交易状态不允许）不可能退钱，置失败让上层用同一幂等键重入；
+                // 其余按未知处理：退款单保持 0 态，由确认任务查询，
                 // 绝不能因为一次系统错误把可能已经退出去的钱记成失败。
+                String subCode = response.getSubCode();
+                if (EXPLICIT_REFUND_REJECT_SUB_CODES.contains(subCode)) {
+                    log.error("支付宝明确拒绝退款，置失败可重入 subCode : {} response : {}",
+                            subCode, JSON.toJSONString(response));
+                    return new RefundResult(false, response.getBody(), subCode, null);
+                }
                 log.error("支付宝退款结果未知，保持受理态待确认 response : {}", JSON.toJSONString(response));
                 return RefundResult.unknown(response.getBody(), response.getMsg());
             }
@@ -217,6 +249,14 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
             if (!response.isSuccess()) {
                 // 查询失败 ≠ 退款失败：可能是查询接口自身超时/限流。
                 // 未知态必须保持退款单原状态，下一轮继续查；只有明确 REFUND_FAIL/REFUND_CLOSED 才置失败。
+                // 唯一例外是 ACQ.TRADE_NOT_EXIST：渠道侧连交易都没有，退款不可能成功，
+                // 这类 0 态单如果一直按未知处理会无限期停在待确认里，必须给它一个终态出口。
+                String subCode = response.getSubCode();
+                if (TRADE_NOT_EXIST_SUB_CODE.equals(subCode)) {
+                    log.error("支付宝退款查询：渠道侧交易不存在，按明确失败处理 response : {}",
+                            JSON.toJSONString(response));
+                    return new RefundResult(false, response.getBody(), subCode, null);
+                }
                 log.error("支付宝退款查询结果未知 response : {}", JSON.toJSONString(response));
                 return RefundResult.unknown(response.getBody(), response.getMsg());
             }

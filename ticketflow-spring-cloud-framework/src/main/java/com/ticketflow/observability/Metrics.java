@@ -199,6 +199,12 @@ public final class Metrics {
      * 这一类不能再靠「退款请求返回成功」推断成已退单——钱可能没到买家手上。
      */
     public static final String RESULT_UNCONFIRMED = "unconfirmed";
+    /**
+     * 退款单长期停在"受理待确认/处理中"，渠道始终不给结论：钱可能已经退出去了。
+     * <p>
+     * 这是必须人工核对的信号，以前只在日志里出现一行 error。
+     */
+    public static final String RESULT_STALE = "stale";
 
     /**
      * 「支付后主动核对」（{@code OrderService#payCheck}）把渠道确认的状态落到本地订单的结果总数，

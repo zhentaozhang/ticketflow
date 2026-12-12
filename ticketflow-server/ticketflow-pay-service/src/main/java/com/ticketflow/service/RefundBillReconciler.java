@@ -33,15 +33,31 @@ public class RefundBillReconciler {
      * 账单置 REFUND 只统计 refund_status=2 的单：在途（0/1）单最终可能失败，
      * 若按含在途的累计判断，在途单失败后账单已置 REFUND 无法继续退款，会导致少退。
      */
+    /**
+     * 回填渠道退款结果（CAS）。
+     * <p>
+     * 必须带期望状态：退款确认任务与 {@code PayService.refund} 是两个写入方且不共享锁，
+     * 无条件的 {@code updateById} 会让"确认到账"（2）被并发的"重新驱动/失败回置"（0/1）
+     * 覆盖掉，本地就永远拿不到退款终态。
+     *
+     * @return true = 本次真正推进了退款单状态；false = 状态已被并发改动或已是目标状态
+     */
     @Transactional(rollbackFor = Exception.class)
-    public void applyResult(RefundBill refundBill, Integer refundStatus, PayBill payBill) {
+    public boolean applyResult(RefundBill refundBill, Integer refundStatus, PayBill payBill) {
         RefundBill updateRefundBill = new RefundBill();
-        updateRefundBill.setId(refundBill.getId());
         updateRefundBill.setRefundStatus(refundStatus);
-        updateRefundBill.setRefundTime(DateUtils.now());
-        refundBillMapper.updateById(updateRefundBill);
+        // 只有真正退款成功才写退款时间：它对外是"钱到账时间"，不是"最后一次查询时间"
+        updateRefundBill.setRefundTime(Objects.equals(refundStatus, RefundStatus.REFUND_SUCCESS.getCode())
+                ? DateUtils.now() : null);
+        int rows = refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
+                .eq(RefundBill::getId, refundBill.getId())
+                .eq(RefundBill::getOutOrderNo, refundBill.getOutOrderNo())
+                .eq(RefundBill::getRefundStatus, refundBill.getRefundStatus()));
+        if (rows <= 0) {
+            return false;
+        }
         if (!Objects.equals(refundStatus, RefundStatus.REFUND_SUCCESS.getCode())) {
-            return;
+            return true;
         }
         BigDecimal confirmedRefundedAmount = refundBillMapper.selectList(
                         Wrappers.lambdaQuery(RefundBill.class)
@@ -53,7 +69,8 @@ public class RefundBillReconciler {
                 .map(RefundBill::getRefundAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (confirmedRefundedAmount.compareTo(payBill.getPayAmount()) < 0) {
-            return;
+            // 还没退满：账单保持已支付，允许后续继续退
+            return true;
         }
         PayBill updatePayBill = new PayBill();
         updatePayBill.setPayBillStatus(PayBillStatus.REFUND.getCode());
@@ -61,5 +78,6 @@ public class RefundBillReconciler {
         payBillMapper.update(updatePayBill, Wrappers.lambdaUpdate(PayBill.class)
                 .eq(PayBill::getOutOrderNo, payBill.getOutOrderNo())
                 .eq(PayBill::getPayBillStatus, PayBillStatus.PAY.getCode()));
+        return true;
     }
 }

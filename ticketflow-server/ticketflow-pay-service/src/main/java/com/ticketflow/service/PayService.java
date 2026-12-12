@@ -219,7 +219,9 @@ public class PayService {
             tradeCheckVo.setSuccess(false);
             return tradeCheckVo;
         }
-        if (payBill.getPayAmount().compareTo(totalAmount) != 0) {
+        // 渠道在「交易不存在」时不会返回金额：这是明确的未支付结论，没有金额可比，
+        // 直接跳过金额比对（否则这里会 NPE，把一次正常查询变成 500）。
+        if (Objects.nonNull(totalAmount) && payBill.getPayAmount().compareTo(totalAmount) != 0) {
             log.error("支付渠道 和库中账单支付金额不一致 支付渠道支付金额 : {}, 库中账单支付金额 : {}, tradeCheckDto : {}",
                     totalAmount, payBill.getPayAmount(), JSON.toJSONString(tradeCheckDto));
             tradeCheckVo.setSuccess(false);
@@ -227,11 +229,16 @@ public class PayService {
         }
         // 状态不一致时以支付渠道为准，同步更新本地账单状态
         if (!Objects.equals(payBill.getPayBillStatus(), payBillStatus)) {
-            // 终态保护：账单已退单/已取消时不允许被渠道轮询结果回退。
-            // 典型场景：支付宝退款后 trade_status 仍是 TRADE_SUCCESS，会被映射成 PAY，
-            // 若直接覆盖则 REFUND 被改回 PAY，重新打开退款入口导致二次退款。
+            // 终态保护：账单已退单/已取消/已支付时不允许被渠道轮询结果回退。
+            // 典型场景 1：支付宝退款后 trade_status 仍是 TRADE_SUCCESS，会被映射成 PAY，
+            //   若直接覆盖则 REFUND 被改回 PAY，重新打开退款入口导致二次退款。
+            // 典型场景 2：渠道偶尔返回 WAIT_BUYER_PAY（会被映射成 NO_PAY），
+            //   若把本地 PAY 覆盖成 NO_PAY，PayService.refund 的前置校验（必须 PAY）就永远不通过，
+            //   订单侧已经置已支付的订单将彻底退不了款，而账单只能等主动查单任务慢慢补回来。
+            // 所以 PAY 也是不可回退的终态：渠道读取不是幂等写，不能拿它的旧快照覆盖本地已确认的收款。
             if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUND.getCode())
-                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.CANCEL.getCode())) {
+                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.CANCEL.getCode())
+                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.PAY.getCode())) {
                 log.warn("账单已处于终态({})，忽略渠道状态({})回写 tradeCheckDto : {}",
                         payBill.getPayBillStatus(), payBillStatus, JSON.toJSONString(tradeCheckDto));
                 tradeCheckVo.setPayBillStatus(payBill.getPayBillStatus());
@@ -359,7 +366,7 @@ public class PayService {
             case REFUND_FAIL:
                 // 渠道明确失败 = 钱没退出去，允许重入：重置回受理态后用同一幂等键重新发起
                 log.warn("退款此前确认失败，按同一幂等键重新发起 outRefundNo : {}", outRefundNo);
-                markRefundStatus(existRefund.getId(), RefundStatus.REFUND_ACCEPT);
+                markRefundStatus(existRefund.getId(), existRefund.getRefundStatus(), RefundStatus.REFUND_ACCEPT);
                 return callChannelRefund(existRefund, refundDto, payBill);
             default:
                 throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
@@ -416,7 +423,7 @@ public class PayService {
         }
         if (!refundResult.isSuccess()) {
             // 渠道明确拒绝/关闭：确认没退出去，落失败终态（可用同一幂等键重入）
-            markRefundStatus(refundBill.getId(), RefundStatus.REFUND_FAIL);
+            markRefundStatus(refundBill.getId(), refundBill.getRefundStatus(), RefundStatus.REFUND_FAIL);
             log.error("退款渠道明确失败 outRefundNo : {} message : {}",
                     refundBill.getOutRefundNo(), refundResult.getMessage());
             BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_TOTAL,
@@ -447,11 +454,22 @@ public class PayService {
         }
     }
 
-    private void markRefundStatus(Long refundBillId, RefundStatus refundStatus) {
+    /**
+     * 把退款单置为失败终态（CAS：只从当前状态流转）。
+     * <p>
+     * 必须带条件：退款确认任务同时在写这张单，无条件 updateById 会把并发写入的
+     * SUCCESS（钱已经退出去）覆盖成 FAIL，随后订单侧按"可重入"再退一次。
+     */
+    private void markRefundStatus(Long refundBillId, Integer expectedStatus, RefundStatus refundStatus) {
         RefundBill updateRefundBill = new RefundBill();
-        updateRefundBill.setId(refundBillId);
         updateRefundBill.setRefundStatus(refundStatus.getCode());
-        refundBillMapper.updateById(updateRefundBill);
+        int rows = refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
+                .eq(RefundBill::getId, refundBillId)
+                .eq(RefundBill::getRefundStatus, expectedStatus));
+        if (rows <= 0) {
+            log.warn("退款单状态已被并发改动，放弃置终态 refundBillId : {} target : {}",
+                    refundBillId, refundStatus.getCode());
+        }
     }
 
     /**

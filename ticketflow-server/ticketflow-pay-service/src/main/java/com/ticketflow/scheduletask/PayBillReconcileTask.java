@@ -72,6 +72,14 @@ public class PayBillReconcileTask {
     private static final int BATCH_SIZE = 100;
 
     /**
+     * 同一张账单两次主动查单之间的最小间隔（分钟）。
+     * <p>
+     * 与 {@link #NOT_BEFORE_MINUTES} 一起构成候选集的"推进"规则：本轮查过（无论结论）就刷一次
+     * edit_time，下一轮自然排到队尾。没有这个约束时，队头会被长期"待支付"的账单永久占满。
+     */
+    private static final int REVISIT_MINUTES = 10;
+
+    /**
      * 渠道查询连续失败多少笔就早退：这类失败通常是渠道整体不可用，
      * 继续把 100 笔挨个打过去没有意义，还会把渠道的可用性进一步打垮。
      */
@@ -123,7 +131,11 @@ public class PayBillReconcileTask {
                     // 刚拉起支付的账单先不动：回调大概率还在路上
                     .le(PayBill::getPayTime, DateUtils.addMinute(DateUtils.now(), -NOT_BEFORE_MINUTES))
                     .ge(PayBill::getPayTime, DateUtils.addHour(DateUtils.now(), -LOOKBACK_HOURS))
-                    .orderByAsc(PayBill::getPayTime)
+                    // 候选集必须能前进：命中「渠道仍是待支付」时本轮只刷 edit_time，不产生新时间线。
+                    // 否则按 pay_time 升序取 BATCH_SIZE 的写法会让「拉起支付但一直没付」（抢票场景的量级主体）
+                    // 永久占住队头，新近丢失回调的账单永远排不进批次。
+                    .lt(PayBill::getEditTime, DateUtils.addMinute(DateUtils.now(), -REVISIT_MINUTES))
+                    .orderByAsc(PayBill::getEditTime)
                     .last("limit " + BATCH_SIZE));
         } catch (Exception e) {
             log.error("支付账单主动查单：查询未支付账单失败", e);
@@ -203,8 +215,24 @@ public class PayBillReconcileTask {
         if (Objects.equals(channelPayBillStatus, PayBillStatus.CANCEL.getCode())) {
             return markClosed(payBill);
         }
-        // 渠道侧仍是待支付（WAIT_BUYER_PAY / NOTPAY）：正常状态，下一轮再看
+        // 渠道侧仍是待支付（WAIT_BUYER_PAY / NOTPAY）：正常状态，下一轮再看。
+        // 但必须把这条挪到候选集尾部，否则它会一直占住按 edit_time 排序的队头。
+        touchBill(payBill);
         return Metrics.RESULT_UNPAID;
+    }
+
+    /**
+     * 只刷新 edit_time（不碰业务状态），用于让"本轮没有结论"的账单离开队头。
+     */
+    private void touchBill(PayBill payBill) {
+        try {
+            PayBill touch = new PayBill();
+            touch.setId(payBill.getId());
+            payBillMapper.updateById(touch);
+        } catch (Exception e) {
+            // 纯调度顺序优化，失败不影响资金正确性
+            log.warn("支付账单主动查单：刷新候选时间失败 outOrderNo : {}", payBill.getOutOrderNo(), e);
+        }
     }
 
     /**

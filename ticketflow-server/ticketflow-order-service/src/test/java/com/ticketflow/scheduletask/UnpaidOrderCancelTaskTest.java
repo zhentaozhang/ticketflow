@@ -3,9 +3,15 @@ package com.ticketflow.scheduletask;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.constant.ProgramOrderConstant;
+import com.ticketflow.client.PayClient;
 import com.ticketflow.dto.OrderCancelDto;
 import com.ticketflow.entity.Order;
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.dto.TradeCheckDto;
 import com.ticketflow.enums.OrderStatus;
+import com.ticketflow.enums.PayBillStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.vo.TradeCheckVo;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.service.OrderService;
 import com.ticketflow.redisson.servicelock.LockType;
@@ -33,6 +39,7 @@ class UnpaidOrderCancelTaskTest {
 
     private OrderService orderService;
     private OrderMapper orderMapper;
+    private PayClient payClient;
     private ServiceLockTool serviceLockTool;
     private RLock lock;
     private UnpaidOrderCancelTask task;
@@ -50,7 +57,9 @@ class UnpaidOrderCancelTaskTest {
         when(serviceLockTool.getLock(eq(LockType.Reentrant), any(), any())).thenReturn(lock);
         when(lock.tryLock(eq(0L), eq(TimeUnit.SECONDS))).thenReturn(true);
 
-        task = new UnpaidOrderCancelTask(orderService, orderMapper, serviceLockTool, mock(MeterRegistry.class));
+        payClient = mock(PayClient.class);
+        task = new UnpaidOrderCancelTask(orderService, orderMapper, payClient, serviceLockTool,
+                mock(MeterRegistry.class));
     }
 
     @Test
@@ -124,4 +133,67 @@ class UnpaidOrderCancelTaskTest {
         verify(orderService).cancel(org.mockito.Mockito.argThat(dto -> dto != null && java.util.Objects.equals(dto.getOrderNumber(), ORDER_NUMBER_1)));
         verify(orderService).cancel(org.mockito.Mockito.argThat(dto -> dto != null && java.util.Objects.equals(dto.getOrderNumber(), ORDER_NUMBER_2)));
     }
+
+    /**
+     * 回调丢失时渠道可能早已收款。若这里无条件关单，用户付了钱会被关单，
+     * 只能等对账退款——这是"付了钱拿不到票"的高频投诉来源。
+     */
+    @Test
+    void runCancelTask_channelPaid_skipsCancel() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode())));
+
+        task.runCancelTask();
+
+        // runCancelTask 走 ScheduledRoundRunner 异步执行，断言必须带超时等待
+        verify(payClient, timeout(2000)).tradeCheck(any(TradeCheckDto.class));
+        verify(orderService, never()).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelUnpaid_cancels() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.NO_PAY.getCode())));
+        when(orderService.cancel(any(OrderCancelDto.class))).thenReturn(true);
+
+        task.runCancelTask();
+
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelQueryFails_stillCancels() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class))).thenThrow(new RuntimeException("channel down"));
+        when(orderService.cancel(any(OrderCancelDto.class))).thenReturn(true);
+
+        task.runCancelTask();
+
+        // 渠道抖动不能让兜底关单整体停摆，否则座位会永远锁死
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
+    }
+
+    private TradeCheckVo payCheckVo(Integer payBillStatus) {
+        TradeCheckVo vo = new TradeCheckVo();
+        vo.setPayBillStatus(payBillStatus);
+        return vo;
+    }
+
 }

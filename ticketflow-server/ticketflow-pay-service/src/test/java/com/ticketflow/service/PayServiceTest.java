@@ -100,6 +100,8 @@ class PayServiceTest {
         when(payStrategyContext.get(anyString())).thenReturn(payStrategyHandler);
         when(uidGenerator.getUid()).thenReturn(1000L);
         when(refundBillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
+        // 退款单状态回写已改为 CAS：默认让条件更新命中 1 行，否则"已确认到账"不会被推进
+        when(refundBillMapper.update(any(RefundBill.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
         // TransactionTemplate 在单测里直接执行回调，等价于同步事务
         doAnswer(invocation -> {
             Consumer<TransactionStatus> action = invocation.getArgument(0);
@@ -572,7 +574,7 @@ class PayServiceTest {
         verify(refundBillMapper, never()).insert(any(RefundBill.class));
         verify(payStrategyHandler).refund(anyString(), any(), any(), anyString(), anyString());
         ArgumentCaptor<RefundBill> updateCaptor = ArgumentCaptor.forClass(RefundBill.class);
-        verify(refundBillMapper, atLeastOnce()).updateById(updateCaptor.capture());
+        verify(refundBillMapper, atLeastOnce()).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         List<RefundBill> updates = updateCaptor.getAllValues();
         assertEquals(RefundStatus.REFUND_SUCCESS.getCode(),
                 updates.get(updates.size() - 1).getRefundStatus());
@@ -598,7 +600,7 @@ class PayServiceTest {
         // 关键：一次都不能重发
         verify(payStrategyHandler, never()).refund(anyString(), any(), any(), anyString(), anyString());
         verify(refundBillMapper, never()).insert(any(RefundBill.class));
-        verify(refundBillMapper, never()).updateById(any(RefundBill.class));
+        verify(refundBillMapper, never()).update(any(RefundBill.class), any(LambdaUpdateWrapper.class));
     }
 
     @Test
@@ -633,7 +635,7 @@ class PayServiceTest {
         inOrder.verify(payStrategyHandler).refund(anyString(), any(), any(), anyString(), anyString());
 
         ArgumentCaptor<RefundBill> updateCaptor = ArgumentCaptor.forClass(RefundBill.class);
-        verify(refundBillMapper).updateById(updateCaptor.capture());
+        verify(refundBillMapper).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         assertEquals(RefundStatus.REFUND_SUCCESS.getCode(), updateCaptor.getValue().getRefundStatus());
         // 部分退款（50/100）不改变账单状态
         verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
@@ -651,7 +653,7 @@ class PayServiceTest {
         assertEquals(BaseCode.REFUND_ERROR.getCode(), ex.getCode());
         // 受理单已经落库，且没有被改成失败：超时下无法判断钱是否已经退出去了
         verify(refundBillMapper).insert(any(RefundBill.class));
-        verify(refundBillMapper, never()).updateById(any(RefundBill.class));
+        verify(refundBillMapper, never()).update(any(RefundBill.class), any(LambdaUpdateWrapper.class));
     }
 
     @Test
@@ -722,7 +724,7 @@ class PayServiceTest {
         verify(refundBillMapper).insert(insertCaptor.capture());
         assertEquals(RefundStatus.REFUND_ACCEPT.getCode(), insertCaptor.getValue().getRefundStatus());
         ArgumentCaptor<RefundBill> updateCaptor = ArgumentCaptor.forClass(RefundBill.class);
-        verify(refundBillMapper).updateById(updateCaptor.capture());
+        verify(refundBillMapper).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         assertEquals(RefundStatus.REFUND_PROCESSING.getCode(), updateCaptor.getValue().getRefundStatus());
         // 处理中不置账单为已退款
         verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
@@ -738,7 +740,7 @@ class PayServiceTest {
         // 受理单先落库（钱可能已经出去了），渠道明确拒绝后才置失败终态
         verify(refundBillMapper).insert(any(RefundBill.class));
         ArgumentCaptor<RefundBill> updateCaptor = ArgumentCaptor.forClass(RefundBill.class);
-        verify(refundBillMapper).updateById(updateCaptor.capture());
+        verify(refundBillMapper).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         assertEquals(RefundStatus.REFUND_FAIL.getCode(), updateCaptor.getValue().getRefundStatus());
     }
 
