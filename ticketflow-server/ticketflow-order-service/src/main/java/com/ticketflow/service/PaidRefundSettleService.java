@@ -14,6 +14,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.service.domain.ProgramSyncPayload;
 import com.ticketflow.service.domain.SeatIdAndTicketUserIdDomain;
+import com.ticketflow.service.statemachine.OrderStateMachine;
 import com.ticketflow.util.DateUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class PaidRefundSettleService {
     private final OrderProgramSyncMapper orderProgramSyncMapper;
     private final OrderProgramSyncService orderProgramSyncService;
     private final TicketService ticketService;
+    private final OrderStateMachine orderStateMachine;
     private final MeterRegistry meterRegistry;
 
     /**
@@ -54,6 +56,10 @@ public class PaidRefundSettleService {
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean settlePaidRefund(Order order) {
+        // 状态机是"非法迁移"的唯一答案来源：这里先断言再 CAS。
+        // 以前只靠 SQL 的 eq(order_status=REFUNDING) 兜底，状态机表里那条 REFUNDING→REFUND 的边
+        // 从来没有被验证过——加新边不会生效、改错也不会失败。
+        orderStateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.REFUND.getCode());
         Date now = DateUtils.now();
         int rows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getOrderNumber, order.getOrderNumber())

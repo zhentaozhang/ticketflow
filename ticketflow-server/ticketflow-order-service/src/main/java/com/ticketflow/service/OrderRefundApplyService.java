@@ -57,6 +57,14 @@ public class OrderRefundApplyService {
 
     private static final String REFUND_REQUEST_PREFIX = "refund-apply:";
 
+    /**
+     * 同一笔退款向渠道重复驱动的最小间隔（秒）。
+     * <p>
+     * 用于「渠道查不到退款单」分支：既要允许重驱（上次可能压根没发出去），
+     * 又不能每 2 分钟打一次渠道。5 分钟与确认任务的批量节奏一致。
+     */
+    private static final long DRIVE_MIN_INTERVAL_SECONDS = 300L;
+
     private final OrderMapper orderMapper;
     private final OrderRefundApplyMapper orderRefundApplyMapper;
     private final PayClient payClient;
@@ -169,6 +177,12 @@ public class OrderRefundApplyService {
         RLock orderLock = lockOrder(order.getOrderNumber());
         try {
             transactionTemplate.executeWithoutResult(status -> {
+                // 锁内重读：审批入口的 order 是锁外读的，状态机断言必须基于锁内最新值
+                Order latest = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                        .eq(Order::getOrderNumber, order.getOrderNumber()));
+                if (Objects.nonNull(latest) && Objects.nonNull(latest.getOrderStatus())) {
+                    orderStateMachine.assertTransitOrSame(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode());
+                }
                 int orderRows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                         .eq(Order::getOrderNumber, order.getOrderNumber())
                         .eq(Order::getOrderStatus, OrderStatus.PAY.getCode())
@@ -239,11 +253,19 @@ public class OrderRefundApplyService {
         // 锁外查渠道 + 必要时重新驱动退款（幂等键保证不会重复退）
         int refundStatus = queryRefundStatus(order, apply);
         if (refundStatus == -1) {
-            driveRefund(apply, order);
+            // 渠道侧查不到退款单（上次发起没落库/没发出去）：允许重新驱动，但必须限速。
+            // 以前这里每 2 分钟就重驱一次渠道，安全性完全依赖 pay 侧 outRefundNo 幂等——
+            // 本地既没有计数也没有退避，渠道被打的频率不受控。
+            idempotentExecutor.runOnce("refund-apply-drive", String.valueOf(applyNo), DRIVE_MIN_INTERVAL_SECONDS,
+                    () -> driveRefund(apply, order));
+            touchRefundApply(apply);
             return toVo(reload(applyNo));
         }
         if (refundStatus != 2 && refundStatus != 3) {
-            // 处理中 / 查询未知：什么都不改，等下一轮
+            // 处理中 / 查询未知：状态不动，但必须把这一条挪出队头。
+            // listRefunding 按 edit_time 升序取批次，常年停在"处理中"的申请会永久占住前 N 个名额，
+            // 后面的（可能已经退成功的）申请永远轮不到确认 —— 这就是退款确认的队头阻塞。
+            touchRefundApply(apply);
             return toVo(reload(applyNo));
         }
 
@@ -344,6 +366,9 @@ public class OrderRefundApplyService {
      * 座位释放走 outbox（与取消共用同一套 DB 收敛），避免"钱退了、座位没回来"。
      */
     private void revertOrderToPay(Order order, OrderRefundApply apply) {
+        // REFUNDING→PAY 是状态机里明确允许的"退款失败回退"边，这里同样要断言，
+        // 否则这条边只靠 SQL 条件兜底，永远不会被状态机表验证。
+        orderStateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.PAY.getCode());
         Date now = DateUtils.now();
         int rows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getOrderNumber, order.getOrderNumber())
@@ -399,6 +424,24 @@ public class OrderRefundApplyService {
                 .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
                 .orderByAsc(OrderRefundApply::getEditTime)
                 .last("limit " + Math.max(1, limit)));
+    }
+
+    /**
+     * 只刷新 edit_time，不动业务状态。
+     * <p>
+     * 作用是把"本轮没有结论"的申请挪到确认队列尾部（{@link #listRefunding} 按 edit_time 升序取批），
+     * 避免少数永久"处理中"的申请占满批次名额、饿死后面所有待确认的申请。
+     */
+    private void touchRefundApply(OrderRefundApply apply) {
+        try {
+            orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)
+                    .eq(OrderRefundApply::getApplyNo, apply.getApplyNo())
+                    .eq(OrderRefundApply::getApplyStatus, RefundApplyStatus.REFUNDING.getCode())
+                    .set(OrderRefundApply::getEditTime, DateUtils.now()));
+        } catch (Exception e) {
+            // 只是调度顺序优化，失败不影响资金正确性
+            log.warn("刷新退票确认时间失败 applyNo : {}", apply.getApplyNo(), e);
+        }
     }
 
     private OrderRefundApply reload(Long applyNo) {

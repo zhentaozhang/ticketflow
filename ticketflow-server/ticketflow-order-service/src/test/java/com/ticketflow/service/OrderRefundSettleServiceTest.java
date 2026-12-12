@@ -7,6 +7,7 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ReconciliationStatus;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
+import com.ticketflow.service.statemachine.OrderStateMachine;
 import com.ticketflow.observability.Metrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -45,6 +46,7 @@ class OrderRefundSettleServiceTest {
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
     private TicketService ticketService;
+    private OrderStateMachine orderStateMachine;
     private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
@@ -53,8 +55,9 @@ class OrderRefundSettleServiceTest {
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
         ticketService = mock(TicketService.class);
         meterRegistry = new SimpleMeterRegistry();
+        orderStateMachine = new OrderStateMachine();
         orderRefundSettleService = new OrderRefundSettleService(
-                orderMapper, orderTicketUserMapper, ticketService, meterRegistry);
+                orderMapper, orderTicketUserMapper, ticketService, orderStateMachine, meterRegistry);
     }
 
     @Test

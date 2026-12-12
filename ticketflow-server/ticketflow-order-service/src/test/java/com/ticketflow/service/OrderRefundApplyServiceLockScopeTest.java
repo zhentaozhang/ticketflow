@@ -115,6 +115,12 @@ class OrderRefundApplyServiceLockScopeTest {
             lockHeld.set(false);
             return null;
         }).when(lock).unlock();
+        // 幂等执行器在确认路径上只做限速包装：单测里让它直通，否则 driveRefund 永远不执行
+        lenient().when(idempotentExecutor.runOnce(anyString(), anyString(), anyLong(), any(Runnable.class)))
+                .thenAnswer(invocation -> {
+                    invocation.<Runnable>getArgument(3).run();
+                    return true;
+                });
     }
 
     @Test

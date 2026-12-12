@@ -88,10 +88,17 @@ public final class Metrics {
 
     /* ==================== 数据治理（T2-2） ==================== */
 
-    /** 数据治理任务处理行数/批次，tags：{@link #RESULT}（success/dry_run/skipped/error） */
+    /** 数据治理任务处理行数/批次，tags：{@link #RESULT}（success/dry_run/skipped/error/logical_only） */
     public static final String DATA_RETENTION_TOTAL = "ticketflow_data_retention_total";
     /** dry-run 只统计不执行 */
     public static final String RESULT_DRY_RUN = "dry_run";
+    /**
+     * 治理动作实际只做了逻辑删除（status=0，行仍在表里、磁盘不释放）。
+     * <p>
+     * 全局开了 logic-delete-field 之后，deleteBatchIds 全部翻译成 UPDATE。
+     * 这个桶存在的意义是让"清理任务跑了但表还在长"变成可见事实，而不是靠人猜。
+     */
+    public static final String RESULT_LOGICAL_ONLY = "logical_only";
 
     /* ==================== 业务 SLO（T2-3） ==================== */
 

@@ -72,6 +72,12 @@ public class ReconciliationTask {
 
     private volatile long lastFallbackScanMillis = 0L;
 
+    /** 对账记录主键游标的业务后缀（与节目维度无关，全局一条游标即可）。 */
+    private static final String TASK_CURSOR_SUFFIX = "record_task";
+
+    /** 游标保留时长：与对账记录的归档窗口一致，长期无记录时自然过期。 */
+    private static final long CURSOR_TTL_SECONDS = 604800L;
+
     /**
      * 单轮执行骨架：单线程 + 不排队 + 多实例互斥 + 跳过记指标。
      * <p>
@@ -195,7 +201,11 @@ public class ReconciliationTask {
      */
     private List<ProgramRecordTaskVo> selectAllPendingTasks(ProgramRecordTaskListDto programRecordTaskListDto) {
         List<ProgramRecordTaskVo> all = new ArrayList<>();
-        long lastId = 0L;
+        // 游标必须跨轮持久化：以前每轮都从 lastId=0 取前 MAX_PAGES×PAGE_SIZE 行，
+        // 积压超过 5000 条时第 5001 条之后永远扫不到（后段饥饿），而每轮都在重扫前 5000 条白烧 Feign。
+        // 与 OrderTaskService 的做法保持一致：Redis 里存主键游标，扫到末尾回绕。
+        RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(RedisKeyManage.RECONCILIATION_CURSOR, TASK_CURSOR_SUFFIX);
+        long lastId = readCursor(cursorKey);
         for (int page = 0; page < MAX_PAGES; page++) {
             programRecordTaskListDto.setLastId(lastId);
             ApiResponse<List<ProgramRecordTaskVo>> listApiResponse = programClient.select(programRecordTaskListDto);
@@ -206,17 +216,43 @@ public class ReconciliationTask {
             }
             List<ProgramRecordTaskVo> data = listApiResponse.getData();
             if (CollectionUtil.isEmpty(data)) {
+                // 已经扫到末尾：游标回到 0，下一轮从最小的未处理记录重新开始。
+                // 处理失败的记录仍是 handle_status=1，回绕后会再被扫到，不会丢数据。
+                writeCursor(cursorKey, 0L);
                 return all;
             }
             all.addAll(data);
             lastId = data.get(data.size() - 1).getId();
+            writeCursor(cursorKey, lastId);
             if (data.size() < PAGE_SIZE) {
+                writeCursor(cursorKey, 0L);
                 return all;
             }
         }
         log.warn("对账记录单轮翻页达到上限 {} 页，剩余记录留待下一轮 dto : {}",
                 MAX_PAGES, JSON.toJSONString(programRecordTaskListDto));
         return all;
+    }
+
+    private long readCursor(RedisKeyBuild cursorKey) {
+        try {
+            String value = redisCache.get(cursorKey, String.class);
+            if (Objects.isNull(value) || value.isEmpty()) {
+                return 0L;
+            }
+            return Long.parseLong(value);
+        } catch (Exception e) {
+            log.warn("读取对账记录游标失败，从 0 重新开始", e);
+            return 0L;
+        }
+    }
+
+    private void writeCursor(RedisKeyBuild cursorKey, long cursor) {
+        try {
+            redisCache.set(cursorKey, String.valueOf(cursor), CURSOR_TTL_SECONDS, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("写入对账记录游标失败，本轮结束后会重扫 cursor : {}", cursor, e);
+        }
     }
 
     /**

@@ -56,7 +56,7 @@ class TicketIssueReconcileTaskTest {
 
     @Test
     void emptyRoundRecordsMetricAndReleasesLock() {
-        when(orderMapper.selectPaidWithoutTickets(any(), anyInt())).thenReturn(List.of());
+        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of());
 
         task.reconcile();
 
@@ -75,7 +75,7 @@ class TicketIssueReconcileTaskTest {
         ticketUser.setOrderNumber(1001L);
         ticketUser.setSeatId(2001L);
         Ticket ticket = new Ticket();
-        when(orderMapper.selectPaidWithoutTickets(any(), anyInt())).thenReturn(List.of(order));
+        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of(order));
         when(orderTicketUserMapper.selectList(any())).thenReturn(List.of(ticketUser));
         when(ticketService.issueForPaidOrder(order, List.of(ticketUser))).thenReturn(List.of(ticket));
 
@@ -94,7 +94,7 @@ class TicketIssueReconcileTaskTest {
         Order ok = new Order();
         ok.setOrderNumber(1002L);
         OrderTicketUser ticketUser = new OrderTicketUser();
-        when(orderMapper.selectPaidWithoutTickets(any(), anyInt())).thenReturn(List.of(failed, ok));
+        when(orderMapper.selectPaidWithMissingTickets(any(), anyInt())).thenReturn(List.of(failed, ok));
         when(orderTicketUserMapper.selectList(any())).thenReturn(List.of(ticketUser));
         when(ticketService.issueForPaidOrder(eq(failed), any())).thenThrow(new RuntimeException("db down"));
         when(ticketService.issueForPaidOrder(eq(ok), any())).thenReturn(List.of());

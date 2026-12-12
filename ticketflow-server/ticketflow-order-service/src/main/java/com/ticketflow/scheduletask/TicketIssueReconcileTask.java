@@ -65,7 +65,9 @@ public class TicketIssueReconcileTask {
             return;
         }
         try {
-            List<Order> orders = orderMapper.selectPaidWithoutTickets(
+            // 用"票数 < 购票人数"而不是"一张票都没有"：并发出票时部分成功（3 张出了 2 张）
+            // 是常态，用 t.id IS NULL 永远补不齐，用户会少一张票且没有指标暴露。
+            List<Order> orders = orderMapper.selectPaidWithMissingTickets(
                     DateUtils.addDay(DateUtils.now(), -Math.max(1, lookbackDays)), Math.max(1, batchSize));
             if (orders.isEmpty()) {
                 BusinessMetrics.increment(meterRegistry, Metrics.TICKET_OPERATE_TOTAL,

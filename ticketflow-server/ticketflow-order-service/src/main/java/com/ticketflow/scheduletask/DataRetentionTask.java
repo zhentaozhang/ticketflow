@@ -48,6 +48,13 @@ import static com.ticketflow.core.DistributedLockConstants.DATA_RETENTION_TASK_L
  *   <li>d_order：已取消/已退单、主表与支付对账均已完成、创建超过 {@code order-days}（默认 365 天）；
  *       先写冷归档文件（NDJSON）成功后才删除，写失败整批不删。</li>
  * </ul>
+ * <b>重要语义（此前注释误导）</b>：全局配置了 {@code mybatis-plus.global-config.db-config.logic-delete-field=status}，
+ * 因此这里所有 {@code delete}/{@code deleteBatchIds} 实际执行的是 {@code UPDATE ... SET status = 0}，
+ * 行仍在表里、磁盘与索引都不会收缩。它带来的是"业务不可见"，不是"物理清理"。
+ * <p>
+ * 若确实需要释放磁盘，必须显式走物理删除（原生 {@code DELETE}），并先确认归档文件可恢复；
+ * 该动作不可逆，不在本任务默认行为内。本任务把它如实上报为
+ * {@link Metrics#RESULT_LOGICAL_ONLY} 桶，避免"跑了治理任务表却还在长"这种认知偏差。
  */
 @Slf4j
 @Component
@@ -140,7 +147,9 @@ public class DataRetentionTask {
                 break;
             }
         }
-        log.info("数据治理[d_order_program] 实际清理 {} 行", deleted);
+        log.info("数据治理[d_order_program] 已逻辑删除（status=0，行仍在表内）{} 行", deleted);
+        BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_LOGICAL_ONLY);
     }
 
     private void purgeTicketUserRecord() {
@@ -174,7 +183,9 @@ public class DataRetentionTask {
                 break;
             }
         }
-        log.info("数据治理[d_order_ticket_user_record] 实际清理 {} 行", deleted);
+        log.info("数据治理[d_order_ticket_user_record] 已逻辑删除（status=0，行仍在表内）{} 行", deleted);
+        BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_LOGICAL_ONLY);
     }
 
     private void archiveTerminalOrders() {
@@ -215,9 +226,9 @@ public class DataRetentionTask {
                     .in(OrderProgram::getOrderNumber, orderNumbers));
             orderMapper.deleteBatchIds(batch.stream().map(Order::getId).toList());
         });
-        log.info("数据治理[d_order] 已归档并清理 {} 笔", batch.size());
+        log.info("数据治理[d_order] 已归档并逻辑删除（status=0，行仍在表内）{} 笔", batch.size());
         BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
-                Metrics.RESULT, Metrics.RESULT_SUCCESS);
+                Metrics.RESULT, Metrics.RESULT_LOGICAL_ONLY);
     }
 
     private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Order> terminalOrderQuery() {

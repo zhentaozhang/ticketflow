@@ -42,6 +42,17 @@ public class OrderStateMachine {
     }
 
     /**
+     * 允许"原地不动"的迁移断言：CAS 未命中时调用方会走幂等/复查分支，
+     * 这里只在状态确实要变化时校验，避免把重复回调误判成非法迁移。
+     */
+    public void assertTransitOrSame(Integer from, Integer to) {
+        if (Objects.equals(from, to)) {
+            return;
+        }
+        assertTransit(from, to);
+    }
+
+    /**
      * 一次性判定订单当前状态是否可用于某条业务分支。
      */
     public void assertCurrent(Integer current, OrderStatus expected) {
