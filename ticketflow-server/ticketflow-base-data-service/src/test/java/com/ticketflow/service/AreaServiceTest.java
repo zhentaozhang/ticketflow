@@ -160,6 +160,13 @@ class AreaServiceTest {
         Area area = new Area();
         area.setName("北京");
         when(areaMapper.selectList(any())).thenReturn(List.of(area));
+        // 热点列表走缓存（底层按 name 查会全表扫，缓存把它降为每实例每天一次），
+        // 这里让 mock 直接执行 loader，验证的是"查什么、映射成什么"，不是缓存实现
+        when(redisCache.getValueIsList(any(), eq(AreaVo.class), any(), anyLong(), any()))
+                .thenAnswer(invocation -> {
+                    java.util.function.Supplier<List<AreaVo>> supplier = invocation.getArgument(2);
+                    return supplier.get();
+                });
 
         List<AreaVo> result = areaService.hot();
 

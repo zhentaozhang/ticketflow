@@ -71,6 +71,8 @@ public enum RedisKeyManage {
 
     AREA_PROVINCE_LIST("d_mai_area_province_list", "省地区集合", "省地区集合数据", "k"),
 
+    AREA_HOT_LIST("d_mai_area_hot_list", "热门城市列表", "静态运营数据；缓存它是因为底层按 name 查会全表扫", "k"),
+
     PROGRAM_ORDER_LOCK_RECORD("d_mai_program_order_lock_record_%s_%s", "节目订单锁定DB记录_节目id_订单号", "标记该订单已完成DB锁座", "k"),
 
     IDEMPOTENT_KEY("d_mai_idempotent_%s_%s", "幂等执行键_场景_业务键", "同一业务键在 TTL 内只执行一次", "k"),
