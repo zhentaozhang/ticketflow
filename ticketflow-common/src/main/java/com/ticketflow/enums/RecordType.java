@@ -15,7 +15,7 @@ import java.util.Objects;
  * 新码值 1/2/3 保持同样的相对大小，排序结果不变；且原顺序本身就是「时间顺序」，
  * 与数值大小一致只是巧合——排序语义应看链路顺序，不要新增依赖数值大小的逻辑。
  * <p>
- * 迁移见 {@code sql/migration/} 中同名脚本：{@code record_type_code} 需从 -1/0/1 更新为 1/2/3。
+ * 1/2/3 只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}），当前库没有存量 -1/0/1 的行需要改写。
  */
 public enum RecordType {
     /**

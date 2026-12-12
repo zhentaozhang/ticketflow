@@ -139,8 +139,10 @@ local seen_seat_ids = {}
 local total_seat_dto_price = 0
 local total_seat_vo_price = 0
 
--- 锁定状态。
-local lock_status = 2
+-- 本脚本把座位从未售区移入锁定区，写入座位 JSON 的 sellStatus 即为「锁定」。
+-- 注意：这里用的是 SellStatus 的编号（1未售卖 2锁定 3已售卖），
+-- 与 d_order_lock_record.lock_status（OrderLockStatus，11/12/13）不是同一个概念。
+local target_sell_status = 2
 
 -- 第一阶段：校验票档和余票，以及单账号限购。
 -- 这里只做校验，不立即扣库存，避免前面校验失败后产生数据变化。
@@ -316,7 +318,7 @@ if (type == 1) then
 					seat_record.ticketCategoryId = seat_dto.ticketCategoryId
 					seat_record.seatId = id
 					seat_record.beforeStatus = seat_vo.sellStatus
-					seat_record.afterStatus = lock_status
+					seat_record.afterStatus = target_sell_status
 					seat_record.ticketUserId = matched_ticket_user_id
 
 					seat_vo.ticketUserId = matched_ticket_user_id
@@ -357,7 +359,7 @@ for index, seat in ipairs(purchase_seat_list) do
 	end
 
 	-- 座位状态修改为“锁定”，准备写入锁定座位 Hash。
-	seat.sellStatus = lock_status
+	seat.sellStatus = target_sell_status
 
 	-- Hash 的 field 先放座位 ID，再放对应的座位 JSON。
 	table.insert(

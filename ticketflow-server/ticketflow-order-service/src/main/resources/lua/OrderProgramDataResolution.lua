@@ -69,8 +69,10 @@ end
 
 local owner_key = string.format(owner_key_template, program_id)
 --- 退款源区是 SOLD，其余支付/取消的源区都是 LOCK。
+-- source_sell_status 记录「移出前这些座位所在的区」对应的 SellStatus 编号（2锁定 / 3已售卖），
+-- 只用于写流水里的 beforeStatus；与 d_order_lock_record.lock_status（11/12/13）无关。
 local source_is_sold = operate_status == 4
-local lock_status = source_is_sold and 3 or 2
+local source_sell_status = source_is_sold and 3 or 2
 local released_count_by_category = {}
 local seat_records_by_category = {}
 local moved_category_keys = {}
@@ -125,7 +127,7 @@ for _, add_seat_data in ipairs(add_seat_data_json_array) do
                 local seat_record = {
                     ticketCategoryId = seat_object.ticketCategoryId,
                     seatId = seat_object.id,
-                    beforeStatus = lock_status,
+                    beforeStatus = source_sell_status,
                     afterStatus = seat_object.sellStatus,
                     ticketUserId = ticket_user_by_seat[seat_id_str]
                 }

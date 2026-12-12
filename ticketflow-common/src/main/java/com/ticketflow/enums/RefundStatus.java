@@ -14,7 +14,7 @@ package com.ticketflow.enums;
  * 更实际的问题是 DDL 默认值是 1（处理中），一旦某条写入漏赋值，一行"从未发起过退款"的记录
  * 会被静默读成"退款处理中"，退款确认任务就会永远去查一个不存在的渠道单。
  * 改成 4 后与既有 1/2/3 不冲突，且 {@code 0} 变成一个明显非法的值（读到了说明有写入漏赋值）。
- * 迁移见 {@code sql/migration/20261212_domain_status_codes.sql}。
+ * 该取值只存在于原始 DDL（{@code sql/cloud/ticketflow_pay_*.sql}），当前库没有存量行需要改写。
  */
 public enum RefundStatus {
 
