@@ -68,7 +68,8 @@ class MessageRecordServiceTest {
 
     @BeforeEach
     void setUp() {
-        messageRecordService = new MessageRecordService(messageProducerRecordMapper, messageConsumerRecordMapper, exceptionMessageHandler, messageProducerRecordService);
+        messageRecordService = new MessageRecordService(messageProducerRecordMapper, messageConsumerRecordMapper,
+                exceptionMessageHandler, messageProducerRecordService, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     private MessageProducerRecord producerRecord() {

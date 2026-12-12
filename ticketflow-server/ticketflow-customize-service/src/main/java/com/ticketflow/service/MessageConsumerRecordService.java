@@ -1,5 +1,8 @@
 package com.ticketflow.service;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+
 
 import com.ticketflow.toolkit.UidGenerator;
 import lombok.RequiredArgsConstructor;
@@ -68,15 +71,26 @@ public class MessageConsumerRecordService {
         return messageConsumerRecordVo;
     }
 
+    /**
+     * 更新消费记录。
+     * <p>
+     * 与生产者侧同理：{@code update-strategy=NOT_NULL} 会忽略实体里的 null，
+     * "清空异常信息"必须显式 {@code set(field, null)} 才生效。
+     */
     public Boolean updateMessageConsumerRecord(UpdateMessageConsumerRecordDto updateMessageConsumerRecordDto) {
         MessageConsumerRecord updateMessageConsumerRecord = new MessageConsumerRecord();
         BeanUtil.copyProperties(updateMessageConsumerRecordDto, updateMessageConsumerRecord);
+        LambdaUpdateWrapper<MessageConsumerRecord> updateWrapper =
+                Wrappers.lambdaUpdate(MessageConsumerRecord.class)
+                        .eq(MessageConsumerRecord::getId, updateMessageConsumerRecord.getId());
         if (StringUtil.isEmpty(updateMessageConsumerRecord.getMessageContent())) {
             updateMessageConsumerRecord.setMessageContent(null);
+            updateWrapper.set(MessageConsumerRecord::getMessageContent, null);
         }
         if (StringUtil.isEmpty(updateMessageConsumerRecord.getMessageConsumerException())) {
             updateMessageConsumerRecord.setMessageConsumerException(null);
+            updateWrapper.set(MessageConsumerRecord::getMessageConsumerException, null);
         }
-        return messageConsumerRecordMapper.updateById(updateMessageConsumerRecord) > 0;
+        return messageConsumerRecordMapper.update(updateMessageConsumerRecord, updateWrapper) > 0;
     }
 }

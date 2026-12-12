@@ -21,7 +21,11 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.MessageConsumerRecordMapper;
 import com.ticketflow.mapper.MessageProducerRecordMapper;
 import com.ticketflow.springcloud.page.PageUtil;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.page.PageVo;
+import com.ticketflow.util.DateUtils;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import com.ticketflow.vo.BatchExecuteResultVo;
 import com.ticketflow.vo.MessageRecordVo;
@@ -50,10 +54,17 @@ public class MessageRecordService {
 
     private static final int MAX_RECONCILIATION_ATTEMPTS = 3;
 
+    /** 累计重试次数上限：与定时扫描的退避共用同一口径。 */
+    private static final int MAX_RETRY_ATTEMPTS = 5;
+
+    /** 对账失败后的回推分钟数：让"下一轮扫描"不要立刻再捞同一条。 */
+    private static final int BACKOFF_MINUTES = 5;
+
     private final MessageProducerRecordMapper messageProducerRecordMapper;
     private final MessageConsumerRecordMapper messageConsumerRecordMapper;
     private final DelayOrderCancelExceptionMessageHandler exceptionMessageHandler;
     private final MessageProducerRecordService messageProducerRecordService;
+    private final MeterRegistry meterRegistry;
 
     public PageVo<MessageRecordVo> page(MessageRecordDto messageRecordDto) {
         // 多维条件动态查询生产者消息记录（按发送时间倒序）
@@ -203,7 +214,13 @@ public class MessageRecordService {
             }
         } catch (Exception e) {
             log.error("executeReconciliationTask error", e);
+            BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECORD_TASK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
+            // 返回 false：让调用方看到"这一轮没成"，而不是永远的成功
+            return false;
         }
+        BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECORD_TASK_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_SUCCESS);
         return true;
     }
 
@@ -215,15 +232,60 @@ public class MessageRecordService {
      * 持续失败则由下一轮对账（每分钟一次）自然重来。
      */
     private void executeReconciliation(MessageProducerRecord messageProducerRecord) {
+        Exception lastError = null;
         for (int attempt = 1; attempt <= MAX_RECONCILIATION_ATTEMPTS; attempt++) {
             try {
                 exceptionMessageHandler.handle(messageProducerRecord);
                 return;
             } catch (Exception e) {
+                lastError = e;
                 log.error("对账任务执行失败，第 {} 次重试 messageId : {}", attempt,
                         messageProducerRecord.getMessageId(), e);
             }
         }
+        // 重试用尽必须留下痕迹：以前这里直接返回，reconciliation_status 仍是 NO、retry_count 不动，
+        // 下一分钟立刻再捞同一条 —— 无限重投且没有任何计数能反映它。
+        markReconciliationAttemptFailed(messageProducerRecord, lastError);
+    }
+
+    /**
+     * 对账重试耗尽后的退避与转人工。
+     * <p>
+     * 用与 {@code handle()} 同一套"次数 + 下次时间"语义，让"定时扫描"和"对账"共享同一口径：
+     * 超过上限才转 RECONCILIATION_FAIL，否则只是把下一次尝试往后推。
+     */
+    private void markReconciliationAttemptFailed(MessageProducerRecord messageProducerRecord, Exception cause) {
+        try {
+            int nextAttempt = (Objects.isNull(messageProducerRecord.getRetryCount())
+                    ? 0 : messageProducerRecord.getRetryCount()) + MAX_RECONCILIATION_ATTEMPTS;
+            MessageProducerRecord update = new MessageProducerRecord();
+            update.setId(messageProducerRecord.getId());
+            update.setRetryCount(nextAttempt);
+            update.setMessageSendException(truncateException(cause));
+            if (nextAttempt >= MAX_RETRY_ATTEMPTS) {
+                update.setReconciliationStatus(ReconciliationStatus.RECONCILIATION_FAIL.getCode());
+                BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECONCILE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_DEAD);
+                log.error("消息对账重试用尽，转人工处理 messageId : {} attempts : {}",
+                        messageProducerRecord.getMessageId(), nextAttempt);
+            } else {
+                update.setNextRetryTime(DateUtils.addMinute(DateUtils.now(), BACKOFF_MINUTES));
+                BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECONCILE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_RETRY);
+            }
+            messageProducerRecordMapper.updateById(update);
+        } catch (Exception e) {
+            log.error("登记对账失败状态异常，需人工核对 messageId : {}",
+                    messageProducerRecord.getMessageId(), e);
+        }
+    }
+
+    private String truncateException(Exception cause) {
+        if (Objects.isNull(cause) || Objects.isNull(cause.getMessage())) {
+            return "reconcile_failed";
+        }
+        String message = cause.getMessage();
+        return message.length() <= 500 ? message : message.substring(0, 500);
     }
 
     /**
