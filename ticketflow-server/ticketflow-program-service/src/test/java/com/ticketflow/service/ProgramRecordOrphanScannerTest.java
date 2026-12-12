@@ -207,6 +207,8 @@ class ProgramRecordOrphanScannerTest {
         assertEquals(2, seats.size());
         assertTrue(seats.stream().allMatch(seat -> seat.getTicketCategoryId() == 6L));
         assertTrue(seats.stream().allMatch(seat -> seat.getProgramId() == PROGRAM_ID));
+        // 回收成功后必须把限购额度一并退回：座位回滚了但额度被吞，用户会被 50009 拒到 TTL 到期
+        verify(compensationService).rollbackAccountLimit(eq(USER_ID), eq(PROGRAM_ID), eq(2));
     }
 
     // ==================== 辅助 ====================

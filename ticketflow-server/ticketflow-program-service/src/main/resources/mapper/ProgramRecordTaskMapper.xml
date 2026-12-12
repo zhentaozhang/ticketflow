@@ -27,9 +27,27 @@
         </foreach>
     </insert>
 
+    <!--
+      注意：全局开了 mybatis-plus logic-delete-field=status，BaseMapper 的 delete/deleteBatchIds
+      都会被翻译成 UPDATE ... SET status=0，行仍在表里、表不会收缩。
+      数据治理要真正释放空间，必须走下面这条原生 DELETE。
+      只删 handle_status=2（已处理）的记录：未处理的必须留给对账任务。
+    -->
+    <delete id="purgeHandledBefore">
+        delete
+        from d_program_record_task
+        where handle_status = 2
+          and create_time &lt; #{cutoff}
+        limit #{batchSize}
+    </delete>
+
+    <!--
+      保留但禁止调用：它会把 handle_status=1（未处理）的对账证据一并删掉，
+      等于永久丢失"这笔订单还没对完账"的凭据。任何需要它的场景都应改成 purgeHandledBefore。
+    -->
     <delete id="relDelProgramRecordTask">
         delete
         from d_program_record_task
-        where handle_status in (1,2)
+        where handle_status = 2
     </delete>
 </mapper>

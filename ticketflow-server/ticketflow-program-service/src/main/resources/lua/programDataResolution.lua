@@ -83,6 +83,9 @@ if not order_number or order_number == '' or order_number == 'null' then
 end
 
 local owner_key = string.format(owner_key_template, program_id)
+-- 实际迁移的座位总数：0 表示「一个都没动」（例如座位已不属于本单），
+-- 调用方据此区分「回滚完成」与「回滚被跳过」，而不是把两种情形都当成功。
+local migrated_seat_count = 0
 local released_count_by_category = {}
 
 -- 逐个座位做 owner 校验；只有仍属于当前订单的座位才允许 LOCK -> NO_SOLD。
@@ -96,6 +99,13 @@ for _, add_seat_data in ipairs(add_seat_data_list) do
         local seat_json = seat_data_list[i + 1]
         local owner = redis.call('HGET', owner_key, seat_id)
         if owner == order_number then
+            -- 写回的座位 JSON 优先取锁定区的原始值：调用方可能只传了 id/票档（例如孤儿回收），
+            -- 用它覆盖 NO_SOLD 区会把 price/rowCode/colCode 抹成 null，座位回到可售池后
+            -- 选座页 NPE、下次下单 Lua 读到 seat_vo.price=nil 直接报错。这是一次不可逆的数据污染。
+            local existing_seat_json = redis.call('HGET', lock_hash_key, seat_id)
+            if existing_seat_json then
+                seat_json = existing_seat_json
+            end
             redis.call('HDEL', lock_hash_key, seat_id)
             redis.call('HDEL', owner_key, seat_id)
             local already_in_target = redis.call('HEXISTS', target_hash_key, seat_id)
@@ -104,6 +114,7 @@ for _, add_seat_data in ipairs(add_seat_data_list) do
                 table.insert(filtered_seat_data, seat_json)
                 local seat_object = cjson.decode(seat_json)
                 local category_key = tostring(seat_object.ticketCategoryId)
+                migrated_seat_count = migrated_seat_count + 1
                 released_count_by_category[category_key] =
                     (released_count_by_category[category_key] or 0) + 1
             end
@@ -127,4 +138,4 @@ for _, increase_data in ipairs(ticket_category_list) do
     end
 end
 
-return 1
+return migrated_seat_count

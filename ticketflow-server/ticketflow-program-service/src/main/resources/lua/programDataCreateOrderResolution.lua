@@ -64,6 +64,12 @@ if not order_number or order_number == '' or order_number == 'null' then
 	return string.format('{"%s": %d}', 'code', 40044)
 end
 
+-- 入参断言（脚本层自保）：Java 侧恒传 1，但脚本不能假设调用方永远正确。
+-- type != 1 时旧实现会跳过全部校验、直接执行第四/五阶段的扣减与迁座 —— 等于无校验扣库存。
+if type ~= 1 then
+	return string.format('{"%s": %d}', 'code', 40006)
+end
+
 -- 按票档聚合：同一票档在请求里出现多次时，先合并数量再校验/扣减。
 -- 旧实现直接遍历原始列表：重复票档会被扣两次库存，并在流水里生成两条同票档记录、
 -- 每条记录里挂同一批座位（N×N 重复），对账时座位集合与实际锁定集合对不上。
@@ -156,6 +162,12 @@ if (type == 1) then
 		local ticket_category_id = ticket_count.ticketCategoryId
 		local count = ticket_count.ticketCount
 
+		-- 数量必须是正整数：count <= 0 时旧实现会「校验通过」，随后 hincrby "-"..count
+		-- 变成给库存加数（负数取反），把一次异常请求变成白送库存。
+		if not count or count <= 0 then
+			return string.format('{"%s": %d}', 'code', 40006)
+		end
+
 		-- 从 Redis 获取当前票档余票。
 		local remain_number_str =
 			redis.call('hget',
@@ -167,11 +179,13 @@ if (type == 1) then
 		-- 数据把「已锁定但还没支付」的座位复活（DB 尚未扣减），这是超卖。
 		if not remain_number_str then
 			local lock_hash_key_for_remain = ticket_count.seatLockHashKey
-			if (redis.call('exists', ticket_remain_number_hash_key) == 0
-				and redis.call('exists', lock_hash_key_for_remain) == 0) then
+			if redis.call('exists', ticket_remain_number_hash_key) == 0 then
+				-- 余票 hash 整段不在：缓存过期/被重置/重建窗口，一律按「缓存未就绪」让调用方重建重试。
+				-- 旧实现在「锁定区还有座位」时会降级成 40010（票档不存在），
+				-- 而那恰恰是最需要重建的场景：调用方据此既不重建也不重试，直接给用户报「票档不存在」。
 				return string.format('{"%s": %d}', 'code', 40039)
 			end
-			-- 票档不存在（field 级缺失但 hash 还在），直接失败。
+			-- hash 还在、只有这个 field 缺失：票档确实不存在。
 			return string.format('{"%s": %d}', 'code', 40010)
 		end
 

@@ -84,7 +84,7 @@ class ProgramOrderServiceTest {
                 programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
                 serviceLockTool);
         compensationService = new ProgramOrderCompensationService(
-                programCacheRollbackOperate, redisCache, programShowTimeService);
+                programCacheRollbackOperate, redisCache, programShowTimeService, meterRegistry);
         ProgramOrderMqService mqService = new ProgramOrderMqService(
                 createOrderSend, programService, redisCache, compensationService);
         recordService = new ProgramOrderRecordService(uidGenerator, programRecordTaskMapper);

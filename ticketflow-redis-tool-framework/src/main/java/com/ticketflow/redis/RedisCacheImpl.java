@@ -458,6 +458,13 @@ public class RedisCacheImpl implements RedisCache {
         redisTemplate.expire(redisKeyBuild.getRelKey(), seconds, TimeUnit.SECONDS);
     }
 
+    @Override
+    public long ttlSeconds(RedisKeyBuild redisKeyBuild) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        Long ttl = redisTemplate.getExpire(redisKeyBuild.getRelKey(), TimeUnit.SECONDS);
+        return ttl == null ? -2L : ttl;
+    }
+
     private Long removeByParsedEquality(String key, Object value, long count) {
         List<String> rawValues = redisTemplate.opsForList().range(key, 0, -1);
         if (CacheUtil.checkRedisListIsEmpty(rawValues)) {

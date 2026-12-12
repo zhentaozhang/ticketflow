@@ -295,6 +295,12 @@ public class ProgramOrderCacheService {
                     seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
                             RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
                             programId, ticketCategoryId).getRelKey());
+                    // 购票人数量必须覆盖座位数：上游校验（ProgramOrderCreateParamCheckHandler）已拦，
+                    // 这里再兜一层并抛业务码 —— 越界在这里表现为 IndexOutOfBoundsException(500)，
+                    // 而此时 Lua 还没执行、库存未扣，是最便宜的失败点。
+                    if (ticketUserIdList.size() < matchedSeats.size()) {
+                        throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
+                    }
                     List<LuaSeat> matchedSeatList = new ArrayList<>(matchedSeats.size());
                     for (int i = 0; i < matchedSeats.size(); i++) {
                         SeatVo seatVo = matchedSeats.get(i);

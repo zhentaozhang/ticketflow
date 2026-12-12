@@ -440,18 +440,32 @@ public class ProgramInventoryService {
         });
     }
 
+    /**
+     * 写座位归属（owner hash）。
+     * <p>
+     * TTL 只许补、不许改：owner hash 是节目级共享结构，一个节目的所有订单共用一张表。
+     * 以前每次锁座都无条件 EXPIRE 1800，等于每来一单就把整场演出的归属信息寿命重置成 30 分钟；
+     * 30 分钟后 owner 全部消失，之后任何取消/回滚/孤儿回收的 owner 校验都会失败，
+     * Redis 锁座再也释放不掉（压测里表现为关单后上千个锁座不收敛）。
+     * 正确做法：key 没有 TTL 时才补一次，已有 TTL（无论长短）一律不动。
+     */
     private void writeSeatOwnerAfterCommit(Long programId, Long orderNumber, List<Long> seatIdList) {
         if (CollectionUtil.isEmpty(seatIdList)) {
             return;
         }
         runAfterCommit(() -> {
             try {
+                RedisKeyBuild ownerKey = RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId);
                 Map<String, String> owners = seatIdList.stream()
                         .collect(Collectors.toMap(String::valueOf,
                                 ignored -> String.valueOf(orderNumber), (left, right) -> right));
-                redisCache.putHash(RedisKeyBuild.createRedisKey(
-                                RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId),
-                        owners, SEAT_OWNER_EXPIRE_SECONDS, TimeUnit.SECONDS);
+                // 单字段 putHash 是 HSET + EXPIRE 的原子脚本，会无条件刷新 TTL；
+                // 因此这里改用批量写（HSET 全量）后仅在没有 TTL 时补期。
+                redisCache.putHash(ownerKey, owners);
+                if (redisCache.ttlSeconds(ownerKey) < 0) {
+                    redisCache.expire(ownerKey, SEAT_OWNER_EXPIRE_SECONDS, TimeUnit.SECONDS);
+                }
             } catch (Exception e) {
                 log.error("锁座成功后写 Redis 座位归属失败 programId : {} orderNumber : {}",
                         programId, orderNumber, e);

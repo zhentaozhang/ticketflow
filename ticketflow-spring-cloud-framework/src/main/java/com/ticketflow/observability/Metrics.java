@@ -93,6 +93,15 @@ public final class Metrics {
     /** dry-run 只统计不执行 */
     public static final String RESULT_DRY_RUN = "dry_run";
     /**
+     * 下单失败后的 Redis 座位/余票回滚结果，tags：{@link #RESULT}。
+     * <p>
+     * 取值：{@link #RESULT_SUCCESS}（回滚了座位）、{@link #RESULT_SKIPPED}（座位已不属于本单，
+     * 一个都没迁移）、{@link #RESULT_ERROR}（回滚失败并已写 DISCARD_ORDER 等待对账）。
+     * 缺这个指标时，"Lua 扣了但回滚没生效"在生产上完全静默。
+     */
+    public static final String ROLLBACK_TOTAL = "ticketflow_order_rollback_total";
+
+    /**
      * 治理动作实际只做了逻辑删除（status=0，行仍在表里、磁盘不释放）。
      * <p>
      * 全局开了 logic-delete-field 之后，deleteBatchIds 全部翻译成 UPDATE。

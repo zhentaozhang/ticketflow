@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -39,8 +40,15 @@ public class ProgramQpsMeter {
 
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
-    /** programId → 本窗口累计请求数。 */
-    private final Map<Long, LongAdder> windowCounts = new ConcurrentHashMap<>();
+    /**
+     * programId → 本窗口累计请求数。
+     * <p>
+     * 用"整表交换"而不是"快照后 clear"：快照与清空之间到达的 increment 会被写进已快照的旧 map
+     * 随后被清掉，15 秒窗口系统性少计。这里先用原子引用换出一个空 map，
+     * 之后再到达的写入自然落到新窗口，不丢任何一次计数。
+     */
+    private final AtomicReference<Map<Long, LongAdder>> windowCounts =
+            new AtomicReference<>(new ConcurrentHashMap<>());
 
     private volatile long windowStartMillis = System.currentTimeMillis();
 
@@ -55,7 +63,7 @@ public class ProgramQpsMeter {
         if (programId == null) {
             return;
         }
-        windowCounts.computeIfAbsent(programId, ignored -> new LongAdder()).increment();
+        windowCounts.get().computeIfAbsent(programId, ignored -> new LongAdder()).increment();
     }
 
     /**
@@ -71,8 +79,8 @@ public class ProgramQpsMeter {
         long elapsedMillis = Math.max(1L, now - windowStartMillis);
         windowStartMillis = now;
 
-        Map<Long, LongAdder> snapshot = new ConcurrentHashMap<>(windowCounts);
-        windowCounts.clear();
+        // 原子换出整张窗口表：换出之后到达的计数进入新表，不会像"快照后 clear"那样被丢掉
+        Map<Long, LongAdder> snapshot = windowCounts.getAndSet(new ConcurrentHashMap<>());
         if (snapshot.isEmpty()) {
             return;
         }
@@ -88,9 +96,12 @@ public class ProgramQpsMeter {
         for (int i = 0; i < entries.size(); i++) {
             long count = entries.get(i).getValue().sum();
             if (i < TOP_N) {
-                // 直接以"本窗口的速率"作为增量：counter 单调递增，下游用 rate() 得到的仍是 QPS
+                // 标签用「位次」而不是真实 programId：真实 id 是无界标签，
+                // 每个出现过的节目都会永久注册一个 meter（registry 只增不减），
+                // 一天下来时间线可达数千条——这正是本类注释要避免的基数爆炸。
+                // 具体是哪个节目由日志给出（见下），定位能力不丢。
                 registry.counter(Metrics.PROGRAM_SLOT_QPS,
-                        Metrics.PROGRAM, String.valueOf(entries.get(i).getKey())).increment(count);
+                        Metrics.PROGRAM, "top" + (i + 1)).increment(count);
             } else {
                 otherCount += count;
             }
@@ -99,7 +110,15 @@ public class ProgramQpsMeter {
             registry.counter(Metrics.PROGRAM_SLOT_QPS,
                     Metrics.PROGRAM, Metrics.PROGRAM_OTHER).increment(otherCount);
         }
-        log.debug("节目 QPS 窗口结算 windowSeconds : {} programs : {} otherCount : {}",
-                seconds, entries.size(), otherCount);
+        // 位次标签不带 id，具体热点节目必须在日志里落一次（限 top-N，避免日志放大）
+        StringBuilder topPrograms = new StringBuilder();
+        for (int i = 0; i < Math.min(TOP_N, entries.size()); i++) {
+            if (topPrograms.length() > 0) {
+                topPrograms.append(',');
+            }
+            topPrograms.append(entries.get(i).getKey()).append(':').append(entries.get(i).getValue().sum());
+        }
+        log.info("节目 QPS 窗口结算 windowSeconds : {} programs : {} otherCount : {} topPrograms : {}",
+                seconds, entries.size(), otherCount, topPrograms);
     }
 }

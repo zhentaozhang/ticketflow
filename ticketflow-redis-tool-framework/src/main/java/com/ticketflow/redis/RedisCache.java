@@ -343,6 +343,18 @@ public interface RedisCache {
     void expire(RedisKeyBuild redisKeyBuild, long ttl, TimeUnit timeUnit);
 
     /**
+     * 读取 key 的剩余存活时间（秒）。
+     * <p>
+     * 返回值语义与 Redis TTL 命令一致：{@code -2} key 不存在，{@code -1} 存在但没有过期时间。
+     * 用途：判断「这个 key 是不是刚创建」——派生 Hash 的写点需要"新建时补 TTL，已有 TTL 一律不延长"，
+     * 否则每次写入都会把整段 Hash 的寿命重置成固定值，长周期演出的数据会提前过期。
+     *
+     * @param redisKeyBuild key
+     * @return 剩余秒数；-1 表示无过期时间；-2 表示 key 不存在
+     */
+    long ttlSeconds(RedisKeyBuild redisKeyBuild);
+
+    /**
      * 执行 Lua 脚本。
      * <p>
      * 调用方只需要「跑这段脚本、拿返回值」，不需要底层 RedisTemplate：

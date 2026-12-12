@@ -83,18 +83,15 @@ public class ProgramRecordTaskService {
     public int purgeHandledBefore(java.util.Date cutoff, int batchSize) {
         int size = Math.max(1, batchSize);
         int deleted = 0;
+        // 用原生 DELETE 而不是 deleteBatchIds：全局逻辑删除会把后者翻译成 UPDATE status=0，
+        // "清理了 N 行"只是假象，表会一直长。原生 DELETE 一次一批，避免长事务与大 IN。
         while (true) {
-            List<ProgramRecordTask> batch = programRecordTaskMapper.selectList(
-                    Wrappers.lambdaQuery(ProgramRecordTask.class)
-                            .eq(ProgramRecordTask::getHandleStatus, HANDLE_STATUS_YES)
-                            .lt(ProgramRecordTask::getCreateTime, cutoff)
-                            .last("limit " + size));
-            if (CollectionUtil.isEmpty(batch)) {
+            int affected = programRecordTaskMapper.purgeHandledBefore(cutoff, size);
+            if (affected <= 0) {
                 return deleted;
             }
-            programRecordTaskMapper.deleteBatchIds(batch.stream().map(ProgramRecordTask::getId).toList());
-            deleted += batch.size();
-            if (batch.size() < size) {
+            deleted += affected;
+            if (affected < size) {
                 return deleted;
             }
         }

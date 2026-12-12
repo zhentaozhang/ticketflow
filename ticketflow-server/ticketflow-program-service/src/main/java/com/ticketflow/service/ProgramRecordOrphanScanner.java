@@ -221,6 +221,11 @@ public class ProgramRecordOrphanScanner {
             compensationService.rollbackProgramCache(
                     candidate.getProgramId(), candidate.getOrderNumber(),
                     toSeatVoList(candidate), com.ticketflow.enums.OrderStatus.CANCEL);
+            // 限购计数是本单在 Lua 里加上的，回收座位时必须一并退回：
+            // 否则用户额度会在 ACCOUNT_ORDER_COUNT 的 TTL 内被永久占用，重复下单被 50009 拒。
+            compensationService.rollbackAccountLimit(candidate.getUserId(), candidate.getProgramId(),
+                    candidate.getTicketCategorySeats().stream()
+                            .mapToInt(seats -> seats.getSeatIds().size()).sum());
             // 回滚成功才删流水：删早了就没法重试，删晚了会在下一轮被当成新孤儿重复处理
             redisCache.delForHash(recordKey, candidate.getIdentifierId());
             BusinessMetrics.increment(meterRegistry, Metrics.ORPHAN_RECLAIM_TOTAL,

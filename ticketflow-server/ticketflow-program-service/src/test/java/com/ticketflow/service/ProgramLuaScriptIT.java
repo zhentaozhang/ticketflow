@@ -309,6 +309,119 @@ class ProgramLuaScriptIT {
                 "重复回滚不能把余票补成 21");
     }
 
+    @Test
+    @DisplayName("票数为 0 或负数：返回 40006，且不产生任何写入")
+    void nonPositiveCountRejected() {
+        JSONArray zeroList = new JSONArray();
+        JSONObject zero = new JSONObject();
+        zero.put("ticketCategoryId", Long.parseLong(TICKET_CATEGORY_ID));
+        zero.put("ticketCount", 0);
+        zero.put("programTicketRemainNumberHashKey", remainKey);
+        zero.put("seatLockHashKey", lockKey);
+        zeroList.add(zero);
+
+        String result = evalCreateOrder(zeroList, new JSONArray(), 5);
+
+        assertEquals(40006, code(result), "count<=0 必须被脚本拦住，否则 hincrby 会把库存加成 21；实际: " + result);
+        assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
+        assertNotNull(redis.opsForHash().get(noSoldKey, "1"), "校验失败不能迁移座位");
+    }
+
+    @Test
+    @DisplayName("余票 hash 整段缺失但锁定区仍有座位：返回 40039 让调用方重建，而不是 40010")
+    void remainHashMissingWithLockedSeatsReturnsCacheNotReady() {
+        redis.delete(remainKey);
+        redis.opsForHash().put(lockKey, "9", seatJson(9L, 1, 9, 199, 2));
+
+        String result = createOrder(new long[]{1L}, 1, 5, "199");
+
+        assertEquals(40039, code(result),
+                "锁定区还有座位时余票 hash 缺失属于缓存重建窗口，必须按 40039 让调用方重建；实际: " + result);
+    }
+
+    @Test
+    @DisplayName("回滚时调用方只传降级座位 JSON：写回未售区仍保留价格与排号")
+    void rollbackKeepsOriginalSeatJsonFromLockHash() {
+        assertEquals(0, code(createOrder(new long[]{1L}, 1, 5, "199")));
+        String lockedJson = (String) redis.opsForHash().get(lockKey, "1");
+        assertNotNull(lockedJson);
+
+        // 模拟孤儿回收：调用方只给 id + 票档，没有 price/rowCode/colCode
+        JSONObject degraded = new JSONObject();
+        degraded.put("id", "1");
+        degraded.put("programId", String.valueOf(PROGRAM_ID));
+        degraded.put("ticketCategoryId", TICKET_CATEGORY_ID);
+        degraded.put("sellStatus", 1);
+
+        List<String> keys = new ArrayList<>();
+        keys.add("2");
+        keys.add(PREFIX + "owner:%s");
+        keys.add(String.valueOf(PROGRAM_ID));
+
+        JSONArray categoryList = new JSONArray();
+        JSONObject category = new JSONObject();
+        category.put("programTicketRemainNumberHashKey", remainKey);
+        category.put("ticketCategoryId", TICKET_CATEGORY_ID);
+        category.put("count", 1);
+        categoryList.add(category);
+
+        JSONArray addSeatArray = new JSONArray();
+        JSONObject addSeat = new JSONObject();
+        addSeat.put("seatHashKeyAdd", noSoldKey);
+        addSeat.put("lockHashKey", lockKey);
+        List<String> seatDataList = new ArrayList<>();
+        seatDataList.add("1");
+        seatDataList.add(degraded.toJSONString());
+        addSeat.put("seatDataList", seatDataList);
+        addSeatArray.add(addSeat);
+
+        String[] args = new String[]{
+                categoryList.toJSONString(), new JSONArray().toJSONString(), addSeatArray.toJSONString(),
+                "1800", ORDER_NUMBER, versionKeyTemplate
+        };
+        Long migrated = redis.execute(rollbackScript, keys, (Object[]) args);
+
+        assertEquals(1L, migrated, "回滚应报告实际迁移座位数");
+        JSONObject back = JSON.parseObject((String) redis.opsForHash().get(noSoldKey, "1"));
+        assertEquals(199, back.getIntValue("price"), "写回未售区的座位必须保留价格，否则选座页会 NPE");
+        assertNotNull(back.getString("rowCode"), "写回未 Sold 区的座位必须保留排号");
+    }
+
+    @Test
+    @DisplayName("回滚一个座位都没迁移时返回 0，供调用方区分「跳过」与「成功」")
+    void rollbackReportsZeroWhenNothingMigrated() {
+        // 未下单，owner 为空：所有座位都会被跳过
+        List<String> keys = new ArrayList<>();
+        keys.add("2");
+        keys.add(PREFIX + "owner:%s");
+        keys.add(String.valueOf(PROGRAM_ID));
+
+        JSONArray categoryList = new JSONArray();
+        JSONObject category = new JSONObject();
+        category.put("programTicketRemainNumberHashKey", remainKey);
+        category.put("ticketCategoryId", TICKET_CATEGORY_ID);
+        category.put("count", 1);
+        categoryList.add(category);
+
+        JSONArray addSeatArray = new JSONArray();
+        JSONObject addSeat = new JSONObject();
+        addSeat.put("seatHashKeyAdd", noSoldKey);
+        addSeat.put("lockHashKey", lockKey);
+        List<String> seatDataList = new ArrayList<>();
+        seatDataList.add("1");
+        seatDataList.add(seatJson(1L, 1, 1, 199, 2));
+        addSeat.put("seatDataList", seatDataList);
+        addSeatArray.add(addSeat);
+
+        String[] args = new String[]{
+                categoryList.toJSONString(), new JSONArray().toJSONString(), addSeatArray.toJSONString(),
+                "1800", ORDER_NUMBER, versionKeyTemplate
+        };
+        Long migrated = redis.execute(rollbackScript, keys, (Object[]) args);
+
+        assertEquals(0L, migrated, "没有任何座位属于本单时必须返回 0，而不是 1");
+        assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID), "跳过时不得回补余票");
+    }
     // ==================== 辅助 ====================
 
     /** 标准成功路径：余票 20、限购 5、历史计数 0。 */

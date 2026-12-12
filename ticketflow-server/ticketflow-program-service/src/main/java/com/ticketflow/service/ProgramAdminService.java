@@ -82,9 +82,12 @@ public class ProgramAdminService {
     @Transactional(rollbackFor = Exception.class)
     public boolean publish(Long programId, boolean published) {
         requireId(programId);
+        // 上下架必须同时写 programStatus：搜索索引的判据是 programStatus（isOnSale），
+        // 只写 status（逻辑删除列）会让下架节目继续留在索引里——"下架了却还能搜到/点进去"。
         int rows = programMapper.update(null, Wrappers.lambdaUpdate(Program.class)
                 .eq(Program::getId, programId)
-                .set(Program::getStatus, published ? 1 : 0));
+                .set(Program::getStatus, published ? 1 : 0)
+                .set(Program::getProgramStatus, published ? 1 : 0));
         if (rows <= 0) {
             throw new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST);
         }

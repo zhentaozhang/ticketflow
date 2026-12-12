@@ -13,11 +13,16 @@ import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.entity.ProgramShowTime;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.DiscardOrderReason;
+import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.util.CacheTtlUtil;
 import com.ticketflow.vo.SeatVo;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +56,7 @@ public class ProgramOrderCompensationService {
     private final ProgramCacheRollbackOperate programCacheRollbackOperate;
     private final RedisCache redisCache;
     private final ProgramShowTimeService programShowTimeService;
+    private final MeterRegistry meterRegistry;
 
     public void rollbackAfterPostDeductFailure(ProgramOrderCreateDto programOrderCreateDto,
                                                 List<SeatVo> purchaseSeatList,
@@ -65,9 +71,51 @@ public class ProgramOrderCompensationService {
             rollbackAccountLimit(programOrderCreateDto.getUserId(), programOrderCreateDto.getProgramId(),
                     purchaseSeatList.size());
         } catch (Exception rollbackEx) {
+            // 回滚失败必须升级为可对账的留痕：只打日志等于「座位永锁 + 余票已扣」无人负责。
+            // 这里刻意不构造 OrderCreateMq —— order-service 的补偿路径需要完整 MQ，缺字段会被误判成脏数据；
+            // 改为写一条只带定位信息的 DISCARD 记录，由对账任务按节目重试回滚。
             log.error("下单 Lua 扣减后回滚失败 需人工处理 programId : {} userId : {} seatIds : {}",
                     programOrderCreateDto.getProgramId(), programOrderCreateDto.getUserId(),
                     purchaseSeatList.stream().map(SeatVo::getId).toList(), rollbackEx);
+            writeRollbackFailureMarker(programOrderCreateDto.getProgramId(), orderNumber,
+                    programOrderCreateDto.getUserId(), purchaseSeatList, rollbackEx);
+        }
+    }
+
+    /**
+     * 回滚失败留痕：写进 DISCARD_ORDER（与 consumer 侧丢弃共用同一条对账通道），
+     * 由 ReconciliationTask 按节目重试 Redis 回滚。
+     * <p>
+     * 记录里带 orderNumber / seatIds / userId，足以让对账任务重放 rollbackProgramCache。
+     */
+    private void writeRollbackFailureMarker(Long programId, Long orderNumber, Long userId,
+                                            List<SeatVo> seatVoList, Exception cause) {
+        try {
+            RedisKeyBuild discardKey = RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId);
+            OrderCreateMq mq = new OrderCreateMq();
+            mq.setOrderNumber(orderNumber);
+            mq.setProgramId(programId);
+            mq.setUserId(userId);
+            mq.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+            mq.setOrderTicketUserCreateDtoList(seatVoList.stream().map(seat -> {
+                OrderTicketUserCreateDto dto = new OrderTicketUserCreateDto();
+                dto.setSeatId(seat.getId());
+                dto.setTicketCategoryId(seat.getTicketCategoryId());
+                dto.setTicketUserId(seat.getTicketUserId());
+                dto.setUserId(userId);
+                dto.setProgramId(programId);
+                dto.setOrderNumber(orderNumber);
+                return dto;
+            }).toList());
+            DiscardOrder discardOrder = new DiscardOrder(mq, DiscardOrderReason.ROLLBACK_FAIL.getCode(),
+                    cause == null ? "rollback_failed" : String.valueOf(cause.getMessage()));
+            redisCache.rightPushForList(discardKey, discardOrder);
+            redisCache.expire(discardKey, 7, TimeUnit.DAYS);
+            markProgramReconciliationDirty(programId);
+            log.error("已写入 DISCARD_ORDER 等待对账重试回滚 programId : {} orderNumber : {}", programId, orderNumber);
+        } catch (Exception writeException) {
+            log.error("写入回滚失败留痕失败，需紧急人工处理 programId : {} orderNumber : {} seatIds : {}",
+                    programId, orderNumber, seatVoList.stream().map(SeatVo::getId).toList(), writeException);
         }
     }
 
@@ -204,7 +252,22 @@ public class ProgramOrderCompensationService {
         data[3] = String.valueOf(resolveProgramHashExpireSeconds(programId));
         data[4] = String.valueOf(orderNumber);
         data[5] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
-        programCacheRollbackOperate.programCacheOperate(keys, data);
+        long migrated = programCacheRollbackOperate.programCacheOperate(keys, data);
+        if (migrated < 0) {
+            throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY.getCode(),
+                    "座位回滚脚本未执行（脚本缺失或返回异常），保留待对账");
+        }
+        if (migrated == 0) {
+            // 一个座位都没迁移：座位已不属于本单（owner 被覆盖/已释放），或缓存整段缺失。
+            // 这不是错误，但必须留痕，避免"以为回滚了、其实什么都没做"。
+            log.warn("座位回滚未迁移任何座位（owner 不匹配或缓存缺失）programId : {} orderNumber : {}",
+                    programId, orderNumber);
+            BusinessMetrics.increment(meterRegistry, Metrics.ROLLBACK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SKIPPED);
+        } else {
+            BusinessMetrics.increment(meterRegistry, Metrics.ROLLBACK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SUCCESS);
+        }
     }
 
     private LuaSeat toLuaSeat(SeatVo seatVo, Long programId) {

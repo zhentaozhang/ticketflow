@@ -122,8 +122,13 @@ public class ProgramOrderMqService {
                     compensationService.rollbackAccountLimit(
                             orderCreateMq.getUserId(), orderCreateMq.getProgramId(), purchaseSeatVoList.size());
                 } else {
-                    log.info("创建订单kafka发送失败但座位已不在锁定状态 跳过回滚 orderNumber : {}",
+                    // 座位已经不在本单名下（缓存重建/被回收/已被别的流程处理），座位不能再动；
+                    // 但限购计数是本单在 Lua 里加上的，和座位归属无关 —— 不退就等于白吞用户额度
+                    // 直到 TTL 到期，用户重复下单会被 50009 拒。
+                    log.info("创建订单kafka发送失败但座位已不在锁定状态 只回退限购计数 orderNumber : {}",
                             orderCreateMq.getOrderNumber());
+                    compensationService.rollbackAccountLimit(
+                            orderCreateMq.getUserId(), orderCreateMq.getProgramId(), purchaseSeatVoList.size());
                 }
             } catch (Exception rollbackEx) {
                 log.error("创建订单kafka发送失败后回滚缓存异常 写入DISCARD_ORDER待对账 "
