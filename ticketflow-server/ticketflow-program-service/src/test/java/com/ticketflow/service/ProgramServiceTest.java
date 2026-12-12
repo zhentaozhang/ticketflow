@@ -265,75 +265,20 @@ class ProgramServiceTest {
         }
 
         @Test
-        void V1版本座位已售_抛异常() {
+        void 非V2版本直接拒绝() {
+            // V1（同步锁座）的策略实现已经不存在，没有任何路径能创建出 V1 订单。
+            // 以前非 V2 会静默走一条不校验 owner、不查锁座凭据的简化分支；
+            // 现在改成显式拒绝，让"版本对不上"当场暴露，而不是用另一套语义继续动座位。
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
+                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue())));
-            assertEquals(BaseCode.SEAT_SOLD.getCode(), ex.getCode());
-        }
-
-        @Test
-        void V1版本成功_置已售并扣库存() {
-            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
-            when(ticketCategoryMapper.reduceRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
-
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue()));
-
-            assertTrue(result);
-            verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
-            verify(ticketCategoryMapper).reduceRemainNumber(2L, TICKET_CATEGORY_ID, PROGRAM_ID);
-        }
-
-        @Test
-        void V1版本取消_置未售并归还库存() {
-            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()), seat(SEAT_ID_2, SellStatus.SOLD.getCode())));
-            when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
-
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue()));
-
-            assertTrue(result);
-            verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
-            verify(ticketCategoryMapper).increaseRemainNumber(2L, TICKET_CATEGORY_ID, PROGRAM_ID);
-        }
-
-        @Test
-        void V1版本取消_座位已处于未售状态时直接幂等成功且不重复还库存() {
-            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
-
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue()));
-
-            assertTrue(result);
-            verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));
-            verify(ticketCategoryMapper, never()).increaseRemainNumber(anyLong(), anyLong(), anyLong());
-        }
-
-        @Test
-        void V1版本支付_座位已处于已售状态时直接幂等成功且不重复扣库存() {
-            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()), seat(SEAT_ID_2, SellStatus.SOLD.getCode())));
-
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue()));
-
-            assertTrue(result);
+            assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), ex.getCode());
             verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));
             verify(ticketCategoryMapper, never()).reduceRemainNumber(anyLong(), anyLong(), anyLong());
         }
 
-        @Test
-        void V1版本库存更新失败_抛异常() {
-            when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
-                    .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
-            when(ticketCategoryMapper.reduceRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(0);
-
-            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue())));
-            assertEquals(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT.getCode(), ex.getCode());
-        }
 
         @Test
         void V2版本座位非锁定_抛异常() {
@@ -485,16 +430,16 @@ class ProgramServiceTest {
         }
 
         @Test
-        void 订单版本为空_不抛NPE_按非V2处理() {
+        void 订单版本为空_直接拒绝而不是按非V2处理() {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
-            when(ticketCategoryMapper.reduceRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
 
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), null));
-
-            // orderVersion=null 不应 NPE，按 V1（非 V2）语义处理
-            assertTrue(result);
-            verify(ticketCategoryMapper).reduceRemainNumber(2L, TICKET_CATEGORY_ID, PROGRAM_ID);
+            // orderVersion=null 以前会被当成"非 V2"走简化分支（不校验 owner、不查锁座凭据）。
+            // 一条丢了 orderVersion 的消息不该被"猜"成任何一套语义 —— 它现在是显式冲突。
+            TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), null)));
+            assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), ex.getCode());
+            verify(ticketCategoryMapper, never()).reduceRemainNumber(anyLong(), anyLong(), anyLong());
         }
     }
 

@@ -28,7 +28,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Date;
 import java.util.Collections;
@@ -97,12 +96,6 @@ public class OrderProgramSyncService {
     private final RedisCache redisCache;
     private final OrderProgramCacheReverseService orderProgramCacheReverseService;
     private final MeterRegistry meterRegistry;
-    /**
-     * 标记收尾（新表 + 旧列）必须在同一个事务里提交：
-     * 两次独立 UPDATE 时第二个失败会让旧列永久停在 1，而差异扫描只查 program_sync_status=0，
-     * 数据治理又要求 program_sync_status in (0,2) —— 这批订单会永远既不重试也不归档。
-     */
-    private final TransactionTemplate transactionTemplate;
     /**
      * 事务提交后的第一次推送（由 {@code OrderService.updateOrderRelatedData} 的 afterCommit 调用）。
      * <p>
@@ -519,12 +512,7 @@ public class OrderProgramSyncService {
 
     private void markDone(Long orderNumber) {
         try {
-            // 新表与旧列必须同一事务：分开提交时第二个失败会让旧列永久停在 1，
-            // 而差异扫描只认 program_sync_status=0、数据治理只归档 (0,2) —— 这批订单会永远悬空。
-            transactionTemplate.executeWithoutResult(status -> {
-                orderProgramSyncMapper.markDone(orderNumber);
-                orderProgramSyncMapper.markLegacyDone(orderNumber);
-            });
+            orderProgramSyncMapper.markDone(orderNumber);
         } catch (Exception e) {
             // 标记失败会让这条被重复推进：节目服务对重复推送是幂等的，可以接受
             log.error("标记节目数据已同步失败（下轮可能重复推进，节目服务侧幂等）orderNumber : {}", orderNumber, e);
@@ -540,10 +528,7 @@ public class OrderProgramSyncService {
         String error = truncate(reason);
         if (attemptedTimes >= MAX_ATTEMPTS) {
             try {
-                transactionTemplate.executeWithoutResult(status -> {
-                    orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, error);
-                    orderProgramSyncMapper.markLegacyDead(orderNumber, attemptedTimes, error);
-                });
+                orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, error);
             } catch (Exception e) {
                 log.error("标记节目数据同步死信失败 orderNumber : {}", orderNumber, e);
             }
@@ -554,10 +539,7 @@ public class OrderProgramSyncService {
         }
         Date nextTime = DateUtils.addSecond(DateUtils.now(), (int) backoffSeconds(attemptedTimes));
         try {
-            transactionTemplate.executeWithoutResult(status -> {
-                orderProgramSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
-                orderProgramSyncMapper.markLegacyRetry(orderNumber, attemptedTimes, nextTime, error);
-            });
+            orderProgramSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
         } catch (Exception e) {
             log.error("登记节目数据同步重试失败 orderNumber : {}", orderNumber, e);
         }

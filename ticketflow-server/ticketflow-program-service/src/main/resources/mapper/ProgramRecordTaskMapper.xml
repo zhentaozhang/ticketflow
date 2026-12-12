@@ -45,14 +45,4 @@
             #{id}
         </foreach>
     </delete>
-
-    <!--
-      保留但禁止调用：它会把 handle_status=1（未处理）的对账证据一并删掉，
-      等于永久丢失"这笔订单还没对完账"的凭据。任何需要它的场景都应改成 purgeByIds（先筛 id 再删）。
-    -->
-    <delete id="relDelProgramRecordTask">
-        delete
-        from d_program_record_task
-        where handle_status = 2
-    </delete>
 </mapper>

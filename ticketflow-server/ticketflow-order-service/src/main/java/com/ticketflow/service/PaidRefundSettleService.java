@@ -101,7 +101,6 @@ public class PaidRefundSettleService {
         payload.setOrderStatus(OrderStatus.REFUND.getCode());
         String payloadJson = JSON.toJSONString(payload);
         orderProgramSyncMapper.enqueue(order.getOrderNumber(), now, payloadJson);
-        orderProgramSyncMapper.updateLegacyEnqueue(order.getOrderNumber(), now, payloadJson);
 
         Runnable afterCommit = () -> {
             try {

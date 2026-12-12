@@ -25,7 +25,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -43,7 +42,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -95,17 +93,10 @@ class OrderProgramSyncServiceTest {
         redisCache = mock(RedisCache.class);
         orderProgramCacheReverseService = mock(OrderProgramCacheReverseService.class);
         meterRegistry = new SimpleMeterRegistry();
-        // 标记收尾现在走 TransactionTemplate 保证「新表 + 旧列」同事务提交。
         // 单测里没有事务管理器，用直通实现（有事务时执行、无事务时也执行）——
-        // 这里测的是"两条 UPDATE 是否都会被调用"，事务边界由集成测试保证。
-        TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
-        doAnswer(invocation -> {
-            java.util.function.Consumer<Object> action = invocation.getArgument(0);
-            action.accept(null);
-            return null;
-        }).when(transactionTemplate).executeWithoutResult(any());
+        // outbox 单表之后每条收尾只有一条 UPDATE，不再需要事务模板。
         orderProgramSyncService = new OrderProgramSyncService(orderProgramSyncMapper, orderMapper, programClient, redisCache,
-                orderProgramCacheReverseService, meterRegistry, transactionTemplate);
+                orderProgramCacheReverseService, meterRegistry);
     }
 
     private ProgramSyncPayload buildPayload(Integer sellStatus) {

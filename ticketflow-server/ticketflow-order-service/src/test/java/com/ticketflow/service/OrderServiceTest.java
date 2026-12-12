@@ -730,7 +730,6 @@ class OrderServiceTest {
         verify(programClient, never()).operateProgramData(any());
         // V1 也走 outbox：延迟消息只有一次机会，失败会让节目 DB 永久停在旧状态
         verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
-        verify(orderProgramSyncMapper).updateLegacyEnqueue(eq(ORDER_NUMBER), any(), anyString());
         verify(orderProgramSyncService).flushAfterCommit(any());
     }
 
@@ -754,7 +753,6 @@ class OrderServiceTest {
         // 入队在事务内：状态 CAS 与"留下待同步记录"要么同时成立，要么都不成立
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
         verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
-        verify(orderProgramSyncMapper).updateLegacyEnqueue(eq(ORDER_NUMBER), any(), anyString());
         ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);
         assertEquals(PROGRAM_ID, enqueuedPayload.getProgramId());
         assertEquals(ORDER_NUMBER, enqueuedPayload.getOrderNumber());

@@ -203,8 +203,6 @@ public class OrderLifecycleService {
             String payloadJson = JSON.toJSONString(programSyncPayload);
             Date syncTime = DateUtils.now();
             orderProgramSyncMapper.enqueue(order.getOrderNumber(), syncTime, payloadJson);
-            // 迁移期双写旧列：旧版本实例和 selectTerminalWithoutSync 仍会读取它们。
-            orderProgramSyncMapper.updateLegacyEnqueue(order.getOrderNumber(), syncTime, payloadJson);
         } else {
             programSyncPayload = null;
         }

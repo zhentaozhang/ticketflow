@@ -29,14 +29,4 @@ public interface ProgramRecordTaskMapper extends BaseMapper<ProgramRecordTask> {
      * @return 实际删除行数
      */
     int purgeByIds(@Param("ids") java.util.List<Long> ids);
-
-    /**
-     * 历史方法，仅处理 handle_status=2（已处理）的记录。
-     * <p>
-     * 之前它是 {@code handle_status in (1,2)}，会把"还没对完账"的证据一起删掉；
-     * 现在没有调用方，保留签名只为兼容；新代码请走 {@code purgeByIds}（配合调用方的条件筛选）。
-     *
-     * @return 结果
-     * */
-    Integer relDelProgramRecordTask();
 }

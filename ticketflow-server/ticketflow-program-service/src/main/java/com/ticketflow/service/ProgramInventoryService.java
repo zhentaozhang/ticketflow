@@ -185,8 +185,14 @@ public class ProgramInventoryService {
                 throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
             }
         }
-        boolean v2Order = ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion);
-        OrderLockRecord lockRecord = v2Order && orderNumber != null
+        // 只支持 V2。V1 曾是"同步锁座"的历史链路，对应的策略实现已经不存在（strategy/impl 下只有 V2），
+        // 也就没有任何路径能创建出 V1 订单。以前这里用 if/else 分流：非 V2 就走一条不查锁座凭据、
+        // 不校验 owner 的简化分支——那条分支现在不可达，却会在 orderVersion 传空/传错时被静默命中，
+        // 把"版本对不上"变成"用另一套语义继续操作座位"。改成显式拒绝，让错配当场暴露。
+        if (!ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion)) {
+            throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+        }
+        OrderLockRecord lockRecord = orderNumber != null
                 ? findOrderLockRecord(programOperateDataDto.getProgramId(), orderNumber)
                 : null;
         boolean refunding = false;
@@ -214,8 +220,8 @@ public class ProgramInventoryService {
                     || (operateStatus == null && inferredRefund));
         } else if (!targetSold && Objects.equals(operateStatus, OrderStatus.REFUND)) {
             refunding = true;
-        } else if (v2Order && orderNumber != null) {
-            log.warn("节目数据操作缺少订单锁座记录，按历史数据继续 programId : {} orderNumber : {} targetSellStatus : {}",
+        } else if (orderNumber != null) {
+            log.warn("节目数据操作缺少订单锁座记录，继续按座位当前状态收敛 programId : {} orderNumber : {} targetSellStatus : {}",
                     programOperateDataDto.getProgramId(), orderNumber, targetSellStatus);
         }
 
@@ -235,84 +241,52 @@ public class ProgramInventoryService {
         // 已经生效过的重复消息必须幂等成功，不能被归属校验拦成冲突。
         assertSeatOwnerMatches(seatList, orderNumber);
 
-        if (!ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion)) {
-            boolean toSold = Objects.equals(programOperateDataDto.getSellStatus(), SellStatus.SOLD.getCode());
-            for (Seat seat : seatList) {
-                if (toSold && Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())) {
-                    throw new TicketFlowFrameException(BaseCode.SEAT_SOLD);
-                }
-            }
-            Seat updateSeat = new Seat();
-            updateSeat.setSellStatus(toSold ? SellStatus.SOLD.getCode() : SellStatus.NO_SOLD.getCode());
-            if (toSold) {
-                updateSeat.setLockOrderNumber(orderNumber);
-                seatMapper.update(updateSeat, Wrappers.lambdaUpdate(Seat.class)
-                        .eq(Seat::getProgramId, programOperateDataDto.getProgramId())
-                        .in(Seat::getId, seatIdList));
-            } else {
-                releaseSeatsWithOwnerCas(programOperateDataDto.getProgramId(), seatList, orderNumber);
-            }
-            if (toSold) {
-                for (TicketCategoryCountDto ticketCategoryCountDto
-                        : programOperateDataDto.getTicketCategoryCountDtoList()) {
-                    int affected = ticketCategoryMapper.reduceRemainNumber(
-                            ticketCategoryCountDto.getCount(),
-                            ticketCategoryCountDto.getTicketCategoryId(),
-                            programOperateDataDto.getProgramId());
-                    if (affected <= 0) {
-                        throw new TicketFlowFrameException(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT);
-                    }
-                }
-            } else {
-                restoreRemainNumber(programOperateDataDto, seatList);
-            }
-        } else {
-            if (!targetSold && lockRecord == null) {
-                refunding = Objects.equals(operateStatus, OrderStatus.REFUND)
-                        || (operateStatus == null && seatList.stream()
-                        .anyMatch(seat -> Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())));
-            }
-            for (Seat seat : seatList) {
-                if (targetSold) {
-                    if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())) {
-                        throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_LOCK);
-                    }
-                    continue;
-                }
-                if (refunding) {
-                    if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
-                            && !Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())
-                            && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
-                        throw new TicketFlowFrameException(
-                                BaseCode.SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD);
-                    }
-                } else if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
-                        && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+        // 没有锁座凭据时，只能靠 orderStatus 判方向；orderStatus 缺失才退回按座位当前状态推断。
+        if (!targetSold && lockRecord == null) {
+            refunding = Objects.equals(operateStatus, OrderStatus.REFUND)
+                    || (operateStatus == null && seatList.stream()
+                    .anyMatch(seat -> Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())));
+        }
+        for (Seat seat : seatList) {
+            if (targetSold) {
+                if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())) {
                     throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_LOCK);
                 }
+                continue;
             }
+            if (refunding) {
+                if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
+                        && !Objects.equals(seat.getSellStatus(), SellStatus.SOLD.getCode())
+                        && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+                    throw new TicketFlowFrameException(
+                            BaseCode.SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD);
+                }
+            } else if (!Objects.equals(seat.getSellStatus(), SellStatus.LOCK.getCode())
+                    && !Objects.equals(seat.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+                throw new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_LOCK);
+            }
+        }
 
-            Seat updateSeat = new Seat();
-            if (targetSold) {
-                updateSeat.setSellStatus(SellStatus.SOLD.getCode());
-                updateSeat.setLockOrderNumber(orderNumber);
-                LambdaUpdateWrapper<Seat> soldWrapper = Wrappers.lambdaUpdate(Seat.class)
-                        .eq(Seat::getProgramId, programOperateDataDto.getProgramId())
-                        .eq(Seat::getSellStatus, SellStatus.LOCK.getCode())
-                        .in(Seat::getId, seatIdList);
-                if (orderNumber != null) {
-                    // 兼容上线前没有 lock_order_number 的在途座位；有归属时必须仍是本单。
-                    soldWrapper.and(item -> item.eq(Seat::getLockOrderNumber, orderNumber)
-                            .or().isNull(Seat::getLockOrderNumber));
-                }
-                int soldRows = seatMapper.update(updateSeat, soldWrapper);
-                if (soldRows != seatIdList.size()) {
-                    throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
-                }
-            } else if (Objects.equals(programOperateDataDto.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
-                releaseSeatsWithOwnerCas(programOperateDataDto.getProgramId(), seatList, orderNumber);
-                restoreRemainNumber(programOperateDataDto, seatList);
+        Seat updateSeat = new Seat();
+        if (targetSold) {
+            updateSeat.setSellStatus(SellStatus.SOLD.getCode());
+            updateSeat.setLockOrderNumber(orderNumber);
+            LambdaUpdateWrapper<Seat> soldWrapper = Wrappers.lambdaUpdate(Seat.class)
+                    .eq(Seat::getProgramId, programOperateDataDto.getProgramId())
+                    .eq(Seat::getSellStatus, SellStatus.LOCK.getCode())
+                    .in(Seat::getId, seatIdList);
+            if (orderNumber != null) {
+                // 兼容上线前没有 lock_order_number 的在途座位；有归属时必须仍是本单。
+                soldWrapper.and(item -> item.eq(Seat::getLockOrderNumber, orderNumber)
+                        .or().isNull(Seat::getLockOrderNumber));
             }
+            int soldRows = seatMapper.update(updateSeat, soldWrapper);
+            if (soldRows != seatIdList.size()) {
+                throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
+            }
+        } else if (Objects.equals(programOperateDataDto.getSellStatus(), SellStatus.NO_SOLD.getCode())) {
+            releaseSeatsWithOwnerCas(programOperateDataDto.getProgramId(), seatList, orderNumber);
+            restoreRemainNumber(programOperateDataDto, seatList);
         }
         updateOrderLockRecordStatus(lockRecord, targetSellStatus);
         return true;

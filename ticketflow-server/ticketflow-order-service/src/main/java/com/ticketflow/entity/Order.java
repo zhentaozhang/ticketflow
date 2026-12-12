@@ -73,11 +73,6 @@ public class Order extends BaseTableData implements Serializable {
     private Integer orderVersion;
 
     /**
-     * 节目数据 outbox 状态：0 无需同步，1 待同步，2 已同步，3 死信。
-     */
-    private Integer programSyncStatus;
-
-    /**
      * 生成订单时间
      */
     private Date createOrderTime;

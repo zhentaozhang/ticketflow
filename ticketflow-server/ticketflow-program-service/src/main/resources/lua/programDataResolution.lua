@@ -49,31 +49,12 @@ local function bump_seat_version(ticket_category_id)
     apply_expire_if_absent(version_key, cache_expire_seconds)
 end
 
-if operate_status == 1 then
-    -- 兼容旧的“锁定”语义。当前下单锁座已经走 programDataCreateOrderResolution.lua，
-    -- 这里只保留给历史调用/测试，不承担新链路的归属校验。
-    for _, increase_data in ipairs(ticket_category_list) do
-        redis.call('HINCRBY', increase_data.programTicketRemainNumberHashKey,
-                increase_data.ticketCategoryId, increase_data.count)
-        apply_expire_if_absent(increase_data.programTicketRemainNumberHashKey, cache_expire_seconds)
-    end
-    for _, seat in pairs(del_seat_list) do
-        if seat.seatIdList and #seat.seatIdList > 0 then
-            redis.call('HDEL', seat.seatHashKeyDel, unpack(seat.seatIdList))
-        end
-    end
-    for _, seat in pairs(add_seat_data_list) do
-        if seat.seatDataList and #seat.seatDataList > 0 then
-            redis.call('HMSET', seat.seatHashKeyAdd, unpack(seat.seatDataList))
-            apply_expire_if_absent(seat.seatHashKeyAdd, cache_expire_seconds)
-        end
-    end
-    for _, increase_data in ipairs(ticket_category_list) do
-        bump_seat_version(increase_data.ticketCategoryId)
-    end
-    return 1
-end
-
+-- 只接受"取消回滚"一种操作（KEYS[1] == 2）。
+-- 历史上有过 operate_status == 1 的"重新锁定"分支：它绕过 owner 校验，直接按入参 HDEL/HMSET，
+-- 也无法回答"这些座位现在归谁"。下单锁座现在只有 programDataCreateOrderResolution.lua 一条路径，
+-- 生产侧三个调用方（MqService / CompensationService / OrphanScanner）全部传 CANCEL(2)，
+-- 该分支没有任何可达路径，已删除。传 1 或其他值一律返回 0（= 一个座位都没动），
+-- 调用方据此判"回滚被跳过"而不是"回滚成功"。
 if operate_status ~= 2 then
     return 0
 end

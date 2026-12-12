@@ -9,6 +9,7 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ReconciliationStatus;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderProgramMapper;
+import com.ticketflow.mapper.OrderProgramSyncMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
 import com.ticketflow.mapper.OrderTicketUserRecordMapper;
 import com.ticketflow.observability.BusinessMetrics;
@@ -65,6 +66,7 @@ public class DataRetentionTask {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
     private final OrderProgramMapper orderProgramMapper;
+    private final OrderProgramSyncMapper orderProgramSyncMapper;
     private final ServiceLockTool serviceLockTool;
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate transactionTemplate;
@@ -201,6 +203,25 @@ public class DataRetentionTask {
         if (batch.isEmpty()) {
             return;
         }
+        // 节目数据没收敛的订单不许归档：outbox 行还在、订单行却已不可见，那笔同步就没有归属可查。
+        // 原判据是 d_order.program_sync_status in (0,2)（旧列已删），改为查 outbox：
+        // 剔掉 sync_status in (1,3)（待同步 / 死信）的订单号。这一步必须按分片键 IN 精确路由，
+        // 放在 SQL 里做关联子查询会在 ShardingSphere 改写后变得不可控。
+        List<Long> candidateNumbers = batch.stream().map(Order::getOrderNumber).toList();
+        List<Long> unconverged = orderProgramSyncMapper.selectUnconverged(candidateNumbers);
+        if (!unconverged.isEmpty()) {
+            java.util.Set<Long> unconvergedSet = new java.util.HashSet<>(unconverged);
+            List<Order> converged = batch.stream()
+                    .filter(order -> !unconvergedSet.contains(order.getOrderNumber()))
+                    .toList();
+            log.info("数据治理[d_order] 跳过 {} 笔节目数据未收敛的订单", unconverged.size());
+            batch = converged;
+            if (batch.isEmpty()) {
+                BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_SKIPPED);
+                return;
+            }
+        }
         if (dryRun) {
             log.info("数据治理[d_order] 待归档 {} 笔 dryRun : {}", batch.size(), dryRun);
             BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
@@ -217,6 +238,7 @@ public class DataRetentionTask {
             return;
         }
         List<Long> orderNumbers = batch.stream().map(Order::getOrderNumber).toList();
+        List<Long> orderIds = batch.stream().map(Order::getId).toList();
         transactionTemplate.executeWithoutResult(status -> {
             orderTicketUserMapper.delete(Wrappers.lambdaQuery(com.ticketflow.entity.OrderTicketUser.class)
                     .in(com.ticketflow.entity.OrderTicketUser::getOrderNumber, orderNumbers));
@@ -224,7 +246,7 @@ public class DataRetentionTask {
                     .in(OrderTicketUserRecord::getOrderNumber, orderNumbers));
             orderProgramMapper.delete(Wrappers.lambdaQuery(OrderProgram.class)
                     .in(OrderProgram::getOrderNumber, orderNumbers));
-            orderMapper.deleteBatchIds(batch.stream().map(Order::getId).toList());
+            orderMapper.deleteBatchIds(orderIds);
         });
         log.info("数据治理[d_order] 已归档并逻辑删除（status=0，行仍在表内）{} 笔", batch.size());
         BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
@@ -240,7 +262,6 @@ public class DataRetentionTask {
                 .in(Order::getPayReconciliationStatus,
                         ReconciliationStatus.RECONCILIATION_SUCCESS.getCode(),
                         ReconciliationStatus.RECONCILIATION_FINISH.getCode())
-                .in(Order::getProgramSyncStatus, 0, 2)
                 .lt(Order::getCreateOrderTime, DateUtils.addDay(DateUtils.now(), -orderDays));
     }
 

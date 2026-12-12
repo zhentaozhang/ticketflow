@@ -177,8 +177,11 @@ public class ProgramOrderCompensationService {
 
     public void rollbackProgramCache(Long programId, Long orderNumber, List<SeatVo> seatVoList,
                                      OrderStatus orderStatus) {
-        if (!(Objects.equals(orderStatus.getCode(), OrderStatus.NO_PAY.getCode())
-                || Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode()))) {
+        // 只有"取消回滚"会走到这里：把座位从 LOCK 区放回 NO_SOLD 区、归还余票。
+        // NO_PAY 曾经也被放行（对应 Lua 里那个已删除的"重新锁定"分支），但生产侧没有任何调用方传它，
+        // 而按 NO_PAY 走会把座位从 NO_SOLD 移回 LOCK —— 语义相反的两种动作共用一个入口，
+        // 一旦传错就是把用户还没买的座位锁死。收敛为只接受 CANCEL。
+        if (!Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())) {
             throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT);
         }
         List<String> keys = new ArrayList<>();
@@ -196,11 +199,7 @@ public class ProgramOrderCompensationService {
                     RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
                     programId, ticketCategoryId).getRelKey());
             jsonObject.put("ticketCategoryId", String.valueOf(ticketCategoryId));
-            if (Objects.equals(orderStatus.getCode(), OrderStatus.NO_PAY.getCode())) {
-                jsonObject.put("count", "-" + count);
-            } else {
-                jsonObject.put("count", count);
-            }
+            jsonObject.put("count", count);
             jsonArray.add(jsonObject);
         });
         Map<Long, List<SeatVo>> seatVoMap = seatVoList.stream()
@@ -210,25 +209,14 @@ public class ProgramOrderCompensationService {
         seatVoMap.forEach((ticketCategoryId, seats) -> {
             JSONObject delSeatIdJson = new JSONObject();
             JSONObject seatDataJson = new JSONObject();
-            String seatHashKeyDel;
-            String seatHashKeyAdd;
-            if (Objects.equals(orderStatus.getCode(), OrderStatus.NO_PAY.getCode())) {
-                seatHashKeyDel = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey();
-                seatHashKeyAdd = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey();
-                seats.forEach(seat -> seat.setSellStatus(SellStatus.LOCK.getCode()));
-            } else {
-                seatHashKeyDel = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey();
-                seatHashKeyAdd = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey();
-                seats.forEach(seat -> seat.setSellStatus(SellStatus.NO_SOLD.getCode()));
-            }
+            // 取消回滚只有一个方向：座位从 LOCK 区回到 NO_SOLD 区，余票按座位数归还。
+            String seatHashKeyDel = RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
+                    programId, ticketCategoryId).getRelKey();
+            String seatHashKeyAdd = RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
+                    programId, ticketCategoryId).getRelKey();
+            seats.forEach(seat -> seat.setSellStatus(SellStatus.NO_SOLD.getCode()));
             delSeatIdJson.put("seatHashKeyDel", seatHashKeyDel);
             delSeatIdJson.put("seatIdList", seats.stream().map(SeatVo::getId)
                     .map(String::valueOf).collect(Collectors.toList()));

@@ -834,14 +834,33 @@ class ProgramOrderServiceTest {
         }
 
         @Test
-        void noPay_Success() throws Exception {
+        void noPay_Rejected() throws Exception {
             List<SeatVo> seats = List.of(createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID));
 
             java.lang.reflect.Method method = ProgramOrderCompensationService.class
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY);
+            // NO_PAY 对应的"重新锁定"方向（NO_SOLD → LOCK）已随 Lua 遗留分支一起删除：
+            // 它绕过 owner 校验，且生产侧没有任何调用方。这里守住"不许再静默按 NO_PAY 执行"。
+            java.lang.reflect.InvocationTargetException ex =
+                    assertThrows(java.lang.reflect.InvocationTargetException.class,
+                            () -> method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY));
+            assertInstanceOf(TicketFlowFrameException.class, ex.getCause());
+            assertEquals(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
+                    ((TicketFlowFrameException) ex.getCause()).getCode());
+            verify(programCacheRollbackOperate, never()).programCacheOperate(anyList(), any());
+        }
+
+        @Test
+        void cancel_FallsBackToShortestSafeTtlWhenShowTimeMissing() throws Exception {
+            List<SeatVo> seats = List.of(createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID));
+
+            java.lang.reflect.Method method = ProgramOrderCompensationService.class
+                    .getDeclaredMethod("rollbackProgramCache",
+                            Long.class, Long.class, List.class, OrderStatus.class);
+            method.setAccessible(true);
+            method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
             ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), dataCaptor.capture());
