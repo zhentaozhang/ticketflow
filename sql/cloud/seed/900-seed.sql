@@ -42,7 +42,7 @@ INSERT INTO `d_program_category` VALUES
 -- 演示节目（integration 测试与本地联调共用）
 --   program id=4 的基因路由落 ds_0 / *_0 表，ProgramOrderITBase 依赖这一点；
 --   票档 6 = 普通票 199 元 remain 20，票档 7 = VIP 票 299 元 remain 20。
---   座位由测试自行插入（2 个），这里不放座位数据。
+--   座位只放 2 个普通票演示座位，供本地 UI / 冒烟脚本真实走选座下单。
 -- ---------------------------------------------------------------------------
 INSERT INTO `d_program_0` (
   id, program_group_id, prime, area_id, program_category_id, parent_program_category_id,
@@ -82,3 +82,9 @@ VALUES (2, 4, '2026-08-20 19:00:00', '2026-08-20 00:00:00', '周四', NULL,
 INSERT INTO `d_ticket_category_0` (id, program_id, introduce, price, total_number, remain_number, create_time, edit_time, status)
 VALUES (6, 4, '普通票', 199.00, 20, 20, '2024-01-08 00:00:00', '2024-01-08 00:00:00', 1),
        (7, 4, 'VIP票', 299.00, 20, 20, '2024-01-08 00:00:00', '2024-01-08 00:00:00', 1);
+
+-- 演示座位：只放 2 个普通票座位，供本地 UI / 冒烟脚本真实走选座下单；
+-- 集成测试会用同样的 id 做幂等 upsert，避免重复插入。
+INSERT INTO `d_seat_0` (id, program_id, ticket_category_id, row_code, col_code, seat_type, price, sell_status, lock_order_number, create_time, edit_time, status)
+VALUES (1, 4, 6, 1, 1, 1, 199.00, 1, NULL, '2024-01-08 00:00:00', '2024-01-08 00:00:00', 1),
+       (2, 4, 6, 1, 2, 1, 199.00, 1, NULL, '2024-01-08 00:00:00', '2024-01-08 00:00:00', 1);

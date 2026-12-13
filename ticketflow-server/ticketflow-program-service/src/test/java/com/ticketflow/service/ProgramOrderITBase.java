@@ -103,7 +103,7 @@ abstract class ProgramOrderITBase {
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
     }
 
-    /** 建库建表并补充 d_seat 种子座位。由子类的 {@code @BeforeAll} 调用。 */
+    /** 建库建表并把 2 个演示座位重置为未售卖。由子类的 {@code @BeforeAll} 调用。 */
     protected static void prepareSchema(MySQLContainer mysql) throws Exception {
         List<String> scripts = List.of(
                 "1_ticketflow_cloud_create_database.sql",
@@ -120,11 +120,12 @@ abstract class ProgramOrderITBase {
             for (String script : scripts) {
                 statement.execute(Files.readString(findScript(script)));
             }
-            // d_seat 无 programId=4 的种子座位，补充 2 个普通票档座位（1排1列/1排2列，199 元，未售卖）
+            // 种子已带 2 个普通票座位；这里做幂等 upsert，保证测试从「未售卖」开始
             statement.execute("INSERT INTO ticketflow_program_0.d_seat_0 (id, program_id, ticket_category_id, row_code, col_code, "
                     + "seat_type, price, sell_status, create_time, edit_time, status) VALUES "
                     + "(1, 4, 6, 1, 1, 1, 199, 1, NOW(), NOW(), 1), "
-                    + "(2, 4, 6, 1, 2, 1, 199, 1, NOW(), NOW(), 1)");
+                    + "(2, 4, 6, 1, 2, 1, 199, 1, NOW(), NOW(), 1) "
+                    + "ON DUPLICATE KEY UPDATE sell_status=1, lock_order_number=NULL, status=1");
             statement.execute("COMMIT");
         }
     }

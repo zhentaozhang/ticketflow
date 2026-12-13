@@ -1,6 +1,12 @@
 <template>
   <div class="seat-select-page">
     <div class="seat-select-container">
+      <div class="seat-select-toolbar">
+        <span>座位状态以刷新时为准</span>
+        <el-button size="small" plain :loading="loading" @click="fetchSeatData">
+          刷新座位
+        </el-button>
+      </div>
       <SeatPriceFilter
         v-model:selected="selectedPrice"
         :show-time="seatData.showTime"
@@ -93,9 +99,9 @@ function onPickSeat(seat: Seat): void {
 async function fetchSeatData(): Promise<void> {
   loading.value = true
   try {
-    // 首屏不带 rowCodes：此时还不知道场馆有多少排。
-    // 拿到整场座位后，useSeatMap 会按排聚合，可视区域之外的排不渲染；
-    // 后续刷新（轮询/返回本页）带 seatVersion，版本没变服务端直接回 notModified。
+    // 首屏不带 rowCodes：此时还不知道场馆有多少排，且梯形布局需要完整座位集合。
+    // 刷新按钮复用同一份 seatVersion；版本没变时服务端直接回 notModified，
+    // 页面保留本地座位，不会因为一次空响应把已选座位清掉。
     const response = await getSeatList({
       programId: detailList.value.id ?? '',
       seatVersion: seatVersion.value || undefined,
@@ -173,6 +179,16 @@ function submitOrder(): void {
   margin: 0 auto;
   padding: 28px var(--tf-grid-margin) 0;
   box-sizing: border-box;
+}
+
+.seat-select-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: var(--tf-text-caption);
+  color: var(--tf-text-muted);
 }
 
 .seat-area {

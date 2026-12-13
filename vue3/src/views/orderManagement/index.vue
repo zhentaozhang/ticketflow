@@ -124,7 +124,7 @@
  */
 defineOptions({ name: 'OrderManagement' })
 
-import { computed, ref, onMounted, onActivated } from 'vue'
+import { ref, onMounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { cancelOrderApi, getOrderListApi } from '@/api/order'
 import type { OrderListItemVo } from '@/types/api'
@@ -158,8 +158,14 @@ const loading = ref(false)
  */
 const PAGE_SIZE = 10
 const page = ref(1)
-/** 本页取满一页，才可能有下一页；取不满说明已经到底 */
-const hasNextPage = computed(() => orderList.value.length === PAGE_SIZE)
+/**
+ * 是否还有下一页。
+ *
+ * 不能只靠「本页满 10 条」判断：订单数恰好是 10 的整数倍时，
+ * 最后一页也是满的，会多出一次空翻页。这里在本页满时补一次 page+1&size=1
+ * 的轻量探测；探测失败时保守地保留「有下一页」，让用户可以重试。
+ */
+const hasNextPage = ref(false)
 
 /**
  * 列表请求参数
@@ -172,8 +178,8 @@ const hasNextPage = computed(() => orderList.value.length === PAGE_SIZE)
  * keep-alive 名单里，退出登录后换账号再进来时组件不会重建，
  * 顶层算出的旧 userId 会一直跟着（表现是看到上一个账号的订单）。
  */
-function buildListParams() {
-  return { userId: userId.value ?? '', page: page.value, size: PAGE_SIZE }
+function buildListParams(targetPage = page.value, size = PAGE_SIZE) {
+  return { userId: userId.value ?? '', page: targetPage, size }
 }
 
 async function getOrderList(): Promise<void> {
@@ -184,6 +190,15 @@ async function getOrderList(): Promise<void> {
     // 之前在 mock 里写成 { list, totalSize }，导致这里 Array.isArray 恒假、
     // 列表永远空态 —— 契约以 controller 签名为准，mock 跟着改。
     orderList.value = Array.isArray(response?.data) ? response.data : []
+    hasNextPage.value = orderList.value.length === PAGE_SIZE
+    if (hasNextPage.value) {
+      try {
+        const next = await getOrderListApi(buildListParams(page.value + 1, 1))
+        hasNextPage.value = Array.isArray(next?.data) && next.data.length > 0
+      } catch {
+        // 探测失败保留 true，用户点下一页会得到真实结果
+      }
+    }
   } catch {
     // 接口失败时保留上一次的列表（若有），避免用户从一个有数据的页面
     // 点进来时突然变成空态；错误提示由请求层统一弹出
