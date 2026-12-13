@@ -56,7 +56,8 @@ import {
   toRouterState,
   type PendingOrderContext,
 } from '@/utils/orderContext'
-import { DEFAULT_MAX_SEATS, useSeatMap } from '@/views/order/useSeatMap'
+import { DEFAULT_MAX_SEATS, SEAT_STATUS_AVAILABLE, useSeatMap } from '@/views/order/useSeatMap'
+import { codeEquals } from '@/utils/code'
 import type { Seat } from '@/types/seat'
 import type { ProgramDetailVo } from '@/types/api'
 import SeatPriceFilter from './components/SeatPriceFilter.vue'
@@ -96,6 +97,27 @@ function onPickSeat(seat: Seat): void {
   }
 }
 
+/**
+ * 刷新后收敛已选座位
+ *
+ * 刷新会整份替换 seatVoMap，但 selectedSeats 里存的是旧对象：被他人买走/已被锁定的座位
+ * 会继续以「已选中」高亮留在结算栏里，直到提交才被后端以「座位已锁定」拒绝。
+ * 这里按最新一份座位状态剔除不可售的已选项，并明确告知用户，而不是静默改变数量。
+ */
+function pruneUnavailableSelections(): void {
+  if (!selectedSeats.value.length) return
+  const latestSeatMap = new Map<string, Seat>()
+  Object.values(seatData.value.seatVoMap).forEach((seats) => {
+    seats.forEach((seat) => latestSeatMap.set(String(seat.id), seat))
+  })
+  const kept = selectedSeats.value.filter((seat) =>
+    codeEquals(latestSeatMap.get(String(seat.id))?.sellStatus, SEAT_STATUS_AVAILABLE),
+  )
+  if (kept.length === selectedSeats.value.length) return
+  selectedSeats.value = kept
+  toast.warning(`部分已选座位已被占用，已从选择中移除（剩余 ${kept.length} 个）`)
+}
+
 async function fetchSeatData(): Promise<void> {
   loading.value = true
   try {
@@ -121,6 +143,7 @@ async function fetchSeatData(): Promise<void> {
         priceList: data.priceList ?? [],
         seatVoMap: data.seatVoMap ?? {},
       }
+      pruneUnavailableSelections()
     } else {
       toast.error(response?.message || '获取座位信息失败')
     }

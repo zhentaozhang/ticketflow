@@ -239,5 +239,20 @@ order_body="$(post_auth /ticketflow/order/order/select/list \
   "$(jq -nc --arg userId "${user_id}" '{userId:$userId,page:1,size:10}')")"
 assert_ok "order/select/list" "${order_body}"
 
-post /ticketflow/user/user/logout "$(jq -nc --arg token "${token}" '{token:$token,code:"0001"}')" >/dev/null
+# logout 在网关的 check.token.paths 里，必须带 token 头；
+# 用 post（不带 token）会拿到 120101「token参数为空」，而输出被丢弃，脚本照样打印 all passed。
+logout_body="$(post_auth /ticketflow/user/user/logout \
+  "$(jq -nc --arg token "${token}" '{token:$token,code:"0001"}')")"
+assert_ok "logout" "${logout_body}"
+
+# 登出后原 token 必须立即失效：用同一 token 再查一次订单列表，期望非 0 的业务码（120402/100402 等）
+after_logout="$(post /ticketflow/order/order/select/list \
+  "$(jq -nc --arg userId "${user_id}" '{userId:$userId,page:1,size:1}')" 2>/dev/null || true)"
+after_logout_code="$(jq -r '.code // empty' <<<"${after_logout}")"
+if [ "${after_logout_code}" = "0" ]; then
+  echo "[smoke] 登出后 token 仍然可用: ${after_logout}" >&2
+  exit 1
+fi
+echo "[smoke] logout ok (token 已失效)"
+
 echo "[smoke] all passed (mobile=${MOBILE}, orderNumber=${order_number})"

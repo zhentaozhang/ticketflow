@@ -75,6 +75,12 @@
 
               这里把 shim 的 class 直接解压进本服务的 target/classes：
               Spring Boot 启动时 BOOT-INF/classes 先于 BOOT-INF/lib 加载，shim 才能稳定压过 2.4 的类。
+
+              绑定在 prepare-package 而不是 process-classes：unpack 依赖的
+              ticketflow-spring-cloud-framework 是本 reactor 里的模块，只有 package 之后才有 jar。
+              绑在 process-classes 时，`mvn test` 永远走不到 package，reactor 里那个 artifact
+              始终「未打包」，整个仓库的 make test 会在 service-parent 上直接失败（MDEP-98）。
+              放到 prepare-package 后：test 生命周期不触发本执行；package/verify 时框架已打包，正常解压。
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -83,7 +89,7 @@
                 <executions>
                     <execution>
                         <id>unpack-snakeyaml-representer</id>
-                        <phase>process-classes</phase>
+                        <phase>prepare-package</phase>
                         <goals>
                             <goal>unpack</goal>
                         </goals>
