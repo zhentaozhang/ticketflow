@@ -8,13 +8,16 @@
 #   IMAGE_TAG   默认 0.0.1-SNAPSHOT
 #   SEVERITY    默认 "HIGH,CRITICAL"
 #   SBOM_DIR    设置后，为每个镜像产出 CycloneDX SBOM 到该目录（CI 可上传为 artifact）
-#   SERVICES    默认全部 9 个服务（可用空格分隔覆盖）
+#   SERVICES    默认全部 7 个后端服务（可用空格分隔覆盖）
 #
 # 说明：本机未安装 trivy 时优雅跳过（CI 会先安装 trivy）。
 # =============================================================================
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# 镜像 tag 只有一个来源：pom 的 revision。写死版本号会和 pom 各说各话，
+# 升版本时扫描要么扫不到镜像、要么扫到旧镜像。
+IMAGE_TAG="${IMAGE_TAG:-$(sed -n 's:.*<revision>\(.*\)</revision>.*:\1:p' pom.xml | head -1)}"
 IMAGE_TAG="${IMAGE_TAG:-0.0.1-SNAPSHOT}"
 SEVERITY="${SEVERITY:-HIGH,CRITICAL}"
 SERVICES="${SERVICES:-gateway user base-data customize program order pay}"

@@ -6,22 +6,24 @@ name: CD
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      environment:
-        description: 目标环境
-        required: true
-        default: staging
+  workflow_dispatch: {}
 
 permissions:
   contents: read
   packages: write
 
+# 同一次发布连打多个 tag 时取消上一轮，避免两轮同时推镜像。
+concurrency:
+  group: cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # 保留门禁：tag 可能打在任何 commit 上（含 hotfix 分支），发布前重跑一遍测试比省 2 分钟重要。
+  # 不要为了省时间删掉它——镜像一旦推出去就无法撤回。
   test:
     name: Test gate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -29,8 +31,8 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Unit tests
-        run: mvn -B test
+      - name: Gate (unit + integration + static)
+        run: mvn -B verify checkstyle:check spotbugs:check
 
   images:
     name: Build / scan / push images
@@ -46,17 +48,18 @@ jobs:
           cache: maven
 
       - name: Install Trivy
+        # 固定版本：安装脚本跟着上游 main 分支漂移，会让同一次发布在不同日期得出不同结论。
         run: |
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-            | sh -s -- -b /usr/local/bin
+            | sh -s -- -b /usr/local/bin v0.58.0
 
       - name: Build images
         run: bash ./docker/build.sh images
 
       # 阻断门禁：命中 HIGH/CRITICAL 即失败（已评估的残留豁免见 .trivyignore）
+      # IMAGE_TAG 由 scripts/scan-images.sh 从 pom 的 revision 推导，避免版本双源。
       - name: Scan images (Trivy, HIGH/CRITICAL)
         env:
-          IMAGE_TAG: 0.0.1-SNAPSHOT
           SBOM_DIR: sbom
         run: bash scripts/scan-images.sh
 

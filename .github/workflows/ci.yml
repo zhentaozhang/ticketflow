@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# 同一分支/PR 连推时取消上一轮：门禁结果只关心最新提交，旧运行继续跑纯属浪费。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-gate:
     name: Backend gate (unit + integration + static)
@@ -62,6 +67,10 @@ jobs:
       - name: Typecheck
         working-directory: vue3
         run: pnpm run typecheck
+
+      - name: Unit tests
+        working-directory: vue3
+        run: pnpm run test
 
       - name: Build
         working-directory: vue3
