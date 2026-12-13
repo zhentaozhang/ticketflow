@@ -14,6 +14,14 @@ export const SEAT_STATUS_AVAILABLE = 1
 /** 每笔订单最多可选座位数的兜底值（真实上限由节目详情接口下发） */
 export const DEFAULT_MAX_SEATS = 6
 
+/** 价位键归一化：后端 priceList 常为 "199.00"，而 seat.price 可能是数字 199，统一转成两位小数字符串 */
+export function normalizePriceKey(price: string | number): string {
+  const text = String(price ?? '').trim()
+  if (!text) return ''
+  const numeric = Number(text)
+  return Number.isFinite(numeric) ? numeric.toFixed(2) : text
+}
+
 /** 价位色板：高辨识度现代中明度色板，亮/暗主题均清晰可辨 */
 const PRICE_PALETTE = [
   '#10B981', '#F59E0B', '#3B82F6', '#8B5CF6',
@@ -46,17 +54,22 @@ export function useSeatMap(
   const selectedSeats = ref<Seat[]>([])
   const selectedPrice = ref<string | number>('')
 
+  /** 价位按数值升序排列，避免字符串字典序把 "1280.00" 排在 "380.00" 前面 */
+  const sortedPriceList = computed<Array<string | number>>(() =>
+    [...source().priceList].sort((a, b) => Number(a) - Number(b)),
+  )
+
   /** 价格 → 颜色，避免每个座位都做一次 findIndex */
   const priceColorMap = computed(() => {
     const map = new Map<string, string>()
-    source().priceList.forEach((price, index) => {
-      map.set(String(price), PRICE_PALETTE[index % PRICE_PALETTE.length])
+    sortedPriceList.value.forEach((price, index) => {
+      map.set(normalizePriceKey(price), PRICE_PALETTE[index % PRICE_PALETTE.length])
     })
     return map
   })
 
   function colorOf(price: string | number): string {
-    return priceColorMap.value.get(String(price)) || '#ccc'
+    return priceColorMap.value.get(normalizePriceKey(price)) || '#ccc'
   }
 
   /** 已选座位 id 集合，供 O(1) 判定与视觉计算复用 */
@@ -91,7 +104,7 @@ export function useSeatMap(
           if (priceFilter === '') {
             opacity = 0.92
           } else {
-            opacity = String(seat.price) === String(priceFilter) ? 1 : 0.22
+            opacity = normalizePriceKey(seat.price) === normalizePriceKey(priceFilter) ? 1 : 0.22
           }
         }
 
@@ -186,6 +199,7 @@ export function useSeatMap(
   return {
     selectedSeats,
     selectedPrice,
+    sortedPriceList,
     colorOf,
     rows,
     totalPrice,

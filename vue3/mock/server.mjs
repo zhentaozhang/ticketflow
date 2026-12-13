@@ -52,10 +52,12 @@ import {
   HOME_GROUPS,
   HOT_CITIES,
   ORDER_DETAIL,
+  ORDER_TICKETS,
   ORDERS,
   OTHER_CITIES,
   PAY_FORM_HTML,
   PROGRAM_DETAIL,
+  REFUND_APPLIES,
   SEAT_MAP,
   TICKET_USERS,
   USER_INFO,
@@ -154,7 +156,6 @@ const routes = {
   '/ticketflow/user/ticket/user/delete': () => true,
 
   /* ── 订单 ── */
-  '/ticketflow/program/program/order/create/v1': () => 'TF20261220001',
   '/ticketflow/program/program/order/create/v2': (body) => {
     // V2 是异步下单：立即返回订单号，出票结果要靠 get/cache 轮询
     paidOrderNumber = null
@@ -183,6 +184,30 @@ const routes = {
     paidOrderNumber = 'TF20261220001'
     return { orderNumber: 'TF20261220001', orderStatus: passed ? 3 : 1 }
   },
+  '/ticketflow/order/order/ticket/list': (body) => {
+    const orderNumber = String(body?.orderNumber ?? '')
+    return ORDER_TICKETS.map((item) => ({
+      ...item,
+      orderNumber: orderNumber || item.orderNumber,
+    }))
+  },
+  '/ticketflow/order/order/refund/apply': (body) => {
+    const record = {
+      applyNo: String(Date.now()),
+      orderNumber: String(body?.orderNumber ?? ORDER_DETAIL.orderNumber),
+      programId: ORDER_DETAIL.programId,
+      refundAmount: ORDER_DETAIL.orderPrice,
+      applyStatus: 1,
+      reason: String(body?.reason ?? ''),
+      auditRemark: '',
+      auditTime: null,
+      refundTime: null,
+      createTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    }
+    REFUND_APPLIES.unshift(record)
+    return record
+  },
+  '/ticketflow/order/order/refund/list': () => REFUND_APPLIES,
 }
 
 /** 统一响应包装，与 ApiResponse.java 的 JSON 形态一致：{ code, message, data } */

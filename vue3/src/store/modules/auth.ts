@@ -37,6 +37,12 @@ export const useAuthStore = defineStore('auth', {
       }
       return Promise.reject(res)
     },
+    /** 仅清理本地会话状态，不调用后端登出接口（用于会话已失效或后端已主动注销会话的场景） */
+    clearSession() {
+      this.token = ''
+      this.name = ''
+      this.userId = ''
+    },
     async logOut() {
       try {
         if (this.token) {
@@ -48,9 +54,7 @@ export const useAuthStore = defineStore('auth', {
       } finally {
         // 无论登出接口成功与否都要清干净本地状态，
         // 否则接口失败会让用户卡在「点了退出但还是登录态」的状态里。
-        this.token = ''
-        this.name = ''
-        this.userId = ''
+        this.clearSession()
       }
     },
   },

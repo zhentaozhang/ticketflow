@@ -62,7 +62,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus/es/components/form/index'
 import { getEditPsdApi } from '@/api/accountSettings'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { useAuthStore } from '@/store/modules/auth'
 import { isStrongPassword, PASSWORD_RULE_MESSAGE } from '@/utils/validators'
 import { isSuccessResponse } from '@/utils/response'
@@ -141,13 +141,10 @@ async function savePsd(): Promise<void> {
     })
 
     if (isSuccessResponse(response)) {
-      ElMessage.success('密码已修改，请使用新密码重新登录')
-      // 改密后旧 token 仍然有效，但必须让用户重新认证：
-      // 用 router.replace 而不是 location.href，避免整页刷新丢掉提示与跳转
-      await userStore.logOut()
+      toast.success('密码已修改，请使用新密码重新登录')
+      // 改密后后端已注销 Redis 会话，直接清理本地登录态并跳登录，避免再调 /logout 触发过期弹窗
+      userStore.clearSession()
       router.replace({ name: 'Login' })
-    } else {
-      ElMessage.error(response?.message || '修改失败，请检查原密码')
     }
   } catch {
     // 错误提示由请求层统一弹出

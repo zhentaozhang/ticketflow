@@ -1,5 +1,11 @@
 import request from '@/utils/request'
-import type { OrderDetailVo, OrderListItemVo, OrderPayCheckVo } from '@/types/api'
+import type {
+  OrderDetailVo,
+  OrderListItemVo,
+  OrderPayCheckVo,
+  RefundApplyVo,
+  TicketVo,
+} from '@/types/api'
 
 /** 异步建单（V2）：内存预扣 + 排队出票，返回 orderNumber 供轮询 */
 export function orderCreateV2Api(data: Record<string, unknown>) {
@@ -75,5 +81,31 @@ export function payCheckApi(params: { orderNumber: string; payChannelType: numbe
     url: '/ticketflow/order/order/pay/check',
     method: 'post',
     data: params
+  })
+}
+
+/** 查询订单电子票列表 */
+export function getOrderTicketListApi(params: { orderNumber: string | number }) {
+  return request<TicketVo[]>({
+    url: '/ticketflow/order/order/ticket/list',
+    method: 'post',
+    data: params
+  })
+}
+
+/** 提交退票申请 */
+export function applyOrderRefundApi(params: { orderNumber: string | number; reason?: string }) {
+  return request<RefundApplyVo>({
+    url: '/ticketflow/order/order/refund/apply',
+    method: 'post',
+    data: params
+  })
+}
+
+/** 查询当前用户的退票申请列表（后端无需请求体，按登录态返回全部记录） */
+export function getOrderRefundListApi() {
+  return request<RefundApplyVo[]>({
+    url: '/ticketflow/order/order/refund/list',
+    method: 'post',
   })
 }

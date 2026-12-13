@@ -14,7 +14,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { CircleCheck, CircleClose, Document, Iphone, Ticket, User, UserFilled } from '@element-plus/icons-vue'
 import type { ProgramDetailVo } from '@/types/api'
 import { codeEquals, codeIsOn } from '@/utils/code'
 
@@ -52,7 +51,6 @@ interface Badge {
   key: string
   text: string
   tone: string
-  icon: unknown
   explain?: string
 }
 
@@ -66,7 +64,6 @@ const visibleBadges = computed<Badge[]>(() => {
       key: 'permitRefund',
       text: codeEquals(value, 0) ? '不支持退' : codeEquals(value, 1) ? '条件退' : '全部退',
       tone: codeEquals(value, 0) ? 'service-badge--warn' : 'service-badge--success',
-      icon: codeEquals(value, 0) ? CircleClose : CircleCheck,
       explain: d.refundExplain,
     })
   }
@@ -77,7 +74,6 @@ const visibleBadges = computed<Badge[]>(() => {
       key: 'relNameTicketEntrance',
       text: isRealName ? '实名购票和入场' : '不实名购票和入场',
       tone: isRealName ? 'service-badge--success' : 'service-badge--info',
-      icon: isRealName ? UserFilled : User,
       explain: d.relNameTicketEntranceExplain,
     })
   }
@@ -88,7 +84,6 @@ const visibleBadges = computed<Badge[]>(() => {
       key: 'permitChooseSeat',
       text: canChooseSeat ? '支持选座' : '不支持选座',
       tone: canChooseSeat ? 'service-badge--success' : 'service-badge--info',
-      icon: Ticket,
       explain: d.chooseSeatExplain,
     })
   }
@@ -99,7 +94,6 @@ const visibleBadges = computed<Badge[]>(() => {
       key: 'electronicDeliveryTicket',
       text: codeEquals(value, 0) ? '无票' : codeEquals(value, 1) ? '电子票' : '快递票',
       tone: 'service-badge--success',
-      icon: Iphone,
       explain: d.electronicDeliveryTicketExplain,
     })
   }
@@ -110,7 +104,6 @@ const visibleBadges = computed<Badge[]>(() => {
       key: 'electronicInvoice',
       text: isElectronic ? '电子发票' : '纸质发票',
       tone: 'service-badge--success',
-      icon: Document,
       explain: d.electronicInvoiceExplain,
     })
   }

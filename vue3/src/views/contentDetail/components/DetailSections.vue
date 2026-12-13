@@ -45,6 +45,7 @@
           @error="onImageError"
         />
         <div v-else-if="detailHtml" class="detail-html" v-html="detailHtml"></div>
+        <div v-else-if="detailText" class="detail-text">{{ detailText }}</div>
         <TfEmpty v-else size="sm" icon="document" title="暂无活动介绍" />
       </div>
 
@@ -83,6 +84,8 @@ interface Props {
   detailIsImageUrl: boolean
   /** 富文本清洗后的 HTML */
   detailHtml: string
+  /** 纯文本活动介绍（非图片 URL 且不含 HTML 标签） */
+  detailText?: string
   ticketNeedInfo: Array<{ name: string; value: string }>
   watchNeedInfo: Array<{ name: string; value: string }>
   /** 当前高亮的 Tab 序号（1/2/3） */
@@ -295,12 +298,20 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
   }
 }
 
-.detail-html {
+.detail-html,
+.detail-text {
   max-width: 66ch;
   font-size: 16px;
   line-height: 1.75;
   color: var(--tf-ink-2);
   word-break: break-word;
+}
+
+.detail-text {
+  white-space: pre-wrap;
+}
+
+.detail-html {
 
   :deep(img) {
     display: block;

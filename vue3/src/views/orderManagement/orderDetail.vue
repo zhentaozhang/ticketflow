@@ -20,6 +20,27 @@
             <div class="price-action-group">
               <span class="price-label">实付款:</span>
               <span class="price">￥{{ orderDetail.orderPrice }}</span>
+              <el-button
+                class="action-btn"
+                type="warning"
+                plain
+                :disabled="hasActiveRefund"
+                @click="openRefundDialog"
+              >
+                {{ hasActiveRefund ? '退票处理中' : '申请退票' }}
+              </el-button>
+            </div>
+          </template>
+          <template v-else-if="Number(orderDetail.orderStatus) === 5">
+            <div class="price-action-group">
+              <span class="price-label">退款处理中:</span>
+              <span class="price">￥{{ orderDetail.orderPrice }}</span>
+            </div>
+          </template>
+          <template v-else-if="Number(orderDetail.orderStatus) === 4">
+            <div class="price-action-group">
+              <span class="price-label">已退金额:</span>
+              <span class="price">￥{{ orderDetail.orderPrice }}</span>
             </div>
           </template>
         </div>
@@ -109,6 +130,116 @@
         </div>
       </div>
 
+      <!-- 电子票夹（已支付 / 退款中 / 已退单） -->
+      <div v-if="showPostPaySections" class="detail-card">
+        <h3 class="detail-card__title">电子票夹</h3>
+        <el-skeleton v-if="ticketsLoading" :rows="2" animated />
+        <div v-else-if="ticketList.length" class="wallet-list">
+          <div v-for="ticket in ticketList" :key="String(ticket.ticketNo)" class="wallet-card">
+            <div class="wallet-card__head">
+              <span class="wallet-card__no tf-mono">票号 {{ ticket.ticketNo }}</span>
+              <el-tag :type="getVerifyStatusTagType(ticket.verifyStatus)" size="small" round>
+                {{ getVerifyStatusText(ticket.verifyStatus) }}
+              </el-tag>
+            </div>
+            <div class="wallet-card__body">
+              <div class="info-item">
+                <label>座位信息：</label>
+                <span>{{ ticket.seatInfo || '-' }}</span>
+              </div>
+              <div class="info-item">
+                <label>核销码：</label>
+                <span class="wallet-card__qr tf-mono">{{ ticket.qrCode || '-' }}</span>
+                <el-button
+                  v-if="ticket.qrCode"
+                  link
+                  type="primary"
+                  size="small"
+                  class="wallet-card__copy"
+                  @click="copyQrCode(ticket.qrCode)"
+                >
+                  复制
+                </el-button>
+              </div>
+              <div v-if="ticket.verifyTime" class="info-item">
+                <label>核销时间：</label>
+                <span class="tf-mono">{{ ticket.verifyTime }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p v-else class="ticket-lines__empty">暂无电子票记录</p>
+      </div>
+
+      <!-- 退票记录（有记录时展示） -->
+      <div v-if="showPostPaySections && (refundsLoading || refundList.length)" class="detail-card">
+        <h3 class="detail-card__title">退票记录</h3>
+        <el-skeleton v-if="refundsLoading" :rows="2" animated />
+        <div v-else class="refund-list">
+          <div v-for="refund in refundList" :key="String(refund.applyNo)" class="refund-card">
+            <div class="refund-card__head">
+              <span class="refund-card__no tf-mono">申请单号 {{ refund.applyNo }}</span>
+              <el-tag :type="getRefundStatusTagType(refund.applyStatus)" size="small" round>
+                {{ getRefundStatusText(refund.applyStatus) }}
+              </el-tag>
+            </div>
+            <div class="refund-card__body">
+              <div v-if="refund.refundAmount !== undefined && refund.refundAmount !== null" class="info-item">
+                <label>退款金额：</label>
+                <span class="highlight">￥{{ refund.refundAmount }}</span>
+              </div>
+              <div class="info-item">
+                <label>退票原因：</label>
+                <span>{{ refund.reason || '未填写' }}</span>
+              </div>
+              <div v-if="refund.auditRemark" class="info-item">
+                <label>审核备注：</label>
+                <span>{{ refund.auditRemark }}</span>
+              </div>
+              <div v-if="refund.createTime" class="info-item">
+                <label>申请时间：</label>
+                <span class="tf-mono">{{ refund.createTime }}</span>
+              </div>
+              <div v-if="refund.auditTime" class="info-item">
+                <label>审核时间：</label>
+                <span class="tf-mono">{{ refund.auditTime }}</span>
+              </div>
+              <div v-if="refund.refundTime" class="info-item">
+                <label>退款时间：</label>
+                <span class="tf-mono">{{ refund.refundTime }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 申请退票弹窗 -->
+      <el-dialog
+        v-model="refundDialogVisible"
+        title="申请退票"
+        width="440px"
+        :close-on-click-modal="!refundSubmitting"
+      >
+        <el-form label-position="top">
+          <el-form-item label="退票原因（选填，最多 256 字）">
+            <el-input
+              v-model="refundReason"
+              type="textarea"
+              :rows="3"
+              maxlength="256"
+              show-word-limit
+              placeholder="请简要说明退票原因，例如行程变更"
+            />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button :disabled="refundSubmitting" @click="refundDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="refundSubmitting" @click="submitRefundApply">
+            提交申请
+          </el-button>
+        </template>
+      </el-dialog>
+
     </div>
     <div class="app-container empty-state" v-else>
       <el-skeleton v-if="loading" :rows="6" animated />
@@ -127,28 +258,75 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getIdTypeName } from '@/utils/idType'
 import { getOrderStatus, isPayableStatus, isPaidStatus } from '@/utils/orderStatus'
 import { maskIdNumber, maskMobile } from '@/utils/mask'
 import { onImageError } from '@/utils/image'
-import { getOrderDetailApi, cancelOrderApi } from '@/api/order'
-import type { OrderDetailVo } from '@/types/api'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import {
+  applyOrderRefundApi,
+  cancelOrderApi,
+  getOrderDetailApi,
+  getOrderRefundListApi,
+  getOrderTicketListApi,
+} from '@/api/order'
+import type { OrderDetailVo, RefundApplyVo, TicketVo } from '@/types/api'
+import { toast } from '@/utils/toast'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { isSuccessResponse } from '@/utils/response'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
 
+type TagType = 'success' | 'info' | 'warning' | 'danger' | 'primary'
+
+const POST_PAY_STATUSES = new Set([3, 4, 5])
+
+const VERIFY_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
+  1: { text: '未核销', type: 'success' },
+  2: { text: '已核销', type: 'info' },
+  3: { text: '已作废', type: 'danger' },
+}
+
+const REFUND_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
+  1: { text: '待审核', type: 'warning' },
+  2: { text: '退款中', type: 'warning' },
+  3: { text: '已退款', type: 'success' },
+  4: { text: '已拒绝', type: 'danger' },
+  5: { text: '退款失败', type: 'danger' },
+}
+
+function getVerifyStatusText(status: number): string {
+  return VERIFY_STATUS_MAP[Number(status)]?.text ?? '未知'
+}
+
+function getVerifyStatusTagType(status: number): TagType {
+  return VERIFY_STATUS_MAP[Number(status)]?.type ?? 'info'
+}
+
+function getRefundStatusText(status: number): string {
+  return REFUND_STATUS_MAP[Number(status)]?.text ?? '未知'
+}
+
+function getRefundStatusTagType(status: number): TagType {
+  return REFUND_STATUS_MAP[Number(status)]?.type ?? 'info'
+}
+
 // route.params.orderNumber 的类型是 string | string[]，这里统一成 string，
 // 否则每个调用点（取消订单/去支付/查详情）都要各自兜一次数组情况。
+const route = useRoute()
+const router = useRouter()
 const orderNumber = computed(() => String(route.params.orderNumber ?? ''))
 // 订单详情是单个对象，直接持有对象而不是 push 进数组：
 // 数组会在重复调用时累积多条脏数据，模板还得靠 orderData[0] 取值。
 const orderDetail = ref<OrderDetailVo | null>(null)
 const loading = ref(false)
-const route = useRoute()
-const router = useRouter()
+const ticketList = ref<TicketVo[]>([])
+const ticketsLoading = ref(false)
+const refundList = ref<RefundApplyVo[]>([])
+const refundsLoading = ref(false)
+const refundDialogVisible = ref(false)
+const refundReason = ref('')
+const refundSubmitting = ref(false)
 
 /**
  * 是否电子票。
@@ -159,26 +337,115 @@ const router = useRouter()
  */
 const isElectronicTicket = computed(() => (orderDetail.value?.distributionMode ?? '').includes('电子'))
 
-onMounted(() => {
-  getOrderDetail()
-})
+const showPostPaySections = computed(() =>
+  orderDetail.value ? POST_PAY_STATUSES.has(Number(orderDetail.value.orderStatus)) : false,
+)
 
-function getOrderDetail(): void {
-  loading.value = true
-  getOrderDetailApi({ orderNumber: orderNumber.value }).then((response) => {
-    if (isSuccessResponse(response) && response.data) {
-      orderDetail.value = response.data
-    } else {
-      ElMessage.error(response.message || '获取订单详情失败或未找到该订单')
-    }
-  }).catch(() => {
-    ElMessage.error('网络异常，获取订单详情失败')
-  }).finally(() => {
-    loading.value = false
-  })
+const hasActiveRefund = computed(() =>
+  refundList.value.some((item) => {
+    const status = Number(item.applyStatus)
+    return status === 1 || status === 2
+  }),
+)
+
+watch(
+  orderNumber,
+  (num) => {
+    orderDetail.value = null
+    ticketList.value = []
+    refundList.value = []
+    if (!num) return
+    void getOrderDetail()
+  },
+  { immediate: true },
+)
+
+async function fetchOrderTickets(num: string): Promise<void> {
+  ticketsLoading.value = true
+  try {
+    const response = await getOrderTicketListApi({ orderNumber: num })
+    ticketList.value = isSuccessResponse(response) && Array.isArray(response.data) ? response.data : []
+  } catch {
+    ticketList.value = []
+  } finally {
+    ticketsLoading.value = false
+  }
 }
 
-function cancelOrder(orderNumber: string): void {
+async function fetchOrderRefunds(num: string): Promise<void> {
+  refundsLoading.value = true
+  try {
+    const response = await getOrderRefundListApi()
+    const all = isSuccessResponse(response) && Array.isArray(response.data) ? response.data : []
+    refundList.value = all.filter((item) => String(item.orderNumber) === String(num))
+  } catch {
+    refundList.value = []
+  } finally {
+    refundsLoading.value = false
+  }
+}
+
+async function getOrderDetail(): Promise<void> {
+  const num = orderNumber.value
+  if (!num) return
+  loading.value = true
+  try {
+    const response = await getOrderDetailApi({ orderNumber: num })
+    if (isSuccessResponse(response) && response.data) {
+      orderDetail.value = response.data
+      if (POST_PAY_STATUSES.has(Number(response.data.orderStatus))) {
+        void Promise.all([fetchOrderTickets(num), fetchOrderRefunds(num)])
+      } else {
+        ticketList.value = []
+        refundList.value = []
+      }
+    }
+  } catch {
+    // 错误提示由请求层统一弹出
+  } finally {
+    loading.value = false
+  }
+}
+
+function openRefundDialog(): void {
+  refundReason.value = ''
+  refundDialogVisible.value = true
+}
+
+async function submitRefundApply(): Promise<void> {
+  if (!orderNumber.value || refundSubmitting.value) return
+  refundSubmitting.value = true
+  try {
+    const response = await applyOrderRefundApi({
+      orderNumber: orderNumber.value,
+      reason: refundReason.value.trim() || undefined,
+    })
+    if (isSuccessResponse(response)) {
+      toast.success('退票申请已提交')
+      refundDialogVisible.value = false
+      await getOrderDetail()
+    }
+  } catch {
+    // 错误提示由请求层统一弹出
+  } finally {
+    refundSubmitting.value = false
+  }
+}
+
+async function copyQrCode(qrCode: string): Promise<void> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(qrCode)
+      toast.success('核销码已复制')
+      return
+    }
+    toast.info(qrCode)
+  } catch {
+    toast.error('复制失败，请手动选中复制')
+  }
+}
+
+function cancelOrder(num: string): void {
   ElMessageBox.confirm(
     '确认取消该订单吗？',
     '提示',
@@ -188,19 +455,17 @@ function cancelOrder(orderNumber: string): void {
       type: 'warning',
     }
   ).then(() => {
-    cancelOrderApi({ orderNumber }).then((response) => {
+    cancelOrderApi({ orderNumber: num }).then((response) => {
       if (isSuccessResponse(response)) {
-        ElMessage({ message: '取消成功', type: 'success' })
-        getOrderDetail()
-      } else {
-        ElMessage({ message: response.message || '取消失败，请稍后重试', type: 'error' })
+        toast.success('取消成功')
+        void getOrderDetail()
       }
-    })
+    }).catch(() => {})
   }).catch(() => {})
 }
 
-function payOrder(orderNumber: string): void {
-  router.replace({ name: 'PayMethod', params: { orderNumber } })
+function payOrder(num: string): void {
+  router.replace({ name: 'PayMethod', params: { orderNumber: num } })
 }
 </script>
 
@@ -450,6 +715,57 @@ function payOrder(orderNumber: string): void {
       }
     }
 
+    .wallet-list,
+    .refund-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .wallet-card,
+    .refund-card {
+      border: 1px solid var(--tf-line);
+      border-radius: var(--tf-radius-sm);
+      overflow: hidden;
+
+      &__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--tf-paper-sunken);
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--tf-line);
+      }
+
+      &__no {
+        font-size: var(--tf-text-micro);
+        font-weight: 600;
+        color: var(--tf-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      &__body {
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      &__qr {
+        font-size: var(--tf-text-micro);
+        color: var(--tf-ink);
+        word-break: break-all;
+      }
+
+      &__copy {
+        margin-left: 8px;
+        flex-shrink: 0;
+      }
+    }
+
     @media (max-width: 767px) {
       width: calc(100% - 32px);
       margin: 20px auto 40px;
@@ -478,7 +794,9 @@ function payOrder(orderNumber: string): void {
       }
 
       .info-grid,
-      .ticket-users {
+      .ticket-users,
+      .wallet-list,
+      .refund-list {
         grid-template-columns: 1fr;
         gap: 20px;
       }

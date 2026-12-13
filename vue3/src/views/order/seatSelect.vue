@@ -11,7 +11,7 @@
         v-model:selected="selectedPrice"
         :show-time="seatData.showTime"
         :show-week-time="seatData.showWeekTime"
-        :price-list="seatData.priceList"
+        :price-list="sortedPriceList"
         :color-of="colorOf"
       />
 
@@ -85,8 +85,16 @@ const maxSeats = computed(() =>
   toPositiveInt(detailList.value.perOrderLimitPurchaseCount, DEFAULT_MAX_SEATS),
 )
 
-const { selectedSeats, selectedPrice, colorOf, rows, totalPrice, toggleSeat, removeSeat } =
-  useSeatMap(() => seatData.value, () => maxSeats.value)
+const {
+  selectedSeats,
+  selectedPrice,
+  sortedPriceList,
+  colorOf,
+  rows,
+  totalPrice,
+  toggleSeat,
+  removeSeat,
+} = useSeatMap(() => seatData.value, () => maxSeats.value)
 
 function onPickSeat(seat: Seat): void {
   const result = toggleSeat(seat)

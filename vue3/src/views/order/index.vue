@@ -36,6 +36,12 @@
             </div>
             <div class="delivery-desc">支付成功后，无需取票，前往票夹查看入场凭证</div>
           </div>
+          <div class="delivery-info" v-else>
+            <div class="delivery-badge">
+              {{ detailList.electronicDeliveryTicketExplain || (codeEquals(detailList.electronicDeliveryTicket, 2) ? '快递票' : '纸质票 / 现场取票') }}
+            </div>
+            <div class="delivery-desc">具体配送与取票方式以演出详情及订单页说明为准</div>
+          </div>
         </div>
 
         <!-- 联系方式 -->
@@ -83,6 +89,12 @@
           <el-button type="primary" :loading="submitLoading" @click="retryAsyncOrder">重新提交</el-button>
         </div>
       </template>
+      <template v-else-if="queueState === 'timeout'" #footer>
+        <div class="dialog-footer">
+          <el-button @click="goToOrderList">查看我的订单</el-button>
+          <el-button type="primary" @click="continueWaiting">继续等待</el-button>
+        </div>
+      </template>
     </el-dialog>
 
   </div>
@@ -121,12 +133,13 @@ const num = ref<number | string>('')
 const telNum = ref('')
 const ticketInfoArr = ref<TicketUserVo[]>([])
 const dialogVisible = ref(false)
-const queueState = ref<'queuing' | 'failed'>('queuing')
+const queueState = ref<'queuing' | 'failed' | 'timeout'>('queuing')
 const dialogTitle = ref('出票排队提示')
 const dialogMessage = ref('系统正在为您高并发排队出票，请稍候...')
 const ticketUserIdArr = ref<Array<string | number>>([])
 const ticketCategoryId = ref<string | number>('')
 const orderNumberCache = ref('')
+const pendingOrderNumber = ref('')
 const loading = ref(false)
 const submitLoading = ref(false)
 
@@ -254,19 +267,23 @@ const pollingIntervals = ORDER_POLLING_INTERVALS
 let pollingStep = 0
 
 const startPolling = (orderNumber: string, startTime: number) => {
+  pendingOrderNumber.value = orderNumber
   // 首档 300ms 已用于首次等待，下一档从 400ms 开始，避免 300ms 被连着用两次。
   pollingStep = 1
   const poll = async () => {
     if (Date.now() - startTime >= ORDER_ASYNC_TIMEOUT) {
       stopPolling()
       loadingClose()
-      dialogShow()
+      showTimeoutDialog()
       return
     }
     await getOrderCache(orderNumber)
     if (orderNumberCache.value !== null && orderNumberCache.value !== '') {
       stopPolling()
       loadingClose()
+      // 只有确认建单成功后才轮换幂等键，避免轮询超时前重发造成重复下单
+      submitRequestId = createRequestId()
+      pendingOrderNumber.value = ''
       dialogVisible.value = false
       toast.success('异步出票成功，正在跳转支付...')
       router.replace({ name: 'PayMethod', params: { orderNumber: orderNumberCache.value } })
@@ -317,6 +334,24 @@ function buildOrderParams(): Record<string, unknown> {
 function retryAsyncOrder() {
   dialogVisible.value = false
   submitOrder()
+}
+
+function continueWaiting() {
+  if (!pendingOrderNumber.value) {
+    dialogVisible.value = false
+    return
+  }
+  submitLoading.value = true
+  queueState.value = 'queuing'
+  dialogTitle.value = '正在为您排队出票'
+  dialogMessage.value = '正在继续查询出票结果，请稍候...'
+  startPolling(pendingOrderNumber.value, Date.now())
+}
+
+function goToOrderList() {
+  stopPolling()
+  dialogVisible.value = false
+  router.replace({ name: 'OrderManagement' })
 }
 
 let lastSubmitTime = 0
@@ -375,13 +410,11 @@ function submitOrder() {
   dialogVisible.value = true
   orderCreateV2Api(orderCreateParams).then((response) => {
     if (isSuccessResponse(response) && response.data != null) {
-      // 成功受理：这次意图结束，下一次下单换新的幂等键
-      submitRequestId = createRequestId()
       startPolling(response.data, Date.now())
     } else {
       // 不提供同步回落：过载时同步链路会被进一步打垮，形成雪崩正反馈。
       submitLoading.value = false
-      dialogShow()
+      dialogShow(response?.message)
     }
   }).catch(() => {
     submitLoading.value = false
@@ -389,15 +422,20 @@ function submitOrder() {
   })
 }
 
-function dialogShow() {
+function dialogShow(message?: string) {
   queueState.value = 'failed'
   dialogTitle.value = '出票未成功'
-  dialogMessage.value = '本次出票未成功，请稍后点击「重新提交」重试；请勿短时间内重复下单。'
+  dialogMessage.value =
+    message || '本次出票未成功，请稍后点击「重新提交」重试；请勿短时间内重复下单。'
   dialogVisible.value = true
 }
 
-function loadingShow() {
-  // 排队状态由 submitLoading 与 queueState 控制，不再覆盖观演人列表的 loading 骨架态
+function showTimeoutDialog() {
+  queueState.value = 'timeout'
+  dialogTitle.value = '出票排队中'
+  dialogMessage.value =
+    '订单已提交并正在排队处理中，您可以继续等待结果，或前往「我的订单」查看最新状态。'
+  dialogVisible.value = true
 }
 
 function loadingClose() {

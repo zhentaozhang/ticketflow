@@ -92,24 +92,7 @@
 <script setup lang="ts">
 /**
  * 首页顶部：Banner 轮播 + 一级分类导航。
- *
- * 分类图标不能依赖精灵图 `/src/assets/section/sprit.png`：
- * 该文件在仓库中不存在，构建后 CSS 仍保留源码绝对路径，会导致首页 10 个分类
- * 图标全部 404；这里按分类名映射 Element Plus 图标，底色仍由 .icon-bg--N 的令牌提供。
  */
-import {
-  ArrowRight,
-  Basketball,
-  Coffee,
-  MagicStick,
-  MapLocation,
-  Medal,
-  Microphone,
-  Present,
-  Reading,
-  Star,
-  Tickets,
-} from '@element-plus/icons-vue'
 import TfTicketStub from '@/components/ui/TfTicketStub.vue'
 import TfStatus from '@/components/ui/TfStatus.vue'
 import type { ProgramCategoryItem } from '@/types/api'
@@ -162,24 +145,6 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   if (resizeTimer) clearTimeout(resizeTimer)
 })
-
-const CATEGORY_ICONS: Record<string, unknown> = {
-  演唱会: Microphone,
-  话剧歌剧: Reading,
-  体育: Basketball,
-  儿童亲子: Present,
-  展览休闲: Coffee,
-  音乐会: Tickets,
-  曲苑杂坛: Star,
-  舞蹈芭蕾: Medal,
-  二次元: MagicStick,
-  旅游展览: MapLocation,
-}
-
-/** 未命中的分类回退到通用票券图标，避免出现空白块 */
-function categoryIcon(name: string): unknown {
-  return CATEGORY_ICONS[name] ?? Tickets
-}
 </script>
 
 <style scoped lang="scss">

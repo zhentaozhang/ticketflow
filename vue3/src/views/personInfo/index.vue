@@ -76,6 +76,7 @@ import type { FormInstance, FormRules } from 'element-plus/es/components/form/in
 import { getPersonInfoId, updatePersonInfo } from '@/api/personInfo'
 import { toast } from '@/utils/toast'
 import { useAuth } from '@/composables/useAuth'
+import { useAuthStore } from '@/store/modules/auth'
 import { isSuccessResponse } from '@/utils/response'
 import PageCard from '@/components/page-card/index.vue'
 
@@ -85,6 +86,7 @@ interface PersonInfoForm {
 }
 
 const { userId } = useAuth()
+const authStore = useAuthStore()
 const perInfoRef = ref<FormInstance>()
 const loading = ref(false)
 const saving = ref(false)
@@ -142,9 +144,8 @@ async function savePersonInfo(): Promise<void> {
       gender: Number(perInfoForm.gender),
     })
     if (isSuccessResponse(response)) {
+      authStore.name = perInfoForm.name
       toast.success('保存成功')
-    } else {
-      toast.error(response?.message || '保存失败，请稍后重试')
     }
   } catch {
     // 错误提示由请求层统一弹出

@@ -61,7 +61,7 @@
         <div class="order-row__status">
           <TfStatus
             :label="getOrderStatus(order.orderStatus)"
-            :tone="isPayableStatus(order.orderStatus) ? 'warning' : getOrderStatusTagType(order.orderStatus) === 'success' ? 'success' : 'muted'"
+            :tone="getOrderStatusTagType(order.orderStatus) === 'warning' ? 'warning' : getOrderStatusTagType(order.orderStatus) === 'success' ? 'success' : 'muted'"
           />
         </div>
 

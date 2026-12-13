@@ -191,7 +191,7 @@ async function loadCityList(): Promise<void> {
   const push = (item: { id?: number | string; name?: string }): void => {
     const id = String(item?.id ?? '')
     const name = String(item?.name ?? '').trim()
-    if (!id || !name || seen.has(id)) return
+    if (!id || !name || name === '全国' || name === '全部' || seen.has(id)) return
     seen.add(id)
     merged.push({ id: item.id as number | string, name })
   }
@@ -265,10 +265,15 @@ async function getList(): Promise<void> {
       titleIsShow.value = false
       const response = await getProgramSearch({
         content: keyword.value,
+        areaId: params.areaId,
+        parentProgramCategoryId: params.parentProgramCategoryId,
+        programCategoryId: params.programCategoryId,
+        startDateTime: params.startDateTime,
+        endDateTime: params.endDateTime,
+        timeType: params.timeType,
+        type: params.type,
         pageNumber: params.pageNumber,
         pageSize: params.pageSize,
-        timeType: params.timeType,
-        areaId: params.areaId,
       })
       // 搜索接口返回空/异常时不覆盖已有列表，避免页面闪成空白
       cardArr.value = response?.data?.list ?? []

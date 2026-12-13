@@ -46,7 +46,7 @@ import { useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus/es/components/form/index'
 import { useAuthStore } from '@/store/modules/auth'
 import { getEditMobileApi } from '@/api/accountSettings'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { isPhoneNumber } from '@/utils/validators'
 import { isSuccessResponse } from '@/utils/response'
 import PageCard from '@/components/page-card/index.vue'
@@ -93,11 +93,9 @@ async function saveMobile(): Promise<void> {
   try {
     const response = await getEditMobileApi(editMobileForm.value)
     if (isSuccessResponse(response)) {
-      ElMessage.success('手机号已更换，请使用新手机号重新登录')
-      await userStore.logOut()
+      toast.success('手机号已更换，请使用新手机号重新登录')
+      userStore.clearSession()
       router.replace({ name: 'Login' })
-    } else {
-      ElMessage.error(response?.message || '保存失败，请稍后重试')
     }
   } catch {
     // 错误提示由请求层统一弹出

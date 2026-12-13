@@ -120,7 +120,6 @@
  * 海报兜底用调用方传进来的轻量占位，不复用首页 1MB banner。
  */
 import { computed } from 'vue'
-import { Calendar, Location, Ticket, Warning } from '@element-plus/icons-vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
 import TfStepper from '@/components/ui/TfStepper.vue'
 import { formatDateWithWeekday } from '@/utils/date'
