@@ -41,7 +41,9 @@ vue3/components.d.ts
 .claude/
 .hermes/
 skills-lock.json
+# 压测资产：数据/结果留本地，脚本入库（脚本是可复现的证据）
 loadtest/
+!scripts/loadtest/
 
 ### Docs / Markdown ###
 # 项目约定：Markdown 一律不入库（README、设计文档、学习笔记都留在本地）。

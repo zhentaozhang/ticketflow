@@ -32,7 +32,8 @@ import urllib.request
 PROM_URL = os.environ.get("PROM_URL", "http://localhost:9090")
 KAFKA_CONTAINER = os.environ.get("KAFKA_CONTAINER", "ticketflow-kafka")
 KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "127.0.0.1:9092")
-ORDER_GROUP = os.environ.get("ORDER_GROUP", "create_order_data")
+# @KafkaListener 的 idIsGroup 默认 true，消费组名就是 listener id，不是 group-id 配置
+ORDER_GROUP = os.environ.get("ORDER_GROUP", "createOrderKafkaListener")
 CREATE_TOPIC = os.environ.get("CREATE_TOPIC", "ticketflow-create_order")
 
 
@@ -88,14 +89,28 @@ def cmd_diag(args):
 
 
 def cmd_lag(args):
-    cmd = [
-        "docker", "exec", KAFKA_CONTAINER, "kafka-consumer-groups.sh",
-        "--bootstrap-server", KAFKA_BOOTSTRAP,
-        "--describe", "--group", ORDER_GROUP,
-    ]
-    try:
-        out = subprocess.check_output(cmd, text=True, timeout=25)
-    except Exception as exc:  # noqa: BLE001 - CLI 场景需给出可读提示
+    # 容器是 bitnami/kafka，CLI 在 /opt/bitnami/kafka/bin 且不在 docker exec 的 PATH 里：
+    # 先试裸命令，失败再试绝对路径。
+    last_exc = None
+    out = None
+    for exe in ("kafka-consumer-groups.sh", "/opt/bitnami/kafka/bin/kafka-consumer-groups.sh"):
+        cmd = [
+            "docker", "exec", KAFKA_CONTAINER, exe,
+            "--bootstrap-server", KAFKA_BOOTSTRAP,
+            "--describe", "--group", ORDER_GROUP,
+        ]
+        try:
+            out = subprocess.check_output(cmd, text=True, timeout=25, stderr=subprocess.STDOUT)
+            if "does not exist" in out:
+                out = None
+                continue
+            break
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            continue
+    if out is None:
+        exc = last_exc
+        print(f"无法获取 Kafka lag: {exc}")
         print(f"无法获取 Kafka lag: {exc}")
         print(f"提示：确认容器 {KAFKA_CONTAINER} 在运行，或设置 KAFKA_CONTAINER/ORDER_GROUP。")
         return
