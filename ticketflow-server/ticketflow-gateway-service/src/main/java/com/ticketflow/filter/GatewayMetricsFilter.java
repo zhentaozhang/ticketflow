@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -41,10 +42,11 @@ public class GatewayMetricsFilter implements WebFilter {
      * 但至少能把"传输层失败/未设状态"与"正常返回"分开。
      */
     private static String resolveStatus(ServerWebExchange exchange) {
-        if (exchange.getResponse().getStatusCode() == null) {
+        HttpStatusCode statusCode = exchange.getResponse().getStatusCode();
+        if (statusCode == null) {
             return "none";
         }
-        return String.valueOf(exchange.getResponse().getStatusCode().value());
+        return String.valueOf(statusCode.value());
     }
     private final MeterRegistry meterRegistry;
 

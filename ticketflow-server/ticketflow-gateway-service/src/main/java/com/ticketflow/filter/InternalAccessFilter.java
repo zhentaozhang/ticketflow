@@ -34,7 +34,7 @@ import java.util.List;
 @Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
-public class InternalAccessFilter implements WebFilter {
+public final class InternalAccessFilter implements WebFilter {
 
     /** 网关对外路由前缀，与 application-pro.yml 中各路由 predicate 一致 */
     private static final String SERVICE_PATH_PREFIX = "/ticketflow/";

@@ -361,6 +361,24 @@ groups:
           summary: "超时未支付兜底关单 30 分钟没有任何轮次结果"
           description: "兜底关单停摆时僵尸订单会一直占着座位与余票"
 
+      - alert: PaidOrderConvergeFailed
+        expr: increase(ticketflow_unpaid_order_cancel_total{result="paid_converge_failed"}[10m]) > 0
+        labels:
+          severity: P0
+        annotations:
+          summary: "渠道已收款但订单状态补正失败"
+          description: "钱已到账、订单仍停在未支付；已保留下一轮重试，必须立即人工核对 orderNumber"
+
+      - alert: ScheduledTaskStalledProgramSearchIndexRetry
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="program-search-index-retry-task"}[30m])
+        for: 15m
+        labels:
+          severity: P2
+          task: program-search-index-retry-task
+        annotations:
+          summary: "ES 索引失败补偿任务 30 分钟没有任何轮次结果"
+          description: "补偿停摆时管理端改过的节目会一直留在旧索引里"
+
       - alert: ScheduledTaskStalledPaymentReconcile
         expr: absent_over_time(ticketflow_scheduled_round_total{task="payment-reconcile-task"}[30m])
         for: 15m

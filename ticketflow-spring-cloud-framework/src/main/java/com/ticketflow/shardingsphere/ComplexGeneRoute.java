@@ -60,7 +60,7 @@ final class ComplexGeneRoute {
         if (CollectionUtil.isNotEmpty(outOrderNoValues)) {
             // out_order_no 实际是字符串，被上层以 Collection<Long> 透传，必须按 Object 读取
             for (Object value : (Collection<?>) outOrderNoValues) {
-                values.add(Long.parseLong(String.valueOf(value)));
+                values.add(parseGeneValue(value));
             }
         }
         if (CollectionUtil.isNotEmpty(mobileValues)) {
@@ -108,5 +108,13 @@ final class ComplexGeneRoute {
 
     private static long hashOf(Object value) {
         return String.valueOf(value).hashCode() & 0x7FFFFFFFL;
+    }
+
+    private static long parseGeneValue(Object value) {
+        try {
+            return Long.parseLong(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("非法分片键 out_order_no=" + value, e);
+        }
     }
 }

@@ -123,4 +123,22 @@
         <Class name="com.ticketflow.filter.RequestValidationFilter"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
+    <!--
+      线程池工厂保存唯一的 MeterRegistry 静态引用：这是「静态池 + 后置指标绑定」的实现本身，
+      注册表由 Spring 容器管理、没有拷贝语义，不属于调用方数据泄漏。
+    -->
+    <Match>
+        <Class name="com.ticketflow.base.ThreadPoolFactory"/>
+        <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
+    </Match>
+    <!-- 指标绑定器持有容器唯一的 MeterRegistry，无拷贝语义。 -->
+    <Match>
+        <Class name="com.ticketflow.observability.ObservabilityAutoConfiguration$ThreadPoolMetricsBinder"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- Spring AOP 切面持有的锁工厂/句柄工厂都是容器单例。 -->
+    <Match>
+        <Class name="com.ticketflow.redisson.servicelock.aspect.ServiceLockAspect"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
 </FindBugsFilter>

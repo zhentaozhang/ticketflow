@@ -8,7 +8,6 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scripting.support.ResourceScriptSource;
 
 import java.util.Collections;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -23,7 +22,7 @@ import java.util.concurrent.TimeUnit;
  * 若实例异常退出，租约在 TTL 到期后自动过期供新实例复用，彻底解决递增溢出碰撞风险。
  */
 @Slf4j
-public class WorkAndDataCenterIdHandler implements DisposableBean {
+public final class WorkAndDataCenterIdHandler implements DisposableBean {
 
     public static final String LEASE_KEY = "snowflake:slots:lease";
     public static final int TOTAL_SLOTS = 1024;

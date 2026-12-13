@@ -31,13 +31,13 @@ help:
 	@echo "  test           后端单元测试"
 	@echo "  itest          集成测试（order / program，Testcontainers）"
 	@echo "  front-build    构建前端（vue3）"
-	@echo "  lint           静态门禁（编译 + Checkstyle，命中即失败）"
+	@echo "  lint           静态门禁（Checkstyle，命中即失败）"
 	@echo "  checkstyle     Checkstyle 静态检查（强制门禁）"
-	@echo "  spotbugs       SpotBugs 缺陷扫描（High 阈值，强制门禁）"
+	@echo "  spotbugs       SpotBugs 缺陷扫描（Medium 阈值，强制门禁）"
 	@echo "  deps           打印依赖树（mvn dependency:tree）"
 	@echo "  tfctl          效能 CLI，例：make tfctl ARGS=diag"
 	@echo "  scan           镜像漏洞扫描（Trivy，HIGH/CRITICAL 卡口）"
-	@echo "  ci             本地等价 CI：test + itest"
+	@echo "  ci             本地等价 CI：test + checkstyle + spotbugs + itest"
 	@echo "  sink           启动本地告警接收器（scripts/alert-sink.py :8089）"
 	@echo "  alert-test     向 Alertmanager 发送一条测试告警（验证告警闭环）"
 	@echo "  clean          清理 Maven target 与暂存 jar"
@@ -77,15 +77,14 @@ itest:
 front-build:
 	cd vue3 && pnpm install --frozen-lockfile && pnpm run build
 
-# 静态门禁：编译 + Checkstyle，命中即失败（基线已清零）。
+# 静态门禁：Checkstyle 直接扫源码，不需要先整仓编译。
 lint:
-	mvn -B -DskipTests -T 4 compile
 	mvn -B checkstyle:check
 
 checkstyle:
 	mvn -B checkstyle:check
 
-# SpotBugs 强制门禁（High 阈值）；豁免项见 config/spotbugs/exclude.xml
+# SpotBugs 强制门禁（Medium 阈值）；豁免项见 config/spotbugs/exclude.xml
 spotbugs:
 	mvn -B -DskipTests compile spotbugs:check
 
@@ -98,7 +97,9 @@ tfctl:
 scan:
 	bash scripts/scan-images.sh
 
-ci: test itest
+ci:
+	mvn -B test checkstyle:check spotbugs:check
+	mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
 
 sink:
 	python3 -u scripts/alert-sink.py 8089
