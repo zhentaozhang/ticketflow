@@ -29,8 +29,8 @@
           <el-form-item label="昵称" prop="name">
             <el-input v-model="perInfoForm.name" placeholder="请输入昵称" maxlength="20" />
           </el-form-item>
-          <el-form-item label="真实姓名" prop="relName">
-            <el-input v-model="perInfoForm.relName" placeholder="请输入真实姓名" maxlength="30" />
+          <el-form-item label="真实姓名">
+            <el-input :model-value="realName || '未实名认证'" disabled />
           </el-form-item>
           <el-form-item label="性别" prop="gender">
             <el-radio-group v-model="perInfoForm.gender">
@@ -38,17 +38,18 @@
               <el-radio value="2">女</el-radio>
             </el-radio-group>
           </el-form-item>
-          <el-form-item label="身份证号" prop="idNumber">
-            <el-input
-              v-model="perInfoForm.idNumber"
-              placeholder="请输入 18 位身份证号"
-              maxlength="18"
-            />
+          <el-form-item label="身份证号">
+            <el-input :model-value="idNumber || '未实名认证'" disabled />
           </el-form-item>
           <el-form-item>
             <el-button type="primary" :loading="saving" @click.prevent="savePersonInfo">
               保存信息
             </el-button>
+            <router-link to="/accountSettings/authentication">
+              <el-button>
+                {{ authenticated ? '查看实名认证' : '去实名认证' }}
+              </el-button>
+            </router-link>
           </el-form-item>
         </el-form>
     </PageCard>
@@ -65,7 +66,8 @@
  * 三处容易写错的地方：
  * 1. `proxy.$refs.perInfoRef.validate` 用 `(proxy as any)` 绕过类型，且
  *    el-form 没有 ref 类型，任何 prop 名改动都要到运行时才发现；
- * 2. 身份证号完全没有格式校验，随便填 3 个字也能保存；
+ * 2. 真实姓名/身份证号是实名认证结果，不能从普通资料接口修改（后端 UserUpdateDto
+ *    已移除这两个字段），这里只做只读展示并引导到 /accountSettings/authentication；
  * 3. 性别用了 `<el-radio value="1">`，只写 value 不写 label，
  *    在 Element Plus 2.9 下等价于没有文本的选项。
  */
@@ -74,29 +76,26 @@ import type { FormInstance, FormRules } from 'element-plus/es/components/form/in
 import { getPersonInfoId, updatePersonInfo } from '@/api/personInfo'
 import { toast } from '@/utils/toast'
 import { useAuth } from '@/composables/useAuth'
-import { ID_CARD_PATTERN } from '@/utils/validators'
 import { isSuccessResponse } from '@/utils/response'
 import PageCard from '@/components/page-card/index.vue'
 
 interface PersonInfoForm {
   name: string
-  relName: string
   gender: string
-  idNumber: string
-  id: string | undefined
 }
 
 const { userId } = useAuth()
 const perInfoRef = ref<FormInstance>()
 const loading = ref(false)
 const saving = ref(false)
+/** 实名信息只读展示（身份证号后端已脱敏） */
+const realName = ref('')
+const idNumber = ref('')
+const authenticated = ref(false)
 
 const perInfoForm = reactive<PersonInfoForm>({
   name: '',
-  relName: '',
   gender: '1',
-  idNumber: '',
-  id: userId.value,
 })
 
 const perInfoRules: FormRules<PersonInfoForm> = {
@@ -105,37 +104,24 @@ const perInfoRules: FormRules<PersonInfoForm> = {
     { min: 2, max: 20, message: '昵称长度为 2-20 个字符', trigger: 'blur' },
   ],
   gender: [{ required: true, message: '请选择性别', trigger: 'change' }],
-  idNumber: [
-    {
-      // 身份证可以为空（非必填），但一旦填写就必须是 18 位
-      validator: (_rule, value: string, callback) => {
-        if (!value) {
-          callback()
-          return
-        }
-        if (!ID_CARD_PATTERN.test(value)) {
-          callback(new Error('请输入正确的 18 位身份证号'))
-          return
-        }
-        callback()
-      },
-      trigger: 'blur',
-    },
-  ],
 }
 
 async function fetchPersonInfo(): Promise<void> {
   loading.value = true
   try {
     const response = await getPersonInfoId({ id: userId.value ?? '' })
-    // 后端返回的 id 是「这条用户记录的主键」，与 store 里的登录用户 id 同名，
-    // 这里显式改名避免与 useAuth 的 userId 遮蔽
-    const { gender, id: recordId, idNumber, name, relName } = response?.data ?? {}
+    const {
+      gender,
+      idNumber: maskedIdNumber,
+      name,
+      relName,
+      relAuthenticationStatus,
+    } = response?.data ?? {}
     perInfoForm.name = name ?? ''
-    perInfoForm.relName = relName ?? ''
     perInfoForm.gender = gender === undefined || gender === null ? '1' : String(gender)
-    perInfoForm.idNumber = idNumber ?? ''
-    perInfoForm.id = recordId === undefined || recordId === null ? userId.value : String(recordId)
+    realName.value = relName ?? ''
+    idNumber.value = maskedIdNumber ?? ''
+    authenticated.value = Number(relAuthenticationStatus) === 1
   } catch {
     // 拉取失败时保留空表单，用户可以手动填写后保存
   } finally {
@@ -150,7 +136,11 @@ async function savePersonInfo(): Promise<void> {
 
   saving.value = true
   try {
-    const response = await updatePersonInfo(perInfoForm)
+    // 只提交后端 UserUpdateDto 允许的普通资料；真实姓名/身份证号走实名认证接口
+    const response = await updatePersonInfo({
+      name: perInfoForm.name,
+      gender: Number(perInfoForm.gender),
+    })
     if (isSuccessResponse(response)) {
       toast.success('保存成功')
     } else {
@@ -173,18 +163,17 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 24px 28px;
+  padding: 20px 24px;
   background: var(--tf-surface);
   border: 1px solid var(--tf-border);
   border-radius: var(--tf-radius-lg);
   margin-bottom: 20px;
-  box-shadow: var(--tf-shadow-sm);
   flex-wrap: wrap;
 
   .user-hero-avatar img {
     width: 56px;
     height: 56px;
-    border-radius: 50%;
+    border-radius: var(--tf-radius-full);
     border: 1px solid var(--tf-border);
     display: block;
     object-fit: cover;
@@ -196,14 +185,14 @@ onMounted(() => {
 
     .user-hero-name {
       margin: 0 0 4px;
-      font-size: 20px;
-      font-weight: 700;
+      font-size: var(--tf-text-xl);
+      font-weight: var(--tf-weight-bold);
       color: var(--tf-text-primary);
     }
 
     .user-hero-sub {
       margin: 0;
-      font-size: 13px;
+      font-size: var(--tf-text-sm);
       color: var(--tf-text-secondary);
     }
   }

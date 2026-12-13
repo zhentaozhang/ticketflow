@@ -62,19 +62,20 @@ const emit = defineEmits<{
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 100;
-  background: var(--tf-surface);
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
-  padding: 12px 20px;
+  z-index: var(--tf-z-sticky);
+  background: var(--tf-paper-raised);
+  border-top: 1px dashed var(--tf-line-strong);
+  box-shadow: var(--tf-shadow-2);
+  padding: 14px var(--tf-grid-margin);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
 
   &__left {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 24px;
     min-width: 0;
     flex: 1;
   }
@@ -82,65 +83,67 @@ const emit = defineEmits<{
 
 .price-display {
   white-space: nowrap;
+  font-family: var(--tf-font-mono);
+  font-variant-numeric: tabular-nums;
 
   .currency {
     font-size: 16px;
-    color: var(--tf-text-primary);
+    color: var(--tf-stamp-text);
+    margin-right: 2px;
   }
 
   .amount {
-    font-size: 28px;
-    font-weight: bold;
-    color: var(--tf-text-primary);
+    font-size: 32px;
+    font-weight: 600;
+    color: var(--tf-stamp-text);
+    letter-spacing: -0.02em;
   }
 }
 
 .empty-hint {
-  font-size: 13px;
-  color: var(--tf-text-muted);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
 }
 
 .selected-seats {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  max-width: 600px;
+  max-width: 640px;
 }
 
 .seat-tag {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  background: var(--tf-primary-light);
-  color: var(--tf-primary);
-  border: none;
+  background: var(--tf-paper-sunken);
+  color: var(--tf-ink);
+  border: 1px solid var(--tf-line-strong);
   border-radius: var(--tf-radius-sm);
-  font-size: 12px;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-micro);
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    /* 用 filter 加深而不是写死第二个粉色，少一个令牌 */
-    filter: brightness(0.96);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
+    border-color: var(--tf-ink);
   }
 }
 
 .remove-icon {
-  margin-left: 4px;
+  margin-left: 6px;
   font-style: normal;
   font-size: 14px;
+  color: var(--tf-ink-3);
 }
 
 @media (max-width: 767px) {
   .seat-bar {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 10px;
+    padding: 12px 16px;
   }
 
   .seat-bar__left {

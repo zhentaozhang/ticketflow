@@ -116,10 +116,10 @@ onBeforeUnmount(() => {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 3px;
-  background: var(--tf-surface-sunken);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-control);
+  padding: 2px;
+  background: var(--tf-paper-sunken);
+  border: 1px solid var(--tf-line);
+  border-radius: var(--tf-radius-sm);
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -130,15 +130,14 @@ onBeforeUnmount(() => {
 
   &__indicator {
     position: absolute;
-    top: 3px;
+    top: 2px;
     left: 0;
-    height: calc(100% - 6px);
-    background: var(--tf-surface);
-    border-radius: calc(var(--tf-radius-control) - 2px);
-    box-shadow: var(--tf-shadow-xs);
-    border: 1px solid var(--tf-border);
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    height: calc(100% - 4px);
+    background: var(--tf-paper-raised);
+    border-radius: var(--tf-radius-xs);
+    border: 1px solid var(--tf-line-strong);
+    transition: transform var(--tf-dur-base) var(--tf-ease),
+      width var(--tf-dur-base) var(--tf-ease);
     pointer-events: none;
     z-index: 0;
   }
@@ -150,39 +149,29 @@ onBeforeUnmount(() => {
     border: 0;
     background: transparent;
     font-family: inherit;
-    font-size: var(--tf-text-sm);
+    font-size: var(--tf-text-caption);
     font-weight: 500;
-    color: var(--tf-text-secondary);
-    padding: 6px 14px;
-    border-radius: calc(var(--tf-radius-control) - 2px);
+    color: var(--tf-ink-2);
+    padding: 5px 14px;
+    border-radius: var(--tf-radius-xs);
     cursor: pointer;
     white-space: nowrap;
     user-select: none;
-    transition: color var(--tf-duration-fast) var(--tf-ease),
-      transform var(--tf-duration-fast) var(--tf-ease);
+    transition: color var(--tf-dur-fast) var(--tf-ease);
 
     &:hover:not(.is-active) {
-      color: var(--tf-text-primary);
-    }
-
-    &:active {
-      transform: scale(0.97);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--tf-primary);
-      outline-offset: 1px;
+      color: var(--tf-ink);
     }
 
     &.is-active {
-      color: var(--tf-text-primary);
+      color: var(--tf-ink);
       font-weight: 600;
     }
   }
 
   &--sm {
     .tf-segmented__item {
-      font-size: var(--tf-text-xs);
+      font-size: var(--tf-text-micro);
       padding: 4px 10px;
     }
   }

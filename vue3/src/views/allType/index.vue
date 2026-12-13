@@ -1,24 +1,26 @@
 <template>
   <div class="app-container">
-    <div class="explore-header">
+    <header class="explore-header">
       <div class="explore-header__left">
-        <h1 class="explore-title">演出探索大厅</h1>
-        <span class="explore-count">共 <strong>{{ total }}</strong> 个精彩剧目</span>
+        <span class="tf-label">CATALOG · BOX OFFICE</span>
+        <div class="explore-header__title-row">
+          <h1 class="explore-title tf-display">演出探索大厅</h1>
+          <span class="explore-count tf-mono">{{ total }} 场</span>
+        </div>
       </div>
-    </div>
+    </header>
 
-    <div class="box-main">
-      <div class="box-main-left">
-        <!-- 移动端筛选默认收起：首屏优先展示演出列表 -->
-        <button
-          type="button"
-          class="filter-toggle"
-          :aria-expanded="filterOpen"
-          @click="filterOpen = !filterOpen"
-        >
-          {{ filterOpen ? '收起筛选' : '筛选' }}
-        </button>
+    <button
+      type="button"
+      class="filter-toggle"
+      :aria-expanded="filterOpen"
+      @click="filterOpen = !filterOpen"
+    >
+      {{ filterOpen ? '收起筛选' : '筛选条件' }}
+    </button>
 
+    <div class="explore-layout">
+      <aside class="explore-rail">
         <FilterPanel
           v-model:expanded="citiesExpanded"
           v-model:date-range="dateRange"
@@ -38,28 +40,32 @@
           @children-click="onChildrenClick"
           @time-click="onTimeClick"
         />
-
-        <div class="box-sort">
-          <div class="box-tabs">
-            <TfSegmented v-model="activeTab" :options="SORT_TABS" @change="onSortChange" />
-          </div>
-          <!-- 排序方式只影响请求参数，列表本身只需渲染一份 -->
-          <ProgramList
-            :list="cardArr"
-            :total="total"
-            :titleIsShow="titleIsShow"
-            :queryParams="queryParams"
-            :loading="listLoading"
-            @pagination="getList"
-          />
-        </div>
-      </div>
-
-      <!-- 右侧推荐列表：与详情页共用 components/recommend-list -->
-      <aside class="box-main-right">
-        <RecommendList :items="recommendList" title="热门巡演推荐" :loading="recommendLoading" />
       </aside>
+
+      <div class="explore-main">
+        <div class="box-tabs">
+          <TfSegmented v-model="activeTab" :options="SORT_TABS" @change="onSortChange" />
+        </div>
+        <ProgramList
+          :list="cardArr"
+          :total="total"
+          :titleIsShow="titleIsShow"
+          :queryParams="queryParams"
+          :loading="listLoading"
+          @pagination="getList"
+        />
+      </div>
     </div>
+
+    <section v-if="recommendList.length || recommendLoading" class="explore-recommend">
+      <RecommendList
+        :items="recommendList"
+        title="你可能也喜欢"
+        :card="false"
+        :horizontal="true"
+        :loading="recommendLoading"
+      />
+    </section>
   </div>
 </template>
 
@@ -434,128 +440,124 @@ watch(
 
 <style scoped lang="scss">
 .app-container {
-  max-width: var(--tf-max-width, 1200px);
+  max-width: var(--tf-max-width);
   width: 100%;
-  margin: 24px auto 60px;
-  padding: 0 20px;
+  margin: 40px auto 64px;
+  padding: 0 var(--tf-grid-margin);
   box-sizing: border-box;
 }
 
-/* 移动端筛选开关；桌面端筛选始终展开，按钮不出现 */
-.filter-toggle {
-  display: none;
-  width: 100%;
-  margin-bottom: 12px;
-  padding: 10px 16px;
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-md);
-  background: var(--tf-surface);
-  color: var(--tf-text-primary);
-  font-family: inherit;
-  font-size: var(--tf-text-base);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-
-  &[aria-expanded='true'] {
-    border-color: var(--tf-primary);
-    color: var(--tf-primary-text);
-  }
-}
-
 .explore-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--tf-line-strong);
+  margin-bottom: 32px;
 
   &__left {
     display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  &__title-row {
+    display: flex;
     align-items: baseline;
-    gap: 12px;
+    gap: 14px;
     flex-wrap: wrap;
   }
 }
 
 .explore-title {
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--tf-text-primary);
+  font-size: var(--tf-text-page);
+  font-weight: 600;
+  color: var(--tf-ink);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 
 .explore-count {
-  font-size: 14px;
-  color: var(--tf-text-secondary);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
+}
 
-  strong {
-    color: var(--tf-primary);
-    font-weight: 700;
+.filter-toggle {
+  display: none;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--tf-line-strong);
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  color: var(--tf-ink);
+  font-family: inherit;
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+
+  &[aria-expanded='true'] {
+    background: var(--tf-paper-sunken);
   }
 }
 
-.box-main {
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
+.explore-layout {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
 }
 
-.box-main-left {
-  flex: 1;
+.explore-rail {
+  position: sticky;
+  top: 84px;
   min-width: 0;
 }
 
-.box-sort {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  overflow: hidden;
-  min-height: 400px;
-
-  .box-tabs {
-    display: flex;
-    align-items: center;
-    padding: 12px 16px;
-    background: var(--tf-surface);
-    border-bottom: 1px solid var(--tf-border);
-  }
+.explore-main {
+  min-width: 0;
 }
 
-.box-main-right {
-  width: 300px;
-  flex-shrink: 0;
+.box-tabs {
+  display: flex;
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tf-line);
+}
+
+.explore-recommend {
+  margin-top: 72px;
+  padding-top: 40px;
+  border-top: 1px solid var(--tf-line-strong);
 }
 
 @media (max-width: 991px) {
-  /*
-   * 竖排时必须 stretch。
-   * 基样式是 align-items: flex-start，竖排后子项按内容宽度撑开，
-   * 而 .box-main-left 的最小内容宽度由 4 个 tab 的标题决定（约 390px），
-   * 在 390px 视口下就比容器宽 24px，整页出现横向滚动。
-   */
-  .box-main {
-    flex-direction: column;
-    align-items: stretch;
+  .filter-toggle {
+    display: block;
   }
 
-  .box-main-right {
-    width: 100%;
+  .explore-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .explore-rail {
+    position: static;
   }
 }
 
 @media (max-width: 767px) {
   .app-container {
-    margin: 12px auto 32px;
-    padding: 0 12px;
-  }
-
-  .filter-toggle {
-    display: block;
+    margin: 24px auto 40px;
+    padding: 0 16px;
   }
 
   .explore-title {
-    font-size: 20px;
+    font-size: 26px;
+  }
+
+  .explore-recommend {
+    margin-top: 48px;
+    padding-top: 28px;
   }
 }
 </style>

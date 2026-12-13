@@ -39,6 +39,13 @@ public class RedisStreamListener implements StreamListener<String, ObjectRecord<
                     .withId(messageId)
                     .ofObject(unwrapResult.getPayload());
             messageConsumer.accept(unwrappedRecord);
+        } catch (Exception e) {
+            // broadcast（XREAD）没有 PEL：读取位置随批次推进，抛出去只会被容器的 errorHandler
+            // 记一条日志，这条失效通知就永久消失。这里吞掉并显式告警，让"某次失效丢了"可定位，
+            // 而不是把一个已经处理不了的消息再抛给容器。
+            // 兜底由本地缓存 TTL（LocalCacheTtl）提供：最坏情况旧数据多看几分钟。
+            log.error("redis stream 消费失败，该条失效通知丢失（本地缓存靠 TTL 兜底）streamName : {}, messageId : {}",
+                    streamName, messageId, e);
         }
     }
 }

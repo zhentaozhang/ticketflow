@@ -108,14 +108,14 @@ public class PayService {
                     newBill.setPayAmount(payDto.getPrice());
                     newBill.setPayBillType(payDto.getPayBillType());
                     newBill.setPayBillStatus(PayBillStatus.NO_PAY.getCode());
-                    newBill.setPayTime(DateUtils.now());
+                    newBill.setPayRequestTime(DateUtils.now());
                     payBillMapper.insert(newBill);
                 } else {
-                    // 重复调起支付：仅更新支付时间（非幂等重试，而是重新生成支付链接）
+                    // 重复调起支付：仅更新发起支付时间（非幂等重试，而是重新生成支付链接）
                     // 携带分片键 outOrderNo，收敛为精准单分片更新，避免广播
                     PayBill updatePayBill = new PayBill();
                     updatePayBill.setId(existBill.getId());
-                    updatePayBill.setPayTime(DateUtils.now());
+                    updatePayBill.setPayRequestTime(DateUtils.now());
                     LambdaUpdateWrapper<PayBill> updateWrapper = Wrappers.lambdaUpdate(PayBill.class)
                             .eq(PayBill::getOutOrderNo, payDto.getOrderNumber())
                             .eq(PayBill::getId, existBill.getId());
@@ -171,6 +171,14 @@ public class PayService {
             notifyVo.setPayResult(successResult);
             return notifyVo;
         }
+        if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUNDING.getCode())) {
+            // 退款在途：渠道可能仍在发这笔支付的重复通知。此时绝不能按「未支付」往下走把账单补成 PAY——
+            // 那会让一笔正在退的钱重新变成「已收」，退款确认任务也再看不到它。
+            log.info("账单退款中，忽略支付通知 notifyDto : {}", JSON.toJSONString(notifyDto));
+            notifyVo.setOutTradeNo(payBill.getOutOrderNo());
+            notifyVo.setPayResult(successResult);
+            return notifyVo;
+        }
         // 第四步：数据验证（比较支付通知的金额与本地账单金额是否一致）
         boolean dataVerify = payStrategyHandler.dataVerify(notifyDto.getParams(), payBill);
         if (!dataVerify) {
@@ -182,6 +190,10 @@ public class PayService {
         PayBill updatePayBill = new PayBill();
         updatePayBill.setPayBillStatus(PayBillStatus.PAY.getCode());
         updatePayBill.setPayTime(DateUtils.now());
+        String tradeNumber = params.get("trade_no");
+        if (tradeNumber != null && !tradeNumber.isBlank()) {
+            updatePayBill.setTradeNumber(tradeNumber);
+        }
         LambdaUpdateWrapper<PayBill> payBillLambdaUpdateWrapper =
                 Wrappers.lambdaUpdate(PayBill.class)
                         .eq(PayBill::getOutOrderNo, params.get("out_trade_no"))
@@ -219,7 +231,9 @@ public class PayService {
             tradeCheckVo.setSuccess(false);
             return tradeCheckVo;
         }
-        if (payBill.getPayAmount().compareTo(totalAmount) != 0) {
+        // 渠道在「交易不存在」时不会返回金额：这是明确的未支付结论，没有金额可比，
+        // 直接跳过金额比对（否则这里会 NPE，把一次正常查询变成 500）。
+        if (Objects.nonNull(totalAmount) && payBill.getPayAmount().compareTo(totalAmount) != 0) {
             log.error("支付渠道 和库中账单支付金额不一致 支付渠道支付金额 : {}, 库中账单支付金额 : {}, tradeCheckDto : {}",
                     totalAmount, payBill.getPayAmount(), JSON.toJSONString(tradeCheckDto));
             tradeCheckVo.setSuccess(false);
@@ -227,11 +241,18 @@ public class PayService {
         }
         // 状态不一致时以支付渠道为准，同步更新本地账单状态
         if (!Objects.equals(payBill.getPayBillStatus(), payBillStatus)) {
-            // 终态保护：账单已退单/已取消时不允许被渠道轮询结果回退。
-            // 典型场景：支付宝退款后 trade_status 仍是 TRADE_SUCCESS，会被映射成 PAY，
-            // 若直接覆盖则 REFUND 被改回 PAY，重新打开退款入口导致二次退款。
-            if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUND.getCode())
-                    || Objects.equals(payBill.getPayBillStatus(), PayBillStatus.CANCEL.getCode())) {
+            // 终态保护：账单已退单/已取消/已支付时不允许被渠道轮询结果回退。
+            // 典型场景 1：支付宝退款后 trade_status 仍是 TRADE_SUCCESS，会被映射成 PAY，
+            //   若直接覆盖则 REFUND 被改回 PAY，重新打开退款入口导致二次退款。
+            // 典型场景 2：渠道偶尔返回 WAIT_BUYER_PAY（会被映射成 NO_PAY），
+            //   若把本地 PAY 覆盖成 NO_PAY，PayService.refund 的前置校验（必须 PAY）就永远不通过，
+            //   订单侧已经置已支付的订单将彻底退不了款，而账单只能等主动查单任务慢慢补回来。
+            // 所以 PAY 也是不可回退的终态：渠道读取不是幂等写，不能拿它的旧快照覆盖本地已确认的收款。
+            // 终态保护：REFUND / CANCEL / PAY / REFUNDING 都不允许被渠道快照覆盖。
+            // REFUNDING 尤其危险：它可能被渠道的 TRADE_SUCCESS 覆盖回 PAY，于是「正在退的钱」
+            // 又变成「已收」，退款确认任务再也扫不到它。判断收敛到枚举方法，避免以后加状态时漏改。
+            PayBillStatus currentStatus = PayBillStatus.getRc(payBill.getPayBillStatus());
+            if (Objects.nonNull(currentStatus) && currentStatus.isLockedForChannelWriteback()) {
                 log.warn("账单已处于终态({})，忽略渠道状态({})回写 tradeCheckDto : {}",
                         payBill.getPayBillStatus(), payBillStatus, JSON.toJSONString(tradeCheckDto));
                 tradeCheckVo.setPayBillStatus(payBill.getPayBillStatus());
@@ -241,7 +262,8 @@ public class PayService {
                     payBillStatus, payBill.getPayBillStatus(), JSON.toJSONString(tradeCheckDto));
             // CAS：只允许从「刚才读到的状态」流转过去，避免并发回调写入的 PAY 被渠道旧快照覆盖。
             boolean updated = payBillReconciler.updateStatusIfMatch(
-                    outTradeNo, payBill.getPayBillStatus(), payBillStatus, payBill.getPayTime());
+                    outTradeNo, payBill.getPayBillStatus(), payBillStatus, payBill.getPayTime(),
+                    tradeResult.getTradeNumber());
             if (!updated) {
                 log.warn("账单状态已被并发修改，放弃按渠道状态回写 outTradeNo : {} 期望原状态 : {}",
                         outTradeNo, payBill.getPayBillStatus());
@@ -260,6 +282,11 @@ public class PayService {
             throw new TicketFlowFrameException(BaseCode.PAY_BILL_NOT_EXIST);
         }
 
+        if (Objects.equals(payBill.getPayBillStatus(), PayBillStatus.REFUNDING.getCode())) {
+            // 退款在途：同一笔钱不能退第二次。这个判断必须在「是否 PAY」之前：
+            // 在途账单如果被放行，会绕过累计金额校验直接向渠道再发一次退款。
+            throw new TicketFlowFrameException(BaseCode.REFUNDING_NOT_ALLOWED);
+        }
         if (!Objects.equals(payBill.getPayBillStatus(), PayBillStatus.PAY.getCode())) {
             throw new TicketFlowFrameException(BaseCode.PAY_BILL_IS_NOT_PAY_STATUS);
         }
@@ -359,7 +386,12 @@ public class PayService {
             case REFUND_FAIL:
                 // 渠道明确失败 = 钱没退出去，允许重入：重置回受理态后用同一幂等键重新发起
                 log.warn("退款此前确认失败，按同一幂等键重新发起 outRefundNo : {}", outRefundNo);
-                markRefundStatus(existRefund.getId(), RefundStatus.REFUND_ACCEPT);
+                if (!markRefundStatus(existRefund.getId(), existRefund.getRefundStatus(),
+                        RefundStatus.REFUND_ACCEPT)) {
+                    // 状态已被另一个写入方改掉（例如确认任务刚把它推到 2）：
+                    // 此时再发一次渠道请求毫无意义，直接按当前状态返回，避免一次多余的资金写。
+                    return outRefundNo;
+                }
                 return callChannelRefund(existRefund, refundDto, payBill);
             default:
                 throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
@@ -405,9 +437,18 @@ public class PayService {
             }
             throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
         }
+        if (refundResult.isUnknown()) {
+            // 结果不可判定（系统繁忙/网络/返回体缺少状态）：保持 0 态受理待确认，
+            // 由 RefundCheckTask 查渠道；这里绝不能落失败终态。
+            log.error("退款渠道结果未知，退款单保持受理待确认 outRefundNo : {} message : {}",
+                    refundBill.getOutRefundNo(), refundResult.getMessage());
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_UNKNOWN);
+            throw new TicketFlowFrameException(BaseCode.REFUND_ERROR.getCode(), refundResult.getMessage());
+        }
         if (!refundResult.isSuccess()) {
             // 渠道明确拒绝/关闭：确认没退出去，落失败终态（可用同一幂等键重入）
-            markRefundStatus(refundBill.getId(), RefundStatus.REFUND_FAIL);
+            markRefundStatus(refundBill.getId(), refundBill.getRefundStatus(), RefundStatus.REFUND_FAIL);
             log.error("退款渠道明确失败 outRefundNo : {} message : {}",
                     refundBill.getOutRefundNo(), refundResult.getMessage());
             BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_TOTAL,
@@ -438,11 +479,26 @@ public class PayService {
         }
     }
 
-    private void markRefundStatus(Long refundBillId, RefundStatus refundStatus) {
+    /**
+     * 把退款单推进到目标状态（CAS：只允许从 {@code expectedStatus} 流转）。
+     * <p>
+     * 必须带条件：退款确认任务同时在写这张单，无条件 updateById 会把并发写入的
+     * SUCCESS（钱已经退出去）覆盖成 FAIL，随后订单侧按"可重入"再退一次。
+     *
+     * @return true = 本次真正完成了状态推进；false = 状态已被并发改动
+     */
+    private boolean markRefundStatus(Long refundBillId, Integer expectedStatus, RefundStatus refundStatus) {
         RefundBill updateRefundBill = new RefundBill();
-        updateRefundBill.setId(refundBillId);
         updateRefundBill.setRefundStatus(refundStatus.getCode());
-        refundBillMapper.updateById(updateRefundBill);
+        int rows = refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
+                .eq(RefundBill::getId, refundBillId)
+                .eq(RefundBill::getRefundStatus, expectedStatus));
+        if (rows <= 0) {
+            log.warn("退款单状态已被并发改动，放弃本次推进 refundBillId : {} expected : {} target : {}",
+                    refundBillId, expectedStatus, refundStatus.getCode());
+            return false;
+        }
+        return true;
     }
 
     /**

@@ -3,6 +3,7 @@ package com.ticketflow.filter;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.ratelimit.RateLimiterProperty;
+import com.ticketflow.ratelimit.RouteRateLimitProperties;
 import com.ticketflow.redis.RedisCache;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,6 +43,7 @@ class DistributedRateLimitFilterTest {
 
     private MeterRegistry meterRegistry;
     private RateLimiterProperty property;
+    private RouteRateLimitProperties routeProperties;
 
     @BeforeEach
     void setUp() {
@@ -50,17 +53,18 @@ class DistributedRateLimitFilterTest {
         property.setDistributedQps(100);
         property.setDistributedBurst(200);
         property.setDistributedKey("ticketflow:gateway:test-rate-limit");
+        routeProperties = new RouteRateLimitProperties();
     }
 
     private DistributedRateLimitFilter createFilter() {
-        return new DistributedRateLimitFilter(redisCache, property, meterRegistry);
+        return new DistributedRateLimitFilter(redisCache, property, routeProperties, meterRegistry);
     }
 
     @Test
     @SuppressWarnings("unchecked")
     void testRequestAllowed() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -79,7 +83,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testRequestRejected() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(0L);
 
         MockServerWebExchange exchange = MockServerWebExchange.from(
@@ -100,7 +104,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnRedisException() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenThrow(new RedisConnectionFailureException("Redis connection timed out"));
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -119,7 +123,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnInvalidScriptResult() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn(-1L);
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -138,7 +142,7 @@ class DistributedRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void testFailOpenOnNonNumberResult() {
         DistributedRateLimitFilter filter = createFilter();
-        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any()))
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
                 .thenReturn("unexpected");
         when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
 
@@ -169,18 +173,18 @@ class DistributedRateLimitFilterTest {
                 .verifyComplete();
 
         assertTrue(chainExecuted.get());
-        verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any(), any(), any(), any());
+        verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
     @Test
     void testIllegalQpsThrowsException() {
         property.setDistributedQps(0);
         assertThrows(IllegalStateException.class, () ->
-                new DistributedRateLimitFilter(redisCache, property, meterRegistry));
+                new DistributedRateLimitFilter(redisCache, property, routeProperties, meterRegistry));
 
         property.setDistributedQps(-10);
         assertThrows(IllegalStateException.class, () ->
-                new DistributedRateLimitFilter(redisCache, property, meterRegistry));
+                new DistributedRateLimitFilter(redisCache, property, routeProperties, meterRegistry));
     }
 
     @Test
@@ -191,5 +195,93 @@ class DistributedRateLimitFilterTest {
 
         DistributedRateLimitFilter filter = createFilter();
         assertEquals(-3, filter.getOrder());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void routeLimitUsesLongestPrefixAndConsumesGlobalAndRouteBuckets() {
+        RouteRateLimitProperties.RouteLimit orderLimit = new RouteRateLimitProperties.RouteLimit();
+        orderLimit.setPrefix("/ticketflow/order/");
+        orderLimit.setQps(20);
+        orderLimit.setBurst(40);
+        RouteRateLimitProperties.RouteLimit ticketVerifyLimit = new RouteRateLimitProperties.RouteLimit();
+        ticketVerifyLimit.setPrefix("/ticketflow/order/ticket/verify");
+        ticketVerifyLimit.setQps(5);
+        ticketVerifyLimit.setBurst(10);
+        routeProperties.setLimits(List.of(orderLimit, ticketVerifyLimit));
+
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(1L);
+        when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+        DistributedRateLimitFilter filter = createFilter();
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/ticketflow/order/ticket/verify").build());
+
+        StepVerifier.create(filter.filter(exchange, chain))
+                .verifyComplete();
+
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
+        org.mockito.ArgumentCaptor<Object[]> argsCaptor =
+                org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), argsCaptor.capture());
+        assertTrue(java.util.Arrays.stream(argsCaptor.getValue())
+                .map(String::valueOf)
+                .anyMatch(value -> value.endsWith("/ticketflow/order/ticket/verify")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void routeLimitRejectsEvenWhenGlobalBucketAllows() {
+        RouteRateLimitProperties.RouteLimit orderLimit = new RouteRateLimitProperties.RouteLimit();
+        orderLimit.setPrefix("/ticketflow/order/");
+        orderLimit.setQps(20);
+        orderLimit.setBurst(40);
+        routeProperties.setLimits(List.of(orderLimit));
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(0L);
+        DistributedRateLimitFilter filter = createFilter();
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/ticketflow/order/order/pay").build());
+
+        StepVerifier.create(filter.filter(exchange, chain))
+                .expectErrorMatches(throwable -> throwable instanceof TicketFlowFrameException
+                        && ((TicketFlowFrameException) throwable).getCode()
+                        == BaseCode.OPERATION_IS_TOO_FREQUENT_PLEASE_TRY_AGAIN_LATER.getCode())
+                .verify();
+
+        verify(chain, never()).filter(any(ServerWebExchange.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unmatchedRouteKeepsSingleGlobalBucketCall() {
+        RouteRateLimitProperties.RouteLimit orderLimit = new RouteRateLimitProperties.RouteLimit();
+        orderLimit.setPrefix("/ticketflow/order/");
+        orderLimit.setQps(20);
+        routeProperties.setLimits(List.of(orderLimit));
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(Object[].class)))
+                .thenReturn(1L);
+        when(chain.filter(any(ServerWebExchange.class))).thenReturn(Mono.empty());
+        DistributedRateLimitFilter filter = createFilter();
+
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ticketflow/program/detail").build());
+
+        StepVerifier.create(filter.filter(exchange, chain))
+                .verifyComplete();
+
+        verify(redisCache).executeScript(any(RedisScript.class), anyList(), any(Object[].class));
+    }
+
+    @Test
+    void invalidRouteQpsFailsFast() {
+        RouteRateLimitProperties.RouteLimit orderLimit = new RouteRateLimitProperties.RouteLimit();
+        orderLimit.setPrefix("/ticketflow/order/");
+        orderLimit.setQps(0);
+        routeProperties.setLimits(List.of(orderLimit));
+
+        assertThrows(IllegalStateException.class, this::createFilter);
     }
 }

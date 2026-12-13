@@ -5,8 +5,10 @@ import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
+import com.ticketflow.service.statemachine.OrderStateMachine;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.util.DateUtils;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -41,6 +44,8 @@ public class OrderRefundSettleService {
 
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
+    private final TicketService ticketService;
+    private final OrderStateMachine orderStateMachine;
     private final MeterRegistry meterRegistry;
     /**
      * 退款成功后的本地收尾：主表 CAS 置已退单 + 写退款时间/对账标记，购票人子表同步置已退单。
@@ -50,6 +55,21 @@ public class OrderRefundSettleService {
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean settleRefund(Long orderNumber) {
+        // 先按当前状态做一次状态机断言：CANCEL→REFUND 是合法边，其余（已支付/已退单）走下面的
+        // CAS 未命中分支做幂等或人工核对，不会被误判成"非法迁移"。
+        // 读取失败时不阻断：CAS 条件（order_number + 已取消）仍是最终裁决，这里只负责把
+        // 「状态机表里没声明的边」提前变成明确的业务错误，而不是让 SQL 悄悄写进去。
+        try {
+            Order current = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                    .eq(Order::getOrderNumber, orderNumber));
+            if (Objects.nonNull(current) && Objects.nonNull(current.getOrderStatus())) {
+                orderStateMachine.assertTransitOrSame(current.getOrderStatus(), OrderStatus.REFUND.getCode());
+            }
+        } catch (TicketFlowFrameException stateException) {
+            throw stateException;
+        } catch (Exception readException) {
+            log.warn("退款收尾：读取订单状态失败，跳过状态机预检交由 CAS 裁决 orderNumber : {}", orderNumber, readException);
+        }
         Date now = DateUtils.now();
         Order updateOrder = new Order();
         updateOrder.setOrderStatus(OrderStatus.REFUND.getCode());
@@ -77,6 +97,8 @@ public class OrderRefundSettleService {
             log.warn("退款收尾：购票人子表没有「已取消」记录可更新，限购额度可能仍被占用 orderNumber : {}",
                     orderNumber);
         }
+        // 已取消订单被渠道收款后退款：票面同样必须作废，语义与已支付退款一致
+        ticketService.voidTicketsByOrderNumbers(List.of(orderNumber));
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_REFUND_SETTLE_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
         log.info("退款收尾完成：订单置已退单并写退款时间 orderNumber : {} 子表更新行数 : {}",

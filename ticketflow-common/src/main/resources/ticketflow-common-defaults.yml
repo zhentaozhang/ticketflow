@@ -26,9 +26,11 @@ spring:
         # 容器内由 entrypoint.sh 取自身 IP 注入（NACOS_DISCOVERY_IP），本机直跑则回落到 127.0.0.1
         ip: ${NACOS_DISCOVERY_IP:127.0.0.1}
         server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
-        # Nacos 开启认证后客户端需登录；默认账号仍是 nacos/nacos，首次部署后必须改密并同步 .env
-        username: ${NACOS_USERNAME:nacos}
-        password: ${NACOS_PASSWORD:nacos}
+        # 认证关闭时保持为空：本地 standalone Nacos 不会预置 nacos/nacos 账号，
+        # 非空用户名会让客户端发起登录并因 "User nacos not found" 直接启动失败。
+        # 只有显式打开 NACOS_AUTH_ENABLE 时才注入凭据。
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
 
 feign:
   httpclient:
@@ -67,6 +69,16 @@ management:
     metrics:
       export:
         enabled: true
+  metrics:
+    distribution:
+      # 下面四个计时器被告警规则用 histogram_quantile(..._bucket) 直接消费：
+      # 不显式打开百分位直方图时，_bucket 序列可能不存在，那些告警会「静默永不触发」
+      # （absent 与正常一样安静，比误报更难发现）。打开后多出的时间线数量可控（每米特约 20 条）。
+      percentiles-histogram:
+        ticketflow_order_create_delay_seconds: true
+        ticketflow_program_stock_deduct_duration_seconds: true
+        ticketflow_lock_hold_seconds: true
+        ticketflow_reconcile_duration_seconds: true
 
 ticketflow:
   internal:

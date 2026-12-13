@@ -114,6 +114,8 @@ function onToggle(id: string | number, checked: boolean): void {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--tf-line);
 }
 
 .section-block__header {
@@ -124,25 +126,25 @@ function onToggle(id: string | number, checked: boolean): void {
 }
 
 .section-block__title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--tf-text-primary);
+  font-size: var(--tf-text-body);
+  font-weight: 600;
+  color: var(--tf-ink);
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 10px;
   flex-wrap: wrap;
 
   .sub-tip {
-    font-size: 12px;
+    font-size: var(--tf-text-micro);
     font-weight: 400;
-    color: var(--tf-text-secondary);
+    color: var(--tf-ink-3);
   }
 }
 
 .ticket-user-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .user-pill {
@@ -153,42 +155,31 @@ function onToggle(id: string | number, checked: boolean): void {
   font-family: inherit;
   cursor: pointer;
   padding: 14px 16px;
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-control);
-  background: var(--tf-bg);
-  transition: border-color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
+  border: 1px solid var(--tf-line);
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover:not(:disabled) {
-    border-color: var(--tf-border-strong);
-    background: var(--tf-surface);
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.985);
+    border-color: var(--tf-line-strong);
+    background: var(--tf-paper-sunken);
   }
 
   &.is-selected {
-    border-color: var(--tf-primary);
-    background: var(--tf-primary-light);
+    border-color: var(--tf-ink);
+    background: var(--tf-paper-sunken);
 
     .user-pill__check {
-      background: var(--tf-primary-strong);
-      border-color: var(--tf-primary-strong);
-      color: #ffffff;
-      transform: scale(1);
+      background: var(--tf-ink);
+      border-color: var(--tf-ink);
+      color: var(--tf-on-ink);
     }
   }
 
   &.is-disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
   }
 
   &__info {
@@ -199,36 +190,29 @@ function onToggle(id: string | number, checked: boolean): void {
   }
 
   &__name {
-    font-size: var(--tf-text-base);
+    font-size: var(--tf-text-body);
     font-weight: 600;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
   }
 
   &__id {
-    font-size: var(--tf-text-xs);
-    color: var(--tf-text-secondary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
+    font-family: var(--tf-font-mono);
   }
 
   &__check {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: 1.5px solid var(--tf-border-strong);
-    background: var(--tf-surface);
+    width: 18px;
+    height: 18px;
+    border-radius: var(--tf-radius-xs);
+    border: 1.5px solid var(--tf-line-strong);
+    background: transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background-color var(--tf-duration-fast) var(--tf-ease),
-      border-color var(--tf-duration-fast) var(--tf-ease),
-      transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-}
-
-@media (max-width: 991px) {
-  .ticket-user-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    transition: background-color var(--tf-dur-fast) var(--tf-ease),
+      border-color var(--tf-dur-fast) var(--tf-ease);
   }
 }
 

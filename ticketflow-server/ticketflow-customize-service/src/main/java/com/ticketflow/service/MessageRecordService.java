@@ -21,7 +21,11 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.MessageConsumerRecordMapper;
 import com.ticketflow.mapper.MessageProducerRecordMapper;
 import com.ticketflow.springcloud.page.PageUtil;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.page.PageVo;
+import com.ticketflow.util.DateUtils;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import com.ticketflow.vo.BatchExecuteResultVo;
 import com.ticketflow.vo.MessageRecordVo;
@@ -32,6 +36,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,10 +55,17 @@ public class MessageRecordService {
 
     private static final int MAX_RECONCILIATION_ATTEMPTS = 3;
 
+    /** 累计重试次数上限：与定时扫描的退避共用同一口径。 */
+    private static final int MAX_RETRY_ATTEMPTS = 5;
+
+    /** 对账失败后的回推分钟数：让"下一轮扫描"不要立刻再捞同一条。 */
+    private static final int BACKOFF_MINUTES = 5;
+
     private final MessageProducerRecordMapper messageProducerRecordMapper;
     private final MessageConsumerRecordMapper messageConsumerRecordMapper;
     private final DelayOrderCancelExceptionMessageHandler exceptionMessageHandler;
     private final MessageProducerRecordService messageProducerRecordService;
+    private final MeterRegistry meterRegistry;
 
     public PageVo<MessageRecordVo> page(MessageRecordDto messageRecordDto) {
         // 多维条件动态查询生产者消息记录（按发送时间倒序）
@@ -120,14 +132,51 @@ public class MessageRecordService {
         }
         // 人工重投：把自动重投次数与退避时间清零，给这条消息重新 5 次机会。
         // 不清零的话，已转「对账有问题」的消息一进 handle 就直接再判一次上限、永远投不出去。
-        MessageProducerRecord resetMessageProducerRecord = new MessageProducerRecord();
-        resetMessageProducerRecord.setId(existMessageProducerRecord.getId());
-        resetMessageProducerRecord.setRetryCount(0);
-        resetMessageProducerRecord.setNextRetryTime(null);
-        messageProducerRecordMapper.updateById(resetMessageProducerRecord);
+        //
+        // 用 CAS 而不是 updateById：两人同时点"重投"会各投一次，同一条消息被投两遍。
+        // 这里以读到的 retryCount 为条件，只有一个赢家能清零成功，输家按"已被他人处理"返回，
+        // 不再重复投递。next_retry_time 清空属于同一状态推进，一并写在条件里。
+        int resetRows = messageProducerRecordMapper.update(null, Wrappers.lambdaUpdate(MessageProducerRecord.class)
+                .eq(MessageProducerRecord::getId, existMessageProducerRecord.getId())
+                .eq(MessageProducerRecord::getRetryCount, existMessageProducerRecord.getRetryCount())
+                .set(MessageProducerRecord::getRetryCount, 0)
+                .set(MessageProducerRecord::getNextRetryTime, null));
+        if (resetRows <= 0) {
+            // 状态已被并发改动（另一个请求刚重投过，或自动重投刚好推了一轮）：不重复投递。
+            log.info("消息已被并发重投，跳过 messageId : {}", executeExceptionMessageDto.getMessageId());
+            return true;
+        }
         existMessageProducerRecord.setRetryCount(0);
         existMessageProducerRecord.setNextRetryTime(null);
         return exceptionMessageHandler.handle(existMessageProducerRecord);
+    }
+
+    /**
+     * 重投一条已从库里取出的记录（批量入口复用，不再二次查库）。
+     * <p>
+     * 语义与 {@link #executeExceptionMessage(ExecuteExceptionMessageDto)} 的"重投阶段"一致：
+     * 已是终态（对账成功）直接返回成功、类型不合法抛错、否则 CAS 清零后投递。
+     */
+    private Boolean retryPreloadedRecord(MessageProducerRecord record) {
+        if (ReconciliationStatus.RECONCILIATION_SUCCESS.getCode().equals(record.getReconciliationStatus())) {
+            return true;
+        }
+        MessageType messageType = MessageType.getRc(record.getMessageType());
+        if (Objects.isNull(messageType)) {
+            throw new TicketFlowFrameException(BaseCode.MESSAGE_TYPE_NOT_EXIST);
+        }
+        int resetRows = messageProducerRecordMapper.update(null, Wrappers.lambdaUpdate(MessageProducerRecord.class)
+                .eq(MessageProducerRecord::getId, record.getId())
+                .eq(MessageProducerRecord::getRetryCount, record.getRetryCount())
+                .set(MessageProducerRecord::getRetryCount, 0)
+                .set(MessageProducerRecord::getNextRetryTime, null));
+        if (resetRows <= 0) {
+            log.info("消息已被并发重投，跳过 messageId : {}", record.getMessageId());
+            return true;
+        }
+        record.setRetryCount(0);
+        record.setNextRetryTime(null);
+        return exceptionMessageHandler.handle(record);
     }
 
     /**
@@ -145,14 +194,31 @@ public class MessageRecordService {
                     .failedMessageIds(Collections.emptyList())
                     .build();
         }
+        // 先把这批记录一次查回来（一次 IN 查询），再逐条投递。
+        // 原来每条都要 select 一次：200 条 = 200 次数据库往返，而这些往返全部发生在
+        // 请求线程上。批量入口的瓶颈就是这些"只为拿一条记录"的查询，不是投递本身。
+        List<Long> requestedIds = batchDto.getMessageIdList();
+        Map<Long, MessageProducerRecord> recordMap = new HashMap<>(requestedIds.size());
+        List<MessageProducerRecord> records = messageProducerRecordMapper.selectList(
+                Wrappers.lambdaQuery(MessageProducerRecord.class)
+                        .in(MessageProducerRecord::getMessageId, requestedIds));
+        for (MessageProducerRecord record : records) {
+            recordMap.put(record.getMessageId(), record);
+        }
+
         int success = 0;
         int fail = 0;
         List<Long> failedIds = new ArrayList<>();
-        for (Long messageId : batchDto.getMessageIdList()) {
+        for (Long messageId : requestedIds) {
             try {
-                ExecuteExceptionMessageDto singleDto = new ExecuteExceptionMessageDto();
-                singleDto.setMessageId(messageId);
-                Boolean ok = executeExceptionMessage(singleDto);
+                MessageProducerRecord preloaded = recordMap.get(messageId);
+                if (Objects.isNull(preloaded)) {
+                    log.warn("批量重投时消息不存在 messageId : {}", messageId);
+                    fail++;
+                    failedIds.add(messageId);
+                    continue;
+                }
+                Boolean ok = retryPreloadedRecord(preloaded);
                 if (Boolean.TRUE.equals(ok)) {
                     success++;
                 } else {
@@ -203,7 +269,13 @@ public class MessageRecordService {
             }
         } catch (Exception e) {
             log.error("executeReconciliationTask error", e);
+            BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECORD_TASK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
+            // 返回 false：让调用方看到"这一轮没成"，而不是永远的成功
+            return false;
         }
+        BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECORD_TASK_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_SUCCESS);
         return true;
     }
 
@@ -215,48 +287,81 @@ public class MessageRecordService {
      * 持续失败则由下一轮对账（每分钟一次）自然重来。
      */
     private void executeReconciliation(MessageProducerRecord messageProducerRecord) {
+        Exception lastError = null;
         for (int attempt = 1; attempt <= MAX_RECONCILIATION_ATTEMPTS; attempt++) {
             try {
                 exceptionMessageHandler.handle(messageProducerRecord);
                 return;
             } catch (Exception e) {
+                lastError = e;
                 log.error("对账任务执行失败，第 {} 次重试 messageId : {}", attempt,
                         messageProducerRecord.getMessageId(), e);
             }
         }
+        // 重试用尽必须留下痕迹：以前这里直接返回，reconciliation_status 仍是 NO、retry_count 不动，
+        // 下一分钟立刻再捞同一条 —— 无限重投且没有任何计数能反映它。
+        markReconciliationAttemptFailed(messageProducerRecord, lastError);
     }
 
     /**
-     * 查询对应的消息消费记录
-     * */
+     * 对账重试耗尽后的退避与转人工。
+     * <p>
+     * 用与 {@code handle()} 同一套"次数 + 下次时间"语义，让"定时扫描"和"对账"共享同一口径：
+     * 超过上限才转 RECONCILIATION_FAIL，否则只是把下一次尝试往后推。
+     */
+    private void markReconciliationAttemptFailed(MessageProducerRecord messageProducerRecord, Exception cause) {
+        try {
+            int nextAttempt = (Objects.isNull(messageProducerRecord.getRetryCount())
+                    ? 0 : messageProducerRecord.getRetryCount()) + MAX_RECONCILIATION_ATTEMPTS;
+            MessageProducerRecord update = new MessageProducerRecord();
+            update.setId(messageProducerRecord.getId());
+            update.setRetryCount(nextAttempt);
+            update.setMessageSendException(truncateException(cause));
+            if (nextAttempt >= MAX_RETRY_ATTEMPTS) {
+                update.setReconciliationStatus(ReconciliationStatus.RECONCILIATION_FAIL.getCode());
+                BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECONCILE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_DEAD);
+                log.error("消息对账重试用尽，转人工处理 messageId : {} attempts : {}",
+                        messageProducerRecord.getMessageId(), nextAttempt);
+            } else {
+                update.setNextRetryTime(DateUtils.addMinute(DateUtils.now(), BACKOFF_MINUTES));
+                BusinessMetrics.increment(meterRegistry, Metrics.MESSAGE_RECONCILE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_RETRY);
+            }
+            messageProducerRecordMapper.updateById(update);
+        } catch (Exception e) {
+            log.error("登记对账失败状态异常，需人工核对 messageId : {}",
+                    messageProducerRecord.getMessageId(), e);
+        }
+    }
+
+    private String truncateException(Exception cause) {
+        if (Objects.isNull(cause) || Objects.isNull(cause.getMessage())) {
+            return "reconcile_failed";
+        }
+        String message = cause.getMessage();
+        return message.length() <= 500 ? message : message.substring(0, 500);
+    }
+
+    /**
+     * 按 messageId 批量取消费记录。
+     * <p>
+     * {@code d_message_consumer_record} 上有 {@code uk_message_consumer_record_message_id} 唯一键，
+     * 一个 messageId 只会有一行。这里刻意<b>不再</b>写 merge 函数去"挑一条更可信的"：
+     * 那种"挑法"（成功优先 / id 更大优先）本身就是多行数据的产物，挑选规则一多，
+     * 列表页与对账路径就会各显示一个答案。唯一键把它收敛成"取到哪条就是哪条"。
+     * <p>
+     * 仍然保留 merge 函数形态：唯一键在数据库上，代码不该假设它永远成立
+     * （比如未来某个降级实现、或数据修复期间的临时多行）。冲突时取后出现的那条，
+     * 与"最后一次写入即当前状态"一致。
+     */
     private Map<Long, MessageConsumerRecord> getMessageConsumerRecordMap(List<Long> messageIdList){
         LambdaQueryWrapper<MessageConsumerRecord> messageConsumerRecordWrapper = Wrappers.lambdaQuery(MessageConsumerRecord.class);
         messageConsumerRecordWrapper.in(MessageConsumerRecord::getMessageId, messageIdList);
         List<MessageConsumerRecord> messageConsumerRecordList = messageConsumerRecordMapper.selectList(messageConsumerRecordWrapper);
-        // message_id 只有普通索引，同一消息重试消费会留下多条消费记录；
-        // 必须给 merge 函数，否则遇到重复 key 直接抛 IllegalStateException，
-        // 被 executeReconciliationTask 的 catch 吞掉后该消息类型当轮对账整体中断（消息永远停在未对账）。
         return messageConsumerRecordList.stream().collect(Collectors.toMap(
                 MessageConsumerRecord::getMessageId,
                 messageConsumerRecord -> messageConsumerRecord,
-                MessageRecordService::preferDeliveredConsumerRecord));
-    }
-
-    /**
-     * 同一 messageId 多条消费记录时挑一条可信的：消费成功优先（能证明消息已送达），
-     * 其次取 id 更大（更晚写入）的那条。
-     */
-    private static MessageConsumerRecord preferDeliveredConsumerRecord(MessageConsumerRecord left,
-                                                                      MessageConsumerRecord right) {
-        boolean leftSuccess = Objects.equals(left.getMessageConsumerStatus(),
-                MessageConsumerStatus.CONSUMER_SUCCESS.getCode());
-        boolean rightSuccess = Objects.equals(right.getMessageConsumerStatus(),
-                MessageConsumerStatus.CONSUMER_SUCCESS.getCode());
-        if (leftSuccess != rightSuccess) {
-            return rightSuccess ? right : left;
-        }
-        long leftId = Objects.isNull(left.getId()) ? Long.MIN_VALUE : left.getId();
-        long rightId = Objects.isNull(right.getId()) ? Long.MIN_VALUE : right.getId();
-        return rightId >= leftId ? right : left;
+                (left, right) -> right));
     }
 }

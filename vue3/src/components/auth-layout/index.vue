@@ -42,7 +42,7 @@ defineProps<Props>()
 <style scoped lang="scss">
 .auth-page {
   min-height: 100vh;
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   flex-direction: column;
 }
@@ -50,100 +50,107 @@ defineProps<Props>()
 .auth-container {
   flex: 1;
   display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 60px 20px;
+  min-height: 100vh;
 }
 
 .auth-card {
-  width: min(960px, 100%);
-  min-height: 560px;
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-lg);
-  display: flex;
-  overflow: hidden;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  min-height: 100vh;
 }
 
 .auth-form-panel {
-  width: clamp(320px, 47%, 450px);
-  flex-shrink: 0;
-  padding: 44px 40px;
+  background: var(--tf-paper-raised);
+  border-left: 1px solid var(--tf-line);
+  padding: 56px 48px;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
+
+  > * {
+    width: 100%;
+    max-width: 360px;
+  }
 }
 
 .form-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--tf-text-primary);
-  margin: 0 0 20px 0;
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-page);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--tf-ink);
+  margin: 0 0 28px 0;
 }
 
-/* 插槽里的表单元素由本组件统一排版 */
+/* 下划线输入风格 */
+.auth-form-panel :deep(.el-input__wrapper) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 -1px 0 0 var(--tf-line-strong) inset !important;
+  padding-inline: 2px;
+
+  &:hover {
+    box-shadow: 0 -1px 0 0 var(--tf-ink-2) inset !important;
+  }
+
+  &.is-focus {
+    box-shadow: 0 -2px 0 0 var(--tf-ink) inset !important;
+  }
+}
+
 :deep(.error-tips) {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--tf-warning-soft);
-  border: 1px solid var(--tf-warning-border);
-  color: var(--tf-warning-strong);
+  background: var(--tf-paper-sunken);
+  border-left: 2px solid var(--tf-stamp);
+  color: var(--tf-ink);
   padding: 10px 14px;
-  border-radius: var(--tf-radius-sm);
-  font-size: 13px;
-  margin-bottom: 16px;
+  font-size: var(--tf-text-caption);
+  margin-bottom: 18px;
 }
 
 .mobile-back-link {
   display: none;
   align-items: center;
-  gap: 5px;
-  font-size: var(--tf-text-sm);
+  gap: 6px;
+  font-size: var(--tf-text-caption);
   font-weight: 500;
-  color: var(--tf-text-secondary);
+  color: var(--tf-ink-2);
   text-decoration: none;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   width: fit-content;
-  transition: color var(--tf-duration-fast) var(--tf-ease);
+  transition: color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    color: var(--tf-primary-text);
+    color: var(--tf-ink);
   }
 }
 
 :deep(.submit-btn) {
   width: 100%;
   height: 44px;
-  font-size: var(--tf-text-md);
-  font-weight: 600;
-  border-radius: var(--tf-radius-control);
-  margin-top: 12px;
-  transition: transform var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration) var(--tf-ease);
-
-  &:active:not(:disabled) {
-    transform: scale(0.98);
-  }
+  font-size: var(--tf-text-body);
+  font-weight: 500;
+  border-radius: var(--tf-radius-sm);
+  margin-top: 16px;
 }
 
 :deep(.form-footer) {
   display: flex;
   justify-content: center;
   gap: 6px;
-  font-size: 14px;
-  color: var(--tf-text-secondary);
-  margin-top: 20px;
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
+  margin-top: 24px;
 
   a {
-    color: var(--tf-primary-text);
+    color: var(--tf-ink);
     font-weight: 600;
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
@@ -152,19 +159,14 @@ defineProps<Props>()
     display: inline-flex;
   }
 
-  .auth-container {
-    padding: 32px 16px;
-  }
-
   .auth-card {
-    width: 100%;
-    max-width: 480px;
-    min-height: 0;
+    grid-template-columns: 1fr;
   }
 
   .auth-form-panel {
-    width: 100%;
-    padding: 32px 24px;
+    border-left: 0;
+    padding: 40px 24px;
+    background: var(--tf-paper);
   }
 }
 </style>

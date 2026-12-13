@@ -144,6 +144,15 @@ public class RefundCheckTask {
                     Metrics.RESULT, Metrics.RESULT_SUCCESS);
             return;
         }
+        if (refundResult.isUnknown()) {
+            // 查询本身失败/返回不可判定：保持 0/1 态，下轮继续查。
+            // 旧实现把这种情况当"渠道明确失败"置 3，等于一次查询抖动就把可能已退出去的钱记成失败。
+            log.warn("退款查询结果未知，保持原状态待下轮确认 refundBillId : {} outRefundNo : {} message : {}",
+                    refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_UNKNOWN);
+            return;
+        }
         if (Objects.equals(refundResult.getRefundStatus(), RefundStatus.REFUND_PROCESSING.getCode())) {
             // 仍在处理中，留待下轮轮询
             log.info("退款仍在处理中 refundBillId : {} outRefundNo : {}",
@@ -159,17 +168,22 @@ public class RefundCheckTask {
         long pendingMinutes = Objects.isNull(refundBill.getCreateTime())
                 ? 0L : (DateUtils.now().getTime() - refundBill.getCreateTime().getTime()) / 60000L;
         if (accepted && pendingMinutes >= ACCEPT_ALERT_MINUTES) {
+            // 钱可能已经退出去了、渠道却一直不给结果：这是必须叫人的信号，
+            // 以前只有一行 log.error（会被日志轮转掉），Prometheus 里也没有对应规则。
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_STALE);
             log.error("退款受理后 {} 分钟仍未确认，转人工核对 refundBillId : {} outRefundNo : {} message : {}",
                     pendingMinutes, refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
         }
         log.error("退款确认失败 refundBillId : {} outRefundNo : {} message : {}",
                 refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
         RefundBill updateRefundBill = new RefundBill();
-        updateRefundBill.setId(refundBill.getId());
         updateRefundBill.setRefundStatus(RefundStatus.REFUND_FAIL.getCode());
+        // CAS：只从"读到的状态"流转，避免把并发写入的 SUCCESS 覆盖成 FAIL
         refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
                 .eq(RefundBill::getOutOrderNo, refundBill.getOutOrderNo())
-                .eq(RefundBill::getId, refundBill.getId()));
+                .eq(RefundBill::getId, refundBill.getId())
+                .eq(RefundBill::getRefundStatus, refundBill.getRefundStatus()));
         BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_FAIL);
     }

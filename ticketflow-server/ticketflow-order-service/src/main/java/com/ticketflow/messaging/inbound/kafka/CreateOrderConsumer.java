@@ -87,13 +87,13 @@ public class CreateOrderConsumer {
      * （见 {@code CreateOrderConsumerTest#重试上限必须小于消费端丢弃闸}）。
      * 以前它是 {@code public static Long}——既能被外部改、又不是常量语义。
      */
-    static final long MESSAGE_DELAY_TIME = 60000L;
+    static final long MESSAGE_DELAY_TIME = 20000L;
 
     /**
      * 运行期生效的丢弃闸时长，默认与 {@link #MESSAGE_DELAY_TIME} 一致。
      * <p>
      * 做成可配置是为了压测：并发上调后要观察的是"消费端追赶能力"，
-     * 而不是"60 秒硬闸一到就批量丢弃"。调大它只会放宽丢弃窗口，
+     * 而不是"20 秒硬闸一到就批量丢弃"。调大它只会放宽丢弃窗口，
      * 不会改变落库语义；调小则更快暴露消费积压。
      * 约束：必须大于 {@code OrderKafkaErrorHandlerConfig.RETRY_MAX_ELAPSED_MS}，
      * 否则重试本身就会把消息拖过闸（由单测 {@code CreateOrderConsumerTest} 守住默认值）。
@@ -136,7 +136,7 @@ public class CreateOrderConsumer {
         BusinessMetrics.recordSeconds(meterRegistry, Metrics.ORDER_CREATE_DELAY_SECONDS,
                 delayTime / 1000.0d, Metrics.VERSION, versionTag);
 
-        // 超过丢弃闸（默认 60s，可配 ticketflow.order.message-delay-time-ms）的消息视为超时
+        // 超过丢弃闸（默认 20s，可配 ticketflow.order.message-delay-time-ms）的消息视为超时
         // → 丢入 DISCARD_ORDER（Redis list）用于后续对账分析 + Prometheus 计数
         if (delayTime > messageDelayTimeMs) {
             Map<Long, List<OrderTicketUserCreateDto>> orderTicketUserSeatList =
@@ -148,15 +148,27 @@ public class CreateOrderConsumer {
             });
             log.info("消费到kafka的创建订单消息延迟时间大于了 {} 毫秒 此订单消息被丢弃 订单号 : {} 座位信息 : {}",
                     delayTime, orderCreateMq.getOrderNumber(), JSON.toJSONString(seatMap));
-            //释放该订单在 Redis 中锁定的座位，避免座位永久锁死
+            // 释放该订单在 Redis 中锁定的座位，避免座位永久锁死。
+            // 已释放时写 resourceReleased=true 的 DISCARD_ORDER，定时任务只做清理，不再重复释放。
+            boolean released = false;
             try {
-                orderService.rollbackProgramSeatByDiscard(orderCreateMq);
+                released = orderService.rollbackProgramSeatByDiscard(orderCreateMq);
             } catch (Exception rollbackException) {
                 log.error("丢弃订单回滚Redis座位失败 订单号 : {}", orderCreateMq.getOrderNumber(), rollbackException);
             }
+            orderService.removePendingOrder(orderCreateMq);
             // 丢弃留痕（含 Prometheus 计数）：这是"用户已不等、我们主动放弃"这条路径，
             // 与"处理失败"共用同一个留痕入口，靠 reason 区分
-            discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY, "消费延迟");
+            boolean durable = discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY,
+                    "消费延迟", released);
+            if (!durable) {
+                // 留痕彻底失败（Redis 与 DLQ 同时不可用）：这里绝不能抛异常。
+                // 抛出会让 offset 永不提交，下次 poll 还是这条消息 → 再次超闸 → 再次留痕失败，
+                // 形成分区活锁：整个分区（1/48 建单能力）在故障期间永久停摆。
+                // 代价是这条「放弃」的事实只留在日志与指标里，由 ORDER_DISCARD_PERSIST_FAIL_TOTAL 告警兜住。
+                log.error("丢弃订单留痕彻底失败，接受该条消息丢失并提交 offset 订单号 : {}",
+                        orderCreateMq.getOrderNumber());
+            }
             return;
         }
 

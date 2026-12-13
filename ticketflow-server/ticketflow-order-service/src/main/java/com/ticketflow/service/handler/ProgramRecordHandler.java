@@ -16,9 +16,12 @@ import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderProgramMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
 import com.ticketflow.mapper.OrderTicketUserRecordMapper;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.util.SplitUtil;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -59,6 +62,7 @@ public class ProgramRecordHandler {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
     private final OrderProgramMapper orderProgramMapper;
+    private final MeterRegistry meterRegistry;
     /**
      * DB 落库用显式事务模板：每次重试开启独立事务，且 sleep/重试都在事务外完成，
      * 不要用 @Transactional + 自调用递归 + 事务内 Thread.sleep 的写法：会长时间占用 Hikari 连接，
@@ -106,6 +110,12 @@ public class ProgramRecordHandler {
         addKeyList(keyList, totalProgramRecordMap);
         for (final String key : keyList) {
             String[] split = SplitUtil.toSplit(key);
+            // addKeyList 已经过滤过一次，这里再做一次防御：keyList 也可能来自其他调用方/历史数据。
+            // 用 Long.valueOf 直接解析 null/空串会抛异常，整轮对账随之失败。
+            if (split.length != 2 || !isPositiveLong(split[0]) || !isPositiveLong(split[1])) {
+                recordInvalidKey(key, "doAdd");
+                continue;
+            }
             Long identifierId = Long.valueOf(split[0]);
             Long userId = Long.valueOf(split[1]);
             int result = updateDbOrderTicketUserRecordStatus(programId, identifierId, userId,
@@ -137,28 +147,68 @@ public class ProgramRecordHandler {
             return;
         }
         for (final Entry<String, ?> entry : map.entrySet()) {
-            String[] split = SplitUtil.toSplit(entry.getKey());
+            String key = entry.getKey();
+            // 正常键格式：记录类型_记录标识_用户id（三段，后两段必须是数字）。
+            // 历史脏数据里存在 reduce_null_1 / reduce__1：直接按下标取值会抛
+            // ArrayIndexOutOfBounds/NumberFormatException，把整轮对账打挂。
+            String[] split = key == null ? new String[0] : SplitUtil.toSplit(key);
+            if (split.length != 3 || !isPositiveLong(split[1]) || !isPositiveLong(split[2])) {
+                recordInvalidKey(key, "addKeyList");
+                continue;
+            }
             keyList.add(split[1] + GLIDE_LINE + split[2]);
         }
+    }
+
+    private static boolean isPositiveLong(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        try {
+            return Long.parseLong(value) > 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 非法键只跳过、不抛异常：对账的目标是把能对账的对掉，不能因为一条历史脏数据让整轮停摆。
+     * 指标用于告警和人工核对这些被跳过的订单（它们不会再被自动标记为已对账）。
+     */
+    private void recordInvalidKey(String key, String source) {
+        log.warn("跳过非法对账流水键 source : {} key : {}", source, key);
+        BusinessMetrics.increment(meterRegistry, Metrics.RECONCILE_INVALID_KEY_TOTAL);
     }
     
     @Transactional(rollbackFor = Exception.class)
     public int updateDbOrderTicketUserRecordStatus(Long programId, Long identifierId, Long userId, ReconciliationStatus reconciliationStatus) {
-        List<Order> orderList = orderMapper.selectList(Wrappers.lambdaQuery(Order.class).eq(Order::getProgramId, programId).eq(Order::getIdentifierId, identifierId).eq(Order::getUserId, userId).eq(Order::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
-        if (CollectionUtil.isEmpty(orderList)) {
-            return 0;
-        }
         Order updateOrder = new Order();
         updateOrder.setReconciliationStatus(reconciliationStatus.getCode());
-        //将订单的对账状态更新为已对账
-        orderMapper.update(updateOrder, Wrappers.lambdaUpdate(Order.class)
+        // 先按条件更新订单，影响行数就是“本次是否有待对账订单”的判据；
+        // 不再为了判断存在性先 selectList 一轮。
+        int updatedOrders = orderMapper.update(updateOrder, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getProgramId, programId)
                 .eq(Order::getIdentifierId, identifierId)
                 .eq(Order::getUserId, userId)
                 .eq(Order::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
+        if (updatedOrders <= 0) {
+            return 0;
+        }
+        List<Long> orderNumbers = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)
+                        .select(Order::getOrderNumber)
+                        .eq(Order::getProgramId, programId)
+                        .eq(Order::getIdentifierId, identifierId)
+                        .eq(Order::getUserId, userId))
+                .stream()
+                .map(Order::getOrderNumber)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (CollectionUtil.isEmpty(orderNumbers)) {
+            return 0;
+        }
         // 同一 (programId, identifierId, userId) 可能命中多笔订单：
         // 子表更新必须覆盖全部 orderNumber，只更新首单会让其余订单的子表永远停留在未对账状态。
-        List<Long> orderNumbers = orderList.stream().map(Order::getOrderNumber).distinct().toList();
         //将购票人订单的对账状态更新为已对账
         OrderTicketUser updateOrderTicketUser = new OrderTicketUser();
         updateOrderTicketUser.setReconciliationStatus(reconciliationStatus.getCode());

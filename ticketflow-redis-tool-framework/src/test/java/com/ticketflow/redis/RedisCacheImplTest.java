@@ -4,6 +4,7 @@ import com.ticketflow.core.RedisKeyManage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
@@ -11,6 +12,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -169,4 +171,42 @@ class RedisCacheImplTest {
             this.id = id;
         }
     }
+
+    /**
+     * 批量 putHash 必须走原子脚本（HSET + EXPIRE 一次执行）。
+     * <p>
+     * 拆成两次调用时，进程在中间崩溃会留下"写满数据却没有 TTL"的 Hash —— 永久残留。
+     * 单字段版早就用 Lua 修掉了，批量版这次才跟上，这条用例守住它不被改回去。
+     */
+    @Test
+    void putHashMapWithTtl_usesAtomicScript() {
+        // 脚本返回 1 = 原子写成功（不返回 1 会走降级分支）
+        when(redisTemplate.execute(any(), any(List.class), any(Object[].class))).thenReturn(1L);
+
+        redisCache.putHash(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY),
+                Map.of("1001", "1", "1002", "1"), 600, TimeUnit.SECONDS);
+
+        // 一次脚本执行即完成，绝不出现「先 putAll 再 expire」的两步写法
+        verify(redisTemplate).execute(any(), any(List.class), any(Object[].class));
+        verify(redisTemplate, never()).opsForHash();
+    }
+
+    /**
+     * 脚本返回非 1（脚本未加载/参数非法）时必须降级为 HSET + EXPIRE，而不是静默丢弃写入。
+     */
+    @Test
+    void putHashMapWithTtl_fallsBackWhenScriptRejects() {
+        when(redisTemplate.execute(any(), any(List.class), any(Object[].class))).thenReturn(0L);
+        HashOperations<String, Object, Object> hashOperations = mock(HashOperations.class);
+        when(redisTemplate.opsForHash()).thenReturn(hashOperations);
+
+        redisCache.putHash(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY),
+                Map.of("1001", "1"), 600, TimeUnit.SECONDS);
+
+        verify(hashOperations).putAll(any(), any());
+        verify(redisTemplate).expire(any(), anyLong(), any(TimeUnit.class));
+    }
+
 }

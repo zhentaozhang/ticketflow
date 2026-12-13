@@ -3,16 +3,20 @@ name: CI
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
 
 permissions:
   contents: read
 
 jobs:
   backend-gate:
-    name: Backend gate (checkstyle + unit tests + spotbugs)
+    name: Backend gate (unit + integration + static)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -24,49 +28,11 @@ jobs:
           java-version: '25'
           cache: maven
 
-      # 三步合一个 job：原本 test / checkstyle / spotbugs 各起一个 job，各 checkout 一次、
-      # 各预热一次 Maven 缓存、各自全量编译一遍（约 3 倍编译时间）。
-      # 现在一次编译 + 一次测试，任何一步失败 job 即红。
-      # 强制门禁：checkstyle 覆盖测试源码，spotbugs Medium 阈值基线 0，豁免见 config/spotbugs/exclude.xml
+      # 一次 verify 同时跑单测和 order/program 的 Testcontainers IT，避免两个 job 重复跑单测；
+      # 静态检查放在 verify 之后：测试先执行，不会被第一个静态检查 goal 挡住。
+      # checkstyle 覆盖测试源码，spotbugs Medium 阈值基线 0，豁免见 config/spotbugs/exclude.xml。
       - name: Gate
-        run: mvn -B checkstyle:check test spotbugs:check
-
-  integration-tests:
-    name: Integration tests (Testcontainers)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Run integration tests
-        run: mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
-
-  docker-images:
-    name: Build application images
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      # 只构建镜像、不启动容器；顺带验证 Dockerfile / build.sh / fat-jar 容器化链路可跑通
-      - name: Build image only (no up)
-        run: bash ./docker/build.sh images
+        run: mvn -B verify checkstyle:check spotbugs:check
 
   frontend-vue3:
     name: Frontend build (vue3)

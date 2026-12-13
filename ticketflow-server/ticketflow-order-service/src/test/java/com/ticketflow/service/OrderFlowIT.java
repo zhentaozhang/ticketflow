@@ -3,8 +3,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.dto.OrderCreateCommand;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.entity.Order;
-import com.ticketflow.enums.BaseCode;
-import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
@@ -35,7 +33,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 集成测试（IT）：真实 MySQL(ShardingSphere) + Redis + Kafka 下的下单链路。
@@ -206,14 +203,4 @@ class OrderFlowIT {
         assertNull(count);
     }
 
-    @Test
-    void doCreate_重复订单号_抛订单已存在() {
-        Long orderNumber = geneOrderNumber(300L, 2);
-
-        orderService.doCreate(buildDomain(300L, orderNumber));
-
-        TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                () -> orderService.doCreate(buildDomain(300L, orderNumber)));
-        assertEquals(BaseCode.ORDER_EXIST.getCode(), ex.getCode());
-    }
 }

@@ -17,7 +17,6 @@ import com.ticketflow.vo.MessageRecordVo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -68,7 +67,8 @@ class MessageRecordServiceTest {
 
     @BeforeEach
     void setUp() {
-        messageRecordService = new MessageRecordService(messageProducerRecordMapper, messageConsumerRecordMapper, exceptionMessageHandler, messageProducerRecordService);
+        messageRecordService = new MessageRecordService(messageProducerRecordMapper, messageConsumerRecordMapper,
+                exceptionMessageHandler, messageProducerRecordService, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     private MessageProducerRecord producerRecord() {
@@ -154,17 +154,19 @@ class MessageRecordServiceTest {
         producerRecord.setRetryCount(5);
         producerRecord.setReconciliationStatus(ReconciliationStatus.RECONCILIATION_FAIL.getCode());
         when(messageProducerRecordMapper.selectOne(any())).thenReturn(producerRecord);
+        // CAS 更新：条件命中才允许清次数（两人同点重投时只有一个赢家）
+        when(messageProducerRecordMapper.update(any(), any())).thenReturn(1);
         when(exceptionMessageHandler.handle(any())).thenReturn(true);
 
         com.ticketflow.dto.ExecuteExceptionMessageDto dto = new com.ticketflow.dto.ExecuteExceptionMessageDto();
         dto.setMessageId(2001L);
         assertTrue(messageRecordService.executeExceptionMessage(dto));
 
-        ArgumentCaptor<MessageProducerRecord> captor = ArgumentCaptor.forClass(MessageProducerRecord.class);
-        verify(messageProducerRecordMapper).updateById(captor.capture());
-        org.junit.jupiter.api.Assertions.assertEquals(0, captor.getValue().getRetryCount());
-        org.junit.jupiter.api.Assertions.assertNull(captor.getValue().getNextRetryTime());
+        // 改为 lambdaUpdate + CAS（以读到的 retryCount 为条件），不再用 updateById
+        verify(messageProducerRecordMapper).update(any(), any());
         verify(exceptionMessageHandler).handle(producerRecord);
+        org.junit.jupiter.api.Assertions.assertEquals(0, producerRecord.getRetryCount());
+        org.junit.jupiter.api.Assertions.assertNull(producerRecord.getNextRetryTime());
     }
 
     @Test
@@ -224,9 +226,9 @@ class MessageRecordServiceTest {
         MessageProducerRecord record2 = producerRecord();
         record2.setMessageId(2002L);
 
-        when(messageProducerRecordMapper.selectOne(any()))
-                .thenReturn(record1)
-                .thenReturn(record2);
+        // 批量入口改为一次 IN 查询拿回全部记录（原来逐条 select），这里对应地 stub selectList
+        when(messageProducerRecordMapper.selectList(any())).thenReturn(List.of(record1, record2));
+        when(messageProducerRecordMapper.update(any(), any())).thenReturn(1);
 
         // 第一次成功，第二次抛异常
         when(exceptionMessageHandler.handle(record1)).thenReturn(true);

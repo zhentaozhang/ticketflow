@@ -53,9 +53,11 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       topic: create_order
       concurrency: 48
-      # 默认 500 配合 ack-mode: batch 时，重试退避把这些消息拖老会造成整批重投，
-      # 实测单轮丢弃 800+ 条、延迟取消死信 3800+；压到 50 只影响一批 50 条。
-      max-poll-records: 50
+      # 重投放大 = 一批的大小。ack-mode: batch 下，一批里有一条毒消息，
+      # 整批都会随退避重试一起重投；默认 500 时实测单轮丢弃 800+ 条、延迟取消死信 3800+。
+      # 压到 10：单条毒消息的重投放大从 ≤49 降到 ≤9，代价是每批多一次 poll（可忽略）。
+      # 调小之前先看压测结论（loadtest/k6/capacity.js 的落库率与 p95）。
+      max-poll-records: 10
     listener:
       # 一批消费记录全部处理成功后才提交 offset（至少一次语义），配合错误处理器实现退避重试
       ack-mode: batch
@@ -68,6 +70,16 @@ feign:
       programClient:
         connect-timeout: 3000
         read-timeout: 10000
+      # 支付渠道背后是支付宝/微信网关，read 必须给够；但 commonPay 非幂等（每次生成新交易号），
+      # 超时后不能安全重试 —— 所以取 15s 而不是沿用默认 5s（SDK 自身读超时也是 15s）。
+      payClient:
+        connect-timeout: 2000
+        read-timeout: 15000
+      # 消息消费记录是延迟关单消费的幂等判据：单次消费要串行调 get/insert/update 三次，
+      # 默认 5s 会让最坏 15s 占住一个工作线程，收紧到 2s。
+      messageRecordClient:
+        connect-timeout: 2000
+        read-timeout: 2000
 
 management:
   metrics:
@@ -88,3 +100,33 @@ ticketflow:
     batch-size: ${TICKETFLOW_CANCEL_BATCH_SIZE:50}
   payment-reconcile-task:
     batch-size: ${TICKETFLOW_RECONCILE_BATCH_SIZE:50}
+  # 数据治理（默认关闭；先 dry-run 一周再打开 enabled）
+  #   reconcile-days 对账任务保留天数 / flow-days 流水保留天数 / order-days 订单归档天数
+  #   order-archive-enabled 必须先确认冷归档目录可写，再打开真实删除
+  retention:
+    enabled: ${TICKETFLOW_RETENTION_ENABLED:false}
+    dry-run: ${TICKETFLOW_RETENTION_DRY_RUN:true}
+    reconcile-days: 7
+    flow-days: 30
+    outbox-days: ${TICKETFLOW_RETENTION_OUTBOX_DAYS:30}
+    order-days: 365
+    batch-size: 200
+    order-archive-enabled: ${TICKETFLOW_ORDER_ARCHIVE_ENABLED:false}
+    archive-dir: ${TICKETFLOW_ARCHIVE_DIR:./data/archive}
+  # 电子票签名密钥：生产必须覆盖，否则票面可被伪造
+  ticket:
+    # 旧票兼容与单密钥部署使用；生产默认值会被 TicketSigningKeyProvider 拒绝。
+    hmac-secret: ${TICKETFLOW_TICKET_HMAC_SECRET:ticketflow-dev-secret-change-me}
+    # 轮换格式：keyId:secret,keyId:secret（逗号分隔）；active-key-id 指定新票签名 key。
+    signing-keys: ${TICKETFLOW_TICKET_SIGNING_KEYS:}
+    active-key-id: ${TICKETFLOW_TICKET_ACTIVE_KEY_ID:}
+    # 仅限临时排障：允许生产继续使用默认/短密钥，默认必须保持 false。
+    allow-default-secret: ${TICKETFLOW_TICKET_ALLOW_DEFAULT_SECRET:false}
+  # 退票在途确认批量
+  refund-apply:
+    confirm-batch-size: 50
+  # 已支付订单补票：支付 afterCommit 出票失败时的兜底
+  ticket-issue:
+    enabled: ${TICKETFLOW_TICKET_ISSUE_ENABLED:true}
+    batch-size: ${TICKETFLOW_TICKET_ISSUE_BATCH_SIZE:50}
+    lookback-days: ${TICKETFLOW_TICKET_ISSUE_LOOKBACK_DAYS:2}

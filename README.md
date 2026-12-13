@@ -40,6 +40,12 @@ TicketFlow 是一个面向演唱会、体育赛事等热点场景的票务交易
 - **支付与对账**：支付服务只接受订单服务的内部调用；支付宝回调进入订单服务，再由支付回调和定时对账任务处理。
 - **可观测性**：Prometheus 指标、Grafana 看板、Jaeger 链路、Loki 日志、告警规则和 `tfctl` 运维子命令。
 
+### 已实现、暂未接入前端
+
+- 管理端节目维护：`/program/admin/**`，受 `TICKETFLOW_ADMIN_TOKEN` 保护；没有管理端页面，令牌为空时网关返回 404。
+- 退票申请与审核：`/order/refund/**`，后端状态机已就绪，前端暂无入口。
+- 电子票查询与核销：`/order/ticket/**`，后端已就绪，前端票夹暂无入口。
+
 ## 架构
 
 ```text
@@ -155,6 +161,9 @@ make logs SVC=program
 
 # 停止容器并保留数据卷
 make down
+
+# 项目未上线：删掉本地数据卷，按 sql/cloud 当前 DDL 重新初始化
+make db-reset
 ```
 
 只启动中间件时：
@@ -174,6 +183,12 @@ pnpm dev
 ```
 
 前端默认地址 `http://localhost:5173`，网关地址 `http://localhost:6085`。
+
+整套服务启动后可跑一次最小联调冒烟（需先以 `ALWAYS_VERIFY_CAPTCHA=0` 启动 user-service）：
+
+```bash
+make smoke
+```
 
 ### 外部部署
 

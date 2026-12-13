@@ -1,52 +1,52 @@
 <template>
   <section class="home-section">
-    <div class="section-header">
-      <div class="title-left">
-        <span class="title-text">{{ category.categoryName }}</span>
+    <header class="section-head">
+      <div class="section-head__left">
+        <span v-if="sectionIndex" class="section-head__num tf-mono">{{ sectionIndex }}</span>
+        <span v-if="sectionIndex" class="section-head__slash tf-mono" aria-hidden="true">/</span>
+        <h2 class="section-head__title tf-display">{{ category.categoryName }}</h2>
+        <span v-if="programs.length" class="section-head__count tf-mono">
+          {{ programs.length }} 场
+        </span>
       </div>
       <router-link
         :to="{ path: '/allType/index', query: { type: 1, name: category.categoryName, id: category.categoryId } }"
-        class="more-pill"
+        class="section-head__more"
       >
-        查看全部 <el-icon><ArrowRight /></el-icon>
+        <span>查看全部</span>
+        <span class="section-head__arrow" aria-hidden="true">→</span>
       </router-link>
-    </div>
+    </header>
 
-    <!-- 空分组直接不渲染整块，避免出现只有标题没有内容的分区 -->
-    <div v-if="programs.length" class="box">
-      <!-- 左侧主打大卡 -->
-      <router-link :to="{ name: 'detail', params: { id: top.id } }" class="show-card show-card--large">
-        <img
-          :src="top.itemPicture || fallback"
-          :alt="top.title"
-          loading="lazy"
-          decoding="async"
-          @error="(e) => onImageError(e, fallback)"
-        />
-        <span class="rank-badge">TOP 1</span>
-        <div class="show-card__overlay">
-          <div class="show-card__tag">热门推荐</div>
-          <div class="show-card__title">{{ top.title }}</div>
-          <div class="show-card__meta">
-            <span>{{ top.place }}</span>
-          </div>
-          <div class="show-card__price-row">
-            <span class="price-symbol">￥</span>
-            <span class="price-val">{{ top.minPrice }}</span>
-            <span class="price-unit">起</span>
+    <div v-if="programs.length" class="section-grid">
+      <router-link :to="{ name: 'detail', params: { id: top.id } }" class="feature-poster">
+        <div class="feature-poster__media">
+          <img
+            :src="top.itemPicture || fallback"
+            :alt="top.title"
+            loading="lazy"
+            decoding="async"
+            @error="(e) => onImageError(e, fallback)"
+          />
+        </div>
+        <div class="feature-poster__body">
+          <h3 class="feature-poster__title">{{ top.title }}</h3>
+          <p class="feature-poster__meta">{{ top.place }} · {{ top.showTime }}</p>
+          <div class="feature-poster__foot">
+            <TfPrice :value="top.minPrice" suffix="起" size="lg" />
+            <span class="feature-poster__cta">选座 →</span>
           </div>
         </div>
       </router-link>
 
-      <!-- 右侧小卡网格 -->
-      <div class="box-right">
+      <div class="section-rows">
         <router-link
           v-for="item in rest"
           :key="item.id"
           :to="{ name: 'detail', params: { id: item.id } }"
-          class="show-card show-card--small"
+          class="program-row"
         >
-          <div class="show-card__thumb">
+          <div class="program-row__thumb">
             <img
               :src="item.itemPicture || fallback"
               :alt="item.title"
@@ -55,21 +55,13 @@
               @error="(e) => onImageError(e, fallback)"
             />
           </div>
-          <div class="show-card__info">
-            <div class="show-card__info-title">{{ item.title }}</div>
-            <div class="show-card__info-meta">
-              <el-icon><Location /></el-icon>
-              <span>{{ item.place }}</span>
-            </div>
-            <div class="show-card__info-meta">
-              <el-icon><Calendar /></el-icon>
-              <span>{{ item.showTime }} {{ item.showWeekTime }}</span>
-            </div>
-            <div class="show-card__info-bottom">
-              <div class="show-card__info-price tf-tabular">
-                ￥<strong>{{ item.minPrice }}</strong> <span>起</span>
-              </div>
-              <span class="buy-pill">抢票</span>
+          <div class="program-row__info">
+            <h3 class="program-row__title">{{ item.title }}</h3>
+            <p class="program-row__meta">{{ item.place }}</p>
+            <p class="program-row__time tf-mono">{{ item.showTime }} {{ item.showWeekTime }}</p>
+            <div class="program-row__foot">
+              <TfPrice :value="item.minPrice" suffix="起" size="sm" />
+              <span class="program-row__link">选座 →</span>
             </div>
           </div>
         </router-link>
@@ -86,7 +78,7 @@
  * 否则列表一多就是成片的 CLS 与裂图。
  */
 import { computed } from 'vue'
-import { ArrowRight, Calendar, Location } from '@element-plus/icons-vue'
+import TfPrice from '@/components/ui/TfPrice.vue'
 import { onImageError } from '@/utils/image'
 import type { ProgramHomeCategory } from '@/types/api'
 
@@ -94,6 +86,8 @@ interface Props {
   category: ProgramHomeCategory
   /** 海报兜底图（由父级统一提供，避免每个分区各存一份地址） */
   fallback: string
+  /** 章节编号，如 01 / 02 */
+  sectionIndex?: string
 }
 
 const props = defineProps<Props>()
@@ -105,331 +99,349 @@ const rest = computed(() => programs.value.slice(1))
 
 <style scoped lang="scss">
 .home-section {
-  margin-top: 24px;
-  padding: 24px;
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  box-sizing: border-box;
+  margin-top: var(--tf-section-gap);
   width: 100%;
-  overflow: hidden;
+  box-sizing: border-box;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+
+  &:first-child {
+    margin-top: 64px;
+  }
 }
 
-.section-header {
+.section-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 18px;
-  width: 100%;
-  box-sizing: border-box;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tf-line-strong);
+  margin-bottom: 32px;
 }
 
-.title-left {
+.section-head__left {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
-
-  .title-accent-bar {
-    width: 4px;
-    height: 20px;
-    background: var(--tf-primary);
-    border-radius: 2px;
-  }
-
-  .title-text {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
-  }
-
-  .title-sub-tag {
-    font-size: 12px;
-    color: var(--tf-primary);
-    background: var(--tf-primary-light);
-    padding: 2px 8px;
-    border-radius: var(--tf-radius-full);
-    font-weight: 600;
-  }
+  min-width: 0;
 }
 
-.more-pill {
+.section-head__num {
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
+  letter-spacing: 0.06em;
+}
+
+.section-head__slash {
+  font-size: var(--tf-text-caption);
+  color: var(--tf-line-strong);
+}
+
+.section-head__title {
+  margin: 0;
+  font-size: var(--tf-text-section);
+  font-weight: 600;
+  color: var(--tf-ink);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+.section-head__count {
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
+  margin-left: 4px;
+}
+
+.section-head__more {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--tf-text-secondary);
-  padding: 4px 12px;
-  border-radius: var(--tf-radius-full);
-  transition: all 0.2s;
+  gap: 6px;
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
+  color: var(--tf-ink-2);
   text-decoration: none;
+  flex-shrink: 0;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    color: var(--tf-primary);
-    background: var(--tf-primary-light);
+    color: var(--tf-ink);
+
+    .section-head__arrow {
+      transform: translateX(3px);
+    }
   }
 }
 
-.box {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 16px;
-  width: 100%;
-  box-sizing: border-box;
+.section-head__arrow {
+  display: inline-block;
+  transition: transform var(--tf-dur-fast) var(--tf-ease);
 }
 
-.show-card--large {
-  position: relative;
-  display: block;
-  width: 210px;
-  height: 100%;
-  min-height: 360px;
-  border-radius: var(--tf-radius-md);
-  overflow: hidden;
+.section-grid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.feature-poster {
+  display: flex;
+  flex-direction: column;
   text-decoration: none;
-  box-shadow: var(--tf-shadow-sm);
-  border: 1px solid var(--tf-border);
-  transition: all 0.25s;
-  box-sizing: border-box;
+  color: var(--tf-ink);
+  transition: transform var(--tf-dur-base) var(--tf-ease);
+
+  &:hover {
+    transform: translateY(-2px);
+
+    .feature-poster__media img {
+      transform: scale(1.025);
+    }
+
+    .feature-poster__title {
+      color: var(--tf-stamp-text);
+    }
+
+    .feature-poster__cta {
+      color: var(--tf-ink);
+    }
+  }
+}
+
+.feature-poster__media {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--tf-radius-xs);
+  overflow: hidden;
+  background: var(--tf-paper-sunken);
 
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform 0.3s;
+    transition: transform var(--tf-dur-slow) var(--tf-ease);
   }
+}
 
-  .rank-badge {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    padding: 3px 8px;
-    background: rgba(15, 23, 42, 0.85);
-    color: #ffffff;
-    font-size: 11px;
-    font-weight: 800;
-    border-radius: var(--tf-radius-sm);
-  }
+.feature-poster__body {
+  padding-top: 16px;
+}
 
-  .show-card__overlay {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding: 16px 14px 14px;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(15, 23, 42, 0.92) 100%);
-    color: #fff;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
+.feature-poster__title {
+  margin: 0 0 8px;
+  font-size: var(--tf-text-card);
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--tf-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
+}
 
-  .show-card__tag {
-    font-size: 11px;
-    font-weight: 700;
-    color: #ffb4a8;
-  }
+.feature-poster__meta {
+  margin: 0 0 14px;
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-  .show-card__title {
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.4;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
+.feature-poster__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tf-line);
+}
 
-  .show-card__meta {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.8);
-  }
+.feature-poster__cta {
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
+  color: var(--tf-ink-2);
+  transition: color var(--tf-dur-fast) var(--tf-ease);
+}
 
-  .show-card__price-row {
-    margin-top: 2px;
-    display: flex;
-    align-items: baseline;
-    color: #ffffff;
+.section-rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0 32px;
+  min-width: 0;
+}
 
-    .price-symbol {
-      font-size: 13px;
-      font-weight: 700;
-    }
+.program-row {
+  display: flex;
+  gap: 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--tf-line);
+  text-decoration: none;
+  color: var(--tf-ink);
+  min-width: 0;
+  transition: transform var(--tf-dur-base) var(--tf-ease);
 
-    .price-val {
-      font-size: 20px;
-      font-weight: 800;
-    }
-
-    .price-unit {
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.8);
-      margin-left: 2px;
-    }
+  &:nth-child(-n + 2) {
+    padding-top: 0;
   }
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--tf-shadow-md);
-
-    img {
+    .program-row__thumb img {
       transform: scale(1.03);
     }
+
+    .program-row__title {
+      color: var(--tf-stamp-text);
+    }
+
+    .program-row__link {
+      color: var(--tf-ink);
+    }
   }
 }
 
-.box-right {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.show-card--small {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-md);
-  text-decoration: none;
-  color: inherit;
-  transition: all 0.25s;
-  box-sizing: border-box;
-  min-width: 0;
+.program-row__thumb {
+  flex-shrink: 0;
+  width: 96px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--tf-radius-xs);
   overflow: hidden;
+  background: var(--tf-paper-sunken);
 
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--tf-shadow-md);
-    border-color: var(--tf-primary);
-
-    .buy-pill {
-      background: var(--tf-primary);
-      color: var(--tf-on-primary);
-    }
-  }
-
-  .show-card__thumb {
-    flex-shrink: 0;
-    width: 78px;
-    height: 106px;
-    border-radius: var(--tf-radius-sm);
-    overflow: hidden;
-    border: 1px solid var(--tf-border);
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-  }
-
-  .show-card__info {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .show-card__info-title {
-    font-size: var(--tf-text-sm);
-    font-weight: 600;
-    color: var(--tf-text-primary);
-    line-height: 1.4;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .show-card__info-meta {
-    font-size: var(--tf-text-xs);
-    color: var(--tf-text-secondary);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    .el-icon {
-      font-size: 12px;
-      color: var(--tf-text-muted);
-      flex-shrink: 0;
-    }
-
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
-
-  .show-card__info-bottom {
-    margin-top: auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .show-card__info-price {
-    font-size: var(--tf-text-xs);
-    color: var(--tf-primary);
-
-    strong {
-      font-size: var(--tf-text-md);
-      font-weight: 700;
-    }
-
-    span {
-      font-size: var(--tf-text-xs);
-      color: var(--tf-text-muted);
-    }
-  }
-
-  .buy-pill {
-    font-size: var(--tf-text-xs);
-    font-weight: 600;
-    color: var(--tf-primary-text);
-    background: var(--tf-primary-light);
-    padding: 3px 10px;
-    border-radius: var(--tf-radius-sm);
-    transition: background-color var(--tf-duration-fast) var(--tf-ease),
-      color var(--tf-duration-fast) var(--tf-ease);
-    white-space: nowrap;
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform var(--tf-dur-slow) var(--tf-ease);
   }
 }
 
-@media (max-width: 991px) {
-  .box {
-    grid-template-columns: 1fr;
+.program-row__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.program-row__title {
+  margin: 0 0 8px;
+  font-size: var(--tf-text-body);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--tf-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
+}
+
+.program-row__meta,
+.program-row__time {
+  margin: 0 0 4px;
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.program-row__foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.program-row__link {
+  font-size: var(--tf-text-micro);
+  font-weight: 500;
+  color: var(--tf-ink-2);
+  white-space: nowrap;
+  transition: color var(--tf-dur-fast) var(--tf-ease);
+}
+
+@media (max-width: 1024px) {
+  .section-grid {
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 28px;
   }
 
-  .show-card--large {
-    width: 100%;
-    height: 220px;
-    min-height: 220px;
+  .section-rows {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .box-right {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .program-row:nth-child(2) {
+    padding-top: 20px;
   }
 }
 
 @media (max-width: 767px) {
   .home-section {
-    padding: 16px;
+    margin-top: 56px;
+
+    &:first-child {
+      margin-top: 40px;
+    }
   }
 
-  .box-right {
+  .section-head {
+    margin-bottom: 20px;
+  }
+
+  .section-head__title {
+    font-size: 22px;
+  }
+
+  .section-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .section-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature-poster {
+    flex-direction: row;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--tf-line);
+    min-width: 0;
+  }
+
+  .feature-poster__media {
+    width: 112px;
+    flex-shrink: 0;
+  }
+
+  .feature-poster__body {
+    flex: 1;
+    min-width: 0;
+    padding-top: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .feature-poster__title {
+    font-size: 16px;
+  }
+
+  .feature-poster__foot {
+    margin-top: auto;
+    border-top: 0;
+    padding-top: 8px;
+  }
+
+  .program-row:first-child {
+    padding-top: 0;
   }
 }
 </style>

@@ -102,9 +102,9 @@ import OrderCheckoutBar from './components/OrderCheckoutBar.vue'
 import { useAuth } from '@/composables/useAuth'
 import { getPersonInfoId } from '@/api/personInfo'
 import { selectTicketUserListApi } from '@/api/accountCenter'
-import { getOrderCacheApi, orderCreateV1Api, orderCreateV2Api } from '@/api/order'
+import { getOrderCacheApi, orderCreateV2Api } from '@/api/order'
 import { toast } from '@/utils/toast'
-import { ORDER_ASYNC_TIMEOUT, ORDER_POLLING_INTERVALS, isAsyncOrder } from '@/config/orderVersion'
+import { ORDER_ASYNC_TIMEOUT, ORDER_POLLING_INTERVALS } from '@/config/orderVersion'
 import { readPendingOrder } from '@/utils/orderContext'
 import type { ProgramDetailVo, TicketUserVo } from '@/types/api'
 import type { Seat } from '@/types/seat'
@@ -286,33 +286,14 @@ const stopPolling = () => {
   }
 }
 
-function handleOrderCreate(
-  apiFn: (params: Record<string, unknown>) => Promise<{ code?: number | string; data?: unknown }>,
-  params: Record<string, unknown>,
-) {
-  submitLoading.value = true
-  loadingShow()
-  apiFn(params).then((response) => {
-    if (isSuccessResponse(response) && response.data) {
-      toast.success('订单创建成功，正在为您跳转支付...')
-      dialogVisible.value = false
-      router.replace({ name: 'PayMethod', params: { orderNumber: String(response.data) } })
-    } else {
-      dialogShow()
-    }
-  }).catch((err: { message?: string }) => {
-    toast.error(err?.message || '订单创建失败，请检查填写信息后重试')
-  }).finally(() => {
-    submitLoading.value = false
-    loadingClose()
-  })
-}
-
 function buildOrderParams(): Record<string, unknown> {
   const orderCreateParams: Record<string, unknown> = {
     programId: detailList.value.id,
     // 下单用户身份由网关按登录态注入，前端不再传 userId，避免越权替他人下单
     ticketUserIdList: ticketUserIdArr.value,
+    // 幂等键：一次「下单意图」一个，重试复用同一个。
+    // 服务端据此返回同一个订单号——否则双击/超时重发就是两张真实订单（两张票、两次扣款）。
+    requestId: submitRequestId,
   }
 
   if (isChooseSeat.value && selectedSeatsData.value.length > 0) {
@@ -339,6 +320,26 @@ function retryAsyncOrder() {
 }
 
 let lastSubmitTime = 0
+
+/**
+ * 本次「下单意图」的幂等键。
+ *
+ * 生命周期刻意是「一次意图」而不是「一次点击」：
+ * - 首次提交时生成；
+ * - 提交失败（弹窗让用户重试）时**保留**，用户点「重新提交」带同一个 id 重试 → 服务端幂等；
+ * - 成功拿到订单号后清空，下一次下单是新的意图。
+ * 如果每次点击都换新 id，幂等就完全失效了。
+ */
+let submitRequestId = createRequestId()
+
+function createRequestId(): string {
+  const cryptoObj = globalThis.crypto
+  if (cryptoObj && typeof cryptoObj.randomUUID === 'function') {
+    return cryptoObj.randomUUID()
+  }
+  // 老浏览器/非安全上下文兜底：时间戳 + 随机数，够唯一即可
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
 
 function submitOrder() {
   if (submitLoading.value) {
@@ -367,28 +368,25 @@ function submitOrder() {
 
   const orderCreateParams = buildOrderParams()
 
-  if (isAsyncOrder) {
-    submitLoading.value = true
-    queueState.value = 'queuing'
-    dialogTitle.value = '正在为您排队出票'
-    dialogMessage.value = '高并发配票处理中，请稍候...'
-    dialogVisible.value = true
-    orderCreateV2Api(orderCreateParams).then((response) => {
-      if (isSuccessResponse(response) && response.data != null) {
-        startPolling(response.data, Date.now())
-      } else {
-        // 禁止自动回落 V1：过载时同步链路会被进一步打垮，形成雪崩正反馈。
-        submitLoading.value = false
-        dialogShow()
-      }
-    }).catch(() => {
+  submitLoading.value = true
+  queueState.value = 'queuing'
+  dialogTitle.value = '正在为您排队出票'
+  dialogMessage.value = '高并发配票处理中，请稍候...'
+  dialogVisible.value = true
+  orderCreateV2Api(orderCreateParams).then((response) => {
+    if (isSuccessResponse(response) && response.data != null) {
+      // 成功受理：这次意图结束，下一次下单换新的幂等键
+      submitRequestId = createRequestId()
+      startPolling(response.data, Date.now())
+    } else {
+      // 不提供同步回落：过载时同步链路会被进一步打垮，形成雪崩正反馈。
       submitLoading.value = false
       dialogShow()
-    })
-  } else {
-    // 默认走 V1 同步建单
-    handleOrderCreate(orderCreateV1Api, orderCreateParams)
-  }
+    }
+  }).catch(() => {
+    submitLoading.value = false
+    dialogShow()
+  })
 }
 
 function dialogShow() {
@@ -412,106 +410,103 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-/* 高度交给 DefaultLayout 的 flex 内容区，页面自己不再写 100vh：
-   100vh 是「视口高度」，而实际可用高度是「视口 − Header(64px) − Footer」，
-   两者相差 200px 左右，页面永远比一屏高一截。 */
 .order-confirm-page {
-  background: var(--tf-bg);
+  background: var(--tf-paper);
 }
 
 .order-confirm-container {
-  /* min() 而不是固定 1100px：1024 视口下会自动收窄，不再横向溢出 */
-  width: min(1100px, 100% - 40px);
-  margin: 24px auto 60px;
+  width: min(740px, 100% - 32px);
+  margin: 40px auto 72px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 32px;
 }
 
-/* 服务徽标条：位于主卡片内，横向留白由 .order-card-shell 提供 */
 .service-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--tf-line);
 }
 
 .order-card-shell {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  padding: 32px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 32px;
 }
 
 .section-block {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--tf-line);
 
   &__title {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
+    font-size: var(--tf-text-label);
+    font-family: var(--tf-font-mono);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--tf-ink-3);
     display: flex;
     align-items: center;
     gap: 8px;
   }
 }
 
-/* 配送信息 */
 .delivery-info {
   display: flex;
   flex-direction: column;
   gap: 6px;
 
   .delivery-badge {
-    font-size: 15px;
+    font-size: var(--tf-text-body);
     font-weight: 600;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
   }
 
   .delivery-desc {
-    font-size: 13px;
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
   }
 }
 
 .contact-num {
-  font-size: 15px;
-  color: var(--tf-text-primary);
+  font-size: var(--tf-text-body);
+  color: var(--tf-ink);
   font-weight: 500;
-  font-family: monospace;
+  font-family: var(--tf-font-mono);
 }
 
-/* 支付选项 */
 .pay-option {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 20px;
-  border: 1px solid var(--tf-primary);
-  background: var(--tf-primary-light);
-  border-radius: var(--tf-radius-md);
-  width: fit-content;
+  padding: 14px 16px;
+  border: 1px solid var(--tf-line-strong);
+  border-left: 2px solid var(--tf-ink);
+  background: var(--tf-paper-sunken);
+  border-radius: var(--tf-radius-sm);
+  width: 100%;
+  box-sizing: border-box;
 
   .pay-icon {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     object-fit: contain;
   }
 
   .pay-name {
-    font-size: 15px;
+    font-size: var(--tf-text-body);
     font-weight: 600;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
+    margin-right: auto;
   }
-
 }
 
 .queue-dialog-content {
@@ -525,15 +520,15 @@ onBeforeUnmount(() => {
 
 .queue-dialog-msg {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tf-text-lead);
   font-weight: 600;
-  color: var(--tf-text-primary);
+  color: var(--tf-ink);
 }
 
 .queue-dialog-sub {
   margin: 0;
-  font-size: 13px;
-  color: var(--tf-text-secondary);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
 }
 
 .queue-pulse {
@@ -546,17 +541,17 @@ onBeforeUnmount(() => {
   margin-bottom: 4px;
 
   &__dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--tf-primary);
+    width: 10px;
+    height: 10px;
+    border-radius: var(--tf-radius-pill);
+    background: var(--tf-ink);
   }
 
   &__ring {
     position: absolute;
     inset: 0;
-    border-radius: 50%;
-    border: 2px solid var(--tf-primary);
+    border-radius: var(--tf-radius-pill);
+    border: 1.5px solid var(--tf-ink);
     opacity: 0;
     animation: tf-queue-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
   }

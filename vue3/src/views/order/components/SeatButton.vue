@@ -10,7 +10,11 @@
   >
     <span
       class="seat-dot"
-      :style="{ backgroundColor: seat.visualColor, opacity: seat.visualOpacity }"
+      :style="{
+        borderColor: seat.visualColor,
+        color: seat.visualColor,
+        opacity: seat.visualOpacity,
+      }"
     ></span>
   </button>
 </template>
@@ -46,8 +50,8 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
 
 <style scoped lang="scss">
 .seat {
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
   background: transparent;
@@ -55,33 +59,55 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.15s;
+  transition: transform var(--tf-dur-fast) var(--tf-ease);
 
   &:hover:not(.seat-sold):not(:disabled) {
-    transform: scale(1.3);
+    transform: translateY(-1px);
+
+    .seat-dot {
+      background: var(--tf-paper-sunken);
+    }
   }
 
   &.seat-sold,
   &:disabled {
     cursor: not-allowed;
     pointer-events: none;
+
+    .seat-dot {
+      border-color: var(--tf-line-strong) !important;
+      background: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 3px,
+        var(--tf-line-strong) 3px,
+        var(--tf-line-strong) 4px
+      );
+      opacity: 0.65 !important;
+    }
   }
 
   &.seat-selected .seat-dot {
-    transform: scale(1.2);
+    background: var(--tf-ink) !important;
+    border-color: var(--tf-ink) !important;
+    opacity: 1 !important;
   }
 
   &:focus-visible {
-    outline: 2px solid var(--tf-primary);
+    outline: 2px solid var(--tf-ink);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: 3px;
   }
 }
 
 .seat-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  transition: all 0.15s;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1.5px solid var(--tf-ink-2);
+  background: transparent;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    opacity var(--tf-dur-fast) var(--tf-ease);
 }
 </style>

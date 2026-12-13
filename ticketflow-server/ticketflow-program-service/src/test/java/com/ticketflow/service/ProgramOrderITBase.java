@@ -32,14 +32,13 @@ import java.util.concurrent.TimeUnit;
 /**
  * 节目下单链路集成测试的公共基类。
  *
- * <p>承载三个 IT（{@code ProgramOrderFlowIT} / {@code ProgramOrderKafkaFailureIT} /
- * {@code ProgramOrderRpcFailureIT}）逐字相同的骨架：ShardingSphere 动态配置、建表脚本执行、
+ * <p>承载 {@code ProgramOrderFlowIT} 的骨架：ShardingSphere 动态配置、建表脚本执行、
  * 节目缓存预热、以及下单请求的构造 helper。
  *
  * <p>容器字段刻意**留在各子类**，不在本类声明：{@code TestcontainersExtension} 以
- * {@code declaringClass.fieldName} 作为 store key，若容器声明在基类，则三个子类共享同一批容器，
+ * {@code declaringClass.fieldName} 作为 store key，若容器声明在基类，则子类共享同一批容器，
  * 而各子类的 ExtensionContext 关闭时都会 {@code container.stop()} —— 先跑完的类会停掉后续类要用的容器。
- * 同时三个 IT 会改写 Redis 余票与座位状态，共享一套容器还会互相污染数据。
+ * 同时不同 IT 会改写 Redis 余票与座位状态，共享一套容器还会互相污染数据。
  *
  * <p>公共约定：种子节目 {@code programId=4} 基因路由落 {@code ds_0 / *_0} 表，
  * 普通票档 {@code ticketCategoryId=6}（199 元，remain=20，含 {@link #prepareSchema} 补充的 2 个座位）。
@@ -104,7 +103,7 @@ abstract class ProgramOrderITBase {
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
     }
 
-    /** 建库建表并补充 d_seat 种子座位。由子类的 {@code @BeforeAll} 调用。 */
+    /** 建库建表并把 2 个演示座位重置为未售卖。由子类的 {@code @BeforeAll} 调用。 */
     protected static void prepareSchema(MySQLContainer mysql) throws Exception {
         List<String> scripts = List.of(
                 "1_ticketflow_cloud_create_database.sql",
@@ -121,11 +120,12 @@ abstract class ProgramOrderITBase {
             for (String script : scripts) {
                 statement.execute(Files.readString(findScript(script)));
             }
-            // d_seat 无 programId=4 的种子座位，补充 2 个普通票档座位（1排1列/1排2列，199 元，未售卖）
+            // 种子已带 2 个普通票座位；这里做幂等 upsert，保证测试从「未售卖」开始
             statement.execute("INSERT INTO ticketflow_program_0.d_seat_0 (id, program_id, ticket_category_id, row_code, col_code, "
                     + "seat_type, price, sell_status, create_time, edit_time, status) VALUES "
                     + "(1, 4, 6, 1, 1, 1, 199, 1, NOW(), NOW(), 1), "
-                    + "(2, 4, 6, 1, 2, 1, 199, 1, NOW(), NOW(), 1)");
+                    + "(2, 4, 6, 1, 2, 1, 199, 1, NOW(), NOW(), 1) "
+                    + "ON DUPLICATE KEY UPDATE sell_status=1, lock_order_number=NULL, status=1");
             statement.execute("COMMIT");
         }
     }
@@ -144,6 +144,10 @@ abstract class ProgramOrderITBase {
         programVo.setItemPicture("test.jpg");
         programVo.setPermitChooseSeat(1);
         programVo.setShowTime(showTime.getShowTime());
+        // 下单链路要求限购配置非空（缺失会被判成「缓存未就绪」直接拒绝）。
+        // 这里显式给 0（不限购）：>0 会去调 order-service 查历史下单数，IT 环境没有该服务。
+        programVo.setPerAccountLimitPurchaseCount(0);
+        programVo.setPerOrderLimitPurchaseCount(6);
         redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM, PROGRAM_ID), programVo,
                 3600L, TimeUnit.SECONDS);
     }

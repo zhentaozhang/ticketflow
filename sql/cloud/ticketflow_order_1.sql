@@ -23,10 +23,10 @@ CREATE TABLE `d_order_0` (
   `take_ticket_mode` varchar(256) DEFAULT NULL COMMENT '取票方式',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理)',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
-  `order_version` int(3) NOT NULL DEFAULT '1' COMMENT '创建订单的版本',
+  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理) 4:对账完成有问题',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
+  `order_version` int NOT NULL DEFAULT '2' COMMENT '下单接口版本 2=V2（唯一在跑的链路，见 ProgramOrderVersion）；默认 2 是因为 1=V1 已无策略实现，落成 1 的座位操作会被直接拒绝',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -34,19 +34,13 @@ CREATE TABLE `d_order_0` (
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
   `status` tinyint(1) DEFAULT '1' COMMENT '1:正常 0:删除',
-  `program_sync_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '节目数据同步状态 0:无需同步 1:待同步 2:已同步 3:死信',
-  `program_sync_attempts` int(3) NOT NULL DEFAULT '0' COMMENT '节目数据同步已尝试次数',
-  `program_sync_next_time` datetime DEFAULT NULL COMMENT '节目数据下次允许同步的时间',
-  `program_sync_payload` text COMMENT '待同步给节目服务的 ProgramOperateDataDto JSON',
-  `program_sync_error` varchar(500) DEFAULT NULL COMMENT '最近一次同步失败原因',
   PRIMARY KEY (`id`),
   UNIQUE KEY `d_order_order_number_IDX` (`order_number`) USING BTREE,
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
-  KEY `program_id_IDX` (`program_id`) USING BTREE,
-  KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
+  KEY `program_id_IDX` (`program_id`) USING BTREE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -80,10 +74,10 @@ CREATE TABLE `d_order_1` (
   `take_ticket_mode` varchar(256) DEFAULT NULL COMMENT '取票方式',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理)',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
-  `order_version` int(3) NOT NULL DEFAULT '1' COMMENT '创建订单的版本',
+  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理) 4:对账完成有问题',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
+  `order_version` int NOT NULL DEFAULT '2' COMMENT '下单接口版本 2=V2（唯一在跑的链路，见 ProgramOrderVersion）；默认 2 是因为 1=V1 已无策略实现，落成 1 的座位操作会被直接拒绝',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -91,19 +85,13 @@ CREATE TABLE `d_order_1` (
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
   `status` tinyint(1) DEFAULT '1' COMMENT '1:正常 0:删除',
-  `program_sync_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '节目数据同步状态 0:无需同步 1:待同步 2:已同步 3:死信',
-  `program_sync_attempts` int(3) NOT NULL DEFAULT '0' COMMENT '节目数据同步已尝试次数',
-  `program_sync_next_time` datetime DEFAULT NULL COMMENT '节目数据下次允许同步的时间',
-  `program_sync_payload` text COMMENT '待同步给节目服务的 ProgramOperateDataDto JSON',
-  `program_sync_error` varchar(500) DEFAULT NULL COMMENT '最近一次同步失败原因',
   PRIMARY KEY (`id`),
   UNIQUE KEY `d_order_order_number_IDX` (`order_number`) USING BTREE,
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
-  KEY `program_id_IDX` (`program_id`) USING BTREE,
-  KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
+  KEY `program_id_IDX` (`program_id`) USING BTREE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -137,10 +125,10 @@ CREATE TABLE `d_order_2` (
   `take_ticket_mode` varchar(256) DEFAULT NULL COMMENT '取票方式',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理)',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
-  `order_version` int(3) NOT NULL DEFAULT '1' COMMENT '创建订单的版本',
+  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理) 4:对账完成有问题',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
+  `order_version` int NOT NULL DEFAULT '2' COMMENT '下单接口版本 2=V2（唯一在跑的链路，见 ProgramOrderVersion）；默认 2 是因为 1=V1 已无策略实现，落成 1 的座位操作会被直接拒绝',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -148,19 +136,13 @@ CREATE TABLE `d_order_2` (
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
   `status` tinyint(1) DEFAULT '1' COMMENT '1:正常 0:删除',
-  `program_sync_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '节目数据同步状态 0:无需同步 1:待同步 2:已同步 3:死信',
-  `program_sync_attempts` int(3) NOT NULL DEFAULT '0' COMMENT '节目数据同步已尝试次数',
-  `program_sync_next_time` datetime DEFAULT NULL COMMENT '节目数据下次允许同步的时间',
-  `program_sync_payload` text COMMENT '待同步给节目服务的 ProgramOperateDataDto JSON',
-  `program_sync_error` varchar(500) DEFAULT NULL COMMENT '最近一次同步失败原因',
   PRIMARY KEY (`id`),
   UNIQUE KEY `d_order_order_number_IDX` (`order_number`) USING BTREE,
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
-  KEY `program_id_IDX` (`program_id`) USING BTREE,
-  KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
+  KEY `program_id_IDX` (`program_id`) USING BTREE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -194,10 +176,10 @@ CREATE TABLE `d_order_3` (
   `take_ticket_mode` varchar(256) DEFAULT NULL COMMENT '取票方式',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理)',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
-  `order_version` int(3) NOT NULL DEFAULT '1' COMMENT '创建订单的版本',
+  `pay_reconciliation_status` int(3) DEFAULT '1' COMMENT '支付对账状态 1:未对账 2:对账完成(无需处理或已处理) 4:对账完成有问题',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
+  `order_version` int NOT NULL DEFAULT '2' COMMENT '下单接口版本 2=V2（唯一在跑的链路，见 ProgramOrderVersion）；默认 2 是因为 1=V1 已无策略实现，落成 1 的座位操作会被直接拒绝',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -205,19 +187,13 @@ CREATE TABLE `d_order_3` (
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
   `status` tinyint(1) DEFAULT '1' COMMENT '1:正常 0:删除',
-  `program_sync_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '节目数据同步状态 0:无需同步 1:待同步 2:已同步 3:死信',
-  `program_sync_attempts` int(3) NOT NULL DEFAULT '0' COMMENT '节目数据同步已尝试次数',
-  `program_sync_next_time` datetime DEFAULT NULL COMMENT '节目数据下次允许同步的时间',
-  `program_sync_payload` text COMMENT '待同步给节目服务的 ProgramOperateDataDto JSON',
-  `program_sync_error` varchar(500) DEFAULT NULL COMMENT '最近一次同步失败原因',
   PRIMARY KEY (`id`),
   UNIQUE KEY `d_order_order_number_IDX` (`order_number`) USING BTREE,
   KEY `d_order_pay_reconcile_IDX` (`order_status`,`pay_reconciliation_status`,`cancel_order_time`) USING BTREE,
   KEY `user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_status_create_order_time_IDX` (`order_status`,`create_order_time`) USING BTREE,
-  KEY `program_id_IDX` (`program_id`) USING BTREE,
-  KEY `idx_program_sync` (`program_sync_status`,`program_sync_next_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+  KEY `idx_order_pay_time` (`order_status`,`pay_order_time`) USING BTREE,
+  KEY `program_id_IDX` (`program_id`) USING BTREE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -248,8 +224,8 @@ CREATE TABLE `d_order_ticket_user_0` (
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_price` decimal(10,2) DEFAULT NULL COMMENT '支付订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -260,7 +236,8 @@ CREATE TABLE `d_order_ticket_user_0` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -292,8 +269,8 @@ CREATE TABLE `d_order_ticket_user_1` (
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_price` decimal(10,2) DEFAULT NULL COMMENT '支付订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -304,7 +281,8 @@ CREATE TABLE `d_order_ticket_user_1` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -336,8 +314,8 @@ CREATE TABLE `d_order_ticket_user_2` (
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_price` decimal(10,2) DEFAULT NULL COMMENT '支付订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -348,7 +326,8 @@ CREATE TABLE `d_order_ticket_user_2` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -380,8 +359,8 @@ CREATE TABLE `d_order_ticket_user_3` (
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
   `pay_order_price` decimal(10,2) DEFAULT NULL COMMENT '支付订单价格',
   `pay_order_type` int(3) DEFAULT NULL COMMENT '支付订单方式',
-  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `order_status` int(3) DEFAULT '1' COMMENT '订单状态 1:未支付 2:已取消 3:已支付 4:已退单 5:退款中',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_order_time` datetime DEFAULT NULL COMMENT '生成订单时间',
   `cancel_order_time` datetime DEFAULT NULL COMMENT '取消订单时间',
   `pay_order_time` datetime DEFAULT NULL COMMENT '支付订单时间',
@@ -392,7 +371,8 @@ CREATE TABLE `d_order_ticket_user_3` (
   KEY `d_order_ticket_user_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_user_id_IDX` (`user_id`) USING BTREE,
   KEY `d_order_ticket_user_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
-  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE
+  KEY `d_order_ticket_user_create_order_time_IDX` (`create_order_time`) USING BTREE,
+  KEY `idx_order_ticket_user_user_program_status` (`user_id`,`program_id`,`order_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -424,9 +404,8 @@ CREATE TABLE `d_order_ticket_user_record_0` (
   `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
   `ticket_category_id` bigint(20) DEFAULT NULL COMMENT '节目票档id',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
-  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 -1:扣减余票 0:改变状态 1:增加余票',
-  `record_type_value` varchar(256) DEFAULT NULL COMMENT '记录类型值 -1:扣减余票(reduce) 0:改变状态(changeStatus) 1:增加余票(increase)',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 1:扣减余票 2:改变状态 3:增加余票',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_type` int(3) NOT NULL DEFAULT '1' COMMENT '创建类型 1:正常创建 2:补偿创建',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
@@ -435,7 +414,8 @@ CREATE TABLE `d_order_ticket_user_record_0` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -467,9 +447,8 @@ CREATE TABLE `d_order_ticket_user_record_1` (
   `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
   `ticket_category_id` bigint(20) DEFAULT NULL COMMENT '节目票档id',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
-  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 -1:扣减余票 0:改变状态 1:增加余票',
-  `record_type_value` varchar(256) DEFAULT NULL COMMENT '记录类型值 -1:扣减余票(reduce) 0:改变状态(changeStatus) 1:增加余票(increase)',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 1:扣减余票 2:改变状态 3:增加余票',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_type` int(3) NOT NULL DEFAULT '1' COMMENT '创建类型 1:正常创建 2:补偿创建',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
@@ -478,7 +457,8 @@ CREATE TABLE `d_order_ticket_user_record_1` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -510,9 +490,8 @@ CREATE TABLE `d_order_ticket_user_record_2` (
   `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
   `ticket_category_id` bigint(20) DEFAULT NULL COMMENT '节目票档id',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
-  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 -1:扣减余票 0:改变状态 1:增加余票',
-  `record_type_value` varchar(256) DEFAULT NULL COMMENT '记录类型值 -1:扣减余票(reduce) 0:改变状态(changeStatus) 1:增加余票(increase)',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 1:扣减余票 2:改变状态 3:增加余票',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_type` int(3) NOT NULL DEFAULT '1' COMMENT '创建类型 1:正常创建 2:补偿创建',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
@@ -521,7 +500,8 @@ CREATE TABLE `d_order_ticket_user_record_2` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -553,9 +533,8 @@ CREATE TABLE `d_order_ticket_user_record_3` (
   `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
   `ticket_category_id` bigint(20) DEFAULT NULL COMMENT '节目票档id',
   `order_price` decimal(10,2) DEFAULT NULL COMMENT '订单价格',
-  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 -1:扣减余票 0:改变状态 1:增加余票',
-  `record_type_value` varchar(256) DEFAULT NULL COMMENT '记录类型值 -1:扣减余票(reduce) 0:改变状态(changeStatus) 1:增加余票(increase)',
-  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕',
+  `record_type_code` int(3) DEFAULT NULL COMMENT '记录类型编码 1:扣减余票 2:改变状态 3:增加余票',
+  `reconciliation_status` int(3) DEFAULT '1' COMMENT '对账状态 1:未对账 2:对账完成没有问题 3:对账有问题处理完毕 4:对账完成有问题',
   `create_type` int(3) NOT NULL DEFAULT '1' COMMENT '创建类型 1:正常创建 2:补偿创建',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
@@ -564,7 +543,8 @@ CREATE TABLE `d_order_ticket_user_record_3` (
   KEY `d_order_ticket_user_record_order_id_IDX` (`order_number`) USING BTREE,
   KEY `d_order_ticket_user_record_ticket_user_order_id_IDX` (`ticket_user_order_id`) USING BTREE,
   KEY `d_order_ticket_user_record_user_id_IDX` (`user_id`) USING BTREE,
-  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE
+  KEY `d_order_ticket_user_record_ticket_user_id_IDX` (`ticket_user_id`) USING BTREE,
+  KEY `idx_order_ticket_user_record_order_reconcile` (`order_number`,`reconciliation_status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购票人订单记录表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -620,6 +600,7 @@ CREATE TABLE `d_order_program_0` (
  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
  PRIMARY KEY (`id`),
  KEY `order_program_program_id_idx` (`program_id`) USING BTREE,
+ KEY `idx_order_program_program_status` (`program_id`,`handle_status`) USING BTREE,
  KEY `order_program_order_number_idx` (`order_number`) USING BTREE,
  KEY `order_program_identifier_id_idx` (`identifier_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目订单表';
@@ -636,6 +617,91 @@ CREATE TABLE `d_order_program_1` (
  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
  PRIMARY KEY (`id`),
  KEY `order_program_program_id_idx` (`program_id`) USING BTREE,
+ KEY `idx_order_program_program_status` (`program_id`,`handle_status`) USING BTREE,
  KEY `order_program_order_number_idx` (`order_number`) USING BTREE,
  KEY `order_program_identifier_id_idx` (`identifier_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目订单表';
+
+DROP TABLE IF EXISTS `d_order_program_sync_0`;
+CREATE TABLE `d_order_program_sync_0` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单编号（分片键）',
+  `sync_status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '0:无需同步 1:待同步 2:已同步 3:死信',
+  `attempts` int NOT NULL DEFAULT '0' COMMENT '已尝试次数',
+  `next_time` datetime NOT NULL COMMENT '下次允许同步时间',
+  `payload` text NOT NULL COMMENT 'ProgramSyncPayload JSON',
+  `error` varchar(500) DEFAULT NULL COMMENT '最近一次失败原因',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_program_sync_order` (`order_number`),
+  KEY `idx_order_program_sync_due` (`sync_status`,`next_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目数据同步 outbox';
+
+CREATE TABLE `d_order_program_sync_1` LIKE `d_order_program_sync_0`;
+
+DROP TABLE IF EXISTS `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_0` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `apply_no` bigint NOT NULL COMMENT '申请单号',
+  `order_number` bigint NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `refund_amount` decimal(10,2) NOT NULL COMMENT '退款金额',
+  `apply_status` int(3) NOT NULL DEFAULT '1' COMMENT '1待审核 2退款中 3已退款 4已拒绝 5退款失败',
+  `reason` varchar(256) DEFAULT NULL COMMENT '退款原因',
+  `audit_remark` varchar(256) DEFAULT NULL COMMENT '审核备注',
+  `audit_time` datetime DEFAULT NULL COMMENT '审核时间',
+  `refund_time` datetime DEFAULT NULL COMMENT '退款到账时间',
+  `next_confirm_time` datetime NOT NULL COMMENT '下次允许确认渠道结果的时间（退避游标；确认任务按它取批，没有结论就往后推，避免个别永久处理中的申请占满批次）',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  `active_order_number` bigint GENERATED ALWAYS AS (CASE WHEN `apply_status` IN (1,2,3) THEN `order_number` ELSE NULL END) STORED COMMENT '活跃申请唯一键',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_refund_apply_no` (`apply_no`),
+  UNIQUE KEY `uk_refund_apply_active_order` (`active_order_number`),
+  KEY `idx_refund_apply_order` (`order_number`),
+  KEY `idx_refund_apply_user` (`user_id`,`apply_status`),
+  KEY `idx_refund_apply_confirm_due` (`apply_status`,`next_confirm_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退票申请单';
+
+CREATE TABLE `d_order_refund_apply_1` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_2` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_3` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_4` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_5` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_6` LIKE `d_order_refund_apply_0`;
+CREATE TABLE `d_order_refund_apply_7` LIKE `d_order_refund_apply_0`;
+
+DROP TABLE IF EXISTS `d_ticket_0`;
+CREATE TABLE `d_ticket_0` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `ticket_no` bigint NOT NULL COMMENT '票号',
+  `order_number` bigint NOT NULL COMMENT '订单编号',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_user_id` bigint NOT NULL COMMENT '购票人id',
+  `seat_id` bigint NOT NULL COMMENT '座位id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `seat_info` varchar(100) DEFAULT NULL COMMENT '座位信息',
+  `qr_code` varchar(512) NOT NULL COMMENT '票面二维码内容',
+  `verify_status` int(3) NOT NULL DEFAULT '1' COMMENT '1未核销 2已核销 3已作废',
+  `verify_time` datetime DEFAULT NULL COMMENT '核销时间',
+  `verify_by` varchar(64) DEFAULT NULL COMMENT '核销人',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_no` (`ticket_no`),
+  UNIQUE KEY `uk_ticket_order_seat` (`order_number`,`seat_id`),
+  KEY `idx_ticket_order` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电子票';
+
+CREATE TABLE `d_ticket_1` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_2` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_3` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_4` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_5` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_6` LIKE `d_ticket_0`;
+CREATE TABLE `d_ticket_7` LIKE `d_ticket_0`;

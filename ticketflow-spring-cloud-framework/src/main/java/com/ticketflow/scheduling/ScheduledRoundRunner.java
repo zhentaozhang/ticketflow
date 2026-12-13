@@ -107,11 +107,25 @@ public final class ScheduledRoundRunner {
                             log.warn("{} 上一轮仍在执行，本轮跳过", taskName);
                             BusinessMetrics.increment(registry(), metricName,
                                     Metrics.RESULT, Metrics.RESULT_SKIPPED);
+                            // 轮次口径也要记 skipped：否则"每轮都在被跳过"这种最典型的停摆形态
+                            // 在 ticketflow_scheduled_round_total 上完全不可见（三态缺一）。
+                            recordRound(Metrics.RESULT_SKIPPED);
                         },
                         registry());
             }
             return executor;
         }
+    }
+
+    /**
+     * 轮次结果埋点：{@code ticketflow_scheduled_round_total{task=..., result=success|skipped|error}}。
+     * <p>
+     * 这是"任务是否还在运行"的唯一统一口径。以前 success 完全没人打，
+     * 看板只能写 {@code absent_over_time(...)}，既分不清"没跑"和"跑了但没产出"。
+     */
+    private void recordRound(String result) {
+        BusinessMetrics.increment(registry(), Metrics.SCHEDULED_ROUND_TOTAL,
+                "task", taskName, Metrics.RESULT, result);
     }
 
     private void runRound(Supplier<Lock> lockSupplier, String skipLogMessage, Runnable round) {
@@ -126,9 +140,15 @@ public final class ScheduledRoundRunner {
                 log.info(skipLogMessage);
                 BusinessMetrics.increment(registry(), metricName,
                         Metrics.RESULT, Metrics.RESULT_SKIPPED);
+                recordRound(Metrics.RESULT_SKIPPED);
                 return;
             }
             round.run();
+            // 轮次结果统一记到 SCHEDULED_ROUND_TOTAL（tag: task + result）：
+            // 任务体自己的 metric 往往是"逐单/逐条"语义（退款单、账单、节目），
+            // 往里塞一条"轮次 success"会污染它的成功率和分母。
+            // 单独一个 round 指标才能回答"这个任务到底还在不在跑"。
+            recordRound(Metrics.RESULT_SUCCESS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("{} 获取分布式锁被中断", taskName, e);
@@ -137,6 +157,7 @@ public final class ScheduledRoundRunner {
             log.error("{} 执行异常", taskName, e);
             BusinessMetrics.increment(registry(), metricName,
                     Metrics.RESULT, Metrics.RESULT_ERROR);
+            recordRound(Metrics.RESULT_ERROR);
         } finally {
             if (locked) {
                 try {
@@ -155,6 +176,7 @@ public final class ScheduledRoundRunner {
     public void shutdown() {
         ThreadPoolExecutor current = executor;
         if (current != null) {
+            ThreadPoolFactory.releaseShutdownHook(current);
             current.shutdown();
         }
     }

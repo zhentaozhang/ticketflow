@@ -17,6 +17,13 @@ public class CreateOrderTemporaryData {
      * 记录id
      */
     private Long identifierId;
+
+    /**
+     * 在下单 Lua 之前生成的订单号。
+     * <p>
+     * 订单号必须早于锁座生成，Redis 锁座归属和 Kafka 建单消息才能使用同一个值。
+     */
+    private Long orderNumber;
     
     /**
      * 购买的座位

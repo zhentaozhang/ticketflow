@@ -78,17 +78,18 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     private BigDecimal orderPrice;
 
     /**
-     * 记录类型编码 -1:扣减余票 0:改变状态 1:增加余票
+     * 记录类型编码，取值见 {@link com.ticketflow.enums.RecordType}：1扣减余票 2改变状态 3增加余票。
+     * <p>
+     * <b>这是记录类型的唯一存储</b>。以前还有一列 {@code record_type_value}（reduce/changeStatus/increase）
+     * 存同一个概念的字符串形式，两列各由调用方手写——加一种类型时漏改一处就会让它们指向不同语义，
+     * 而且不会编译失败。现在字符串只在使用点由 {@code RecordType.getValueByCode(code)} 派生。
      */
     private Integer recordTypeCode;
     
-    /**
-     * 记录类型值 -1:扣减余票(reduce) 0:改变状态(changeStatus) 1:增加余票(increase)
-     * */
-    private String recordTypeValue;
+
 
     /**
-     * 对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕
+     * 对账状态，取值见 {@link com.ticketflow.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题
      */
     private Integer reconciliationStatus;
     

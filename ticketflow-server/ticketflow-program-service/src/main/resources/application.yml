@@ -85,6 +85,10 @@ feign:
       orderClient:
         connect-timeout: 3000
         read-timeout: 10000
+      # 延迟取消消息的幂等判据（get/insert/update 三次串行 RPC），默认 5s 会让单次消费最坏占用 15s
+      messageRecordClient:
+        connect-timeout: 2000
+        read-timeout: 2000
 
 management:
   metrics:
@@ -106,3 +110,10 @@ delay:
     isolation-region-count: 8          # 隔离区域数量：与生产方 order-service 必须一致，不能单独改
   order:
     cancel: true
+    # 孤儿锁座回收：Lua 扣减成功但进程在发 Kafka 前被 kill，会留下「座位锁着、没有订单」的孤儿。
+    # 灰度顺序：dry-run 跑一周看量 → 白名单单节目 → 全量。默认关闭，必须人工开启。
+    orphan-reclaim:
+      enabled: ${TICKETFLOW_ORPHAN_RECLAIM_ENABLED:false}
+      dry-run: ${TICKETFLOW_ORPHAN_RECLAIM_DRY_RUN:true}
+      threshold-minutes: 10
+      program-whitelist: ${TICKETFLOW_ORPHAN_RECLAIM_WHITELIST:}

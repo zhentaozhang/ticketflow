@@ -1,0 +1,99 @@
+/* ============================================================================
+   Base Document, Reset & Typography
+   ============================================================================ */
+
+html {
+  height: 100%;
+  scroll-padding-top: calc(var(--tf-header-height) + 20px);
+  scrollbar-gutter: stable;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-family: var(--tf-font-body);
+  font-size: var(--tf-text-body);
+  line-height: var(--tf-leading-normal);
+  color: var(--tf-ink);
+  background-color: var(--tf-paper);
+  transition: background-color var(--tf-duration-slow) var(--tf-ease),
+    color var(--tf-duration-slow) var(--tf-ease);
+}
+
+#app {
+  height: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: inherit;
+  font-weight: var(--tf-weight-semibold);
+  line-height: var(--tf-leading-tight);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: inherit;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--tf-duration-fast) var(--tf-ease);
+
+  &:hover {
+    color: var(--tf-ink);
+  }
+}
+
+/* 等宽数字：价格、订单号、编号、座位数 */
+.tf-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.tf-display {
+  font-family: var(--tf-font-display);
+  letter-spacing: -0.02em;
+  line-height: var(--tf-leading-display);
+}
+
+.tf-mono {
+  font-family: var(--tf-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* WCAG 2.2 键盘焦点指示：使用墨色高对比外描边（排除 EP 内部原生输入控件） */
+:is(a, button, input, select, textarea, [tabindex]):not(.el-input__inner):not(.el-textarea__inner):not(.el-select__input):focus-visible {
+  outline: 2px solid var(--tf-ink);
+  outline-offset: 2px;
+}
+
+/* 滚动条：细墨线 */
+::-webkit-scrollbar-track-piece {
+  background: transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tf-line-strong);
+  border-radius: var(--tf-radius-full);
+}

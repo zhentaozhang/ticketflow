@@ -80,4 +80,10 @@ public class Seat extends BaseTableData implements Serializable {
      * 3 = 已售卖（卖掉了）
      */
     private Integer sellStatus;
+
+    /**
+     * 当前锁定该座位的订单号；未锁定/历史数据为 null。
+     * 支付后保留，用于退款时校验 SOLD 座位归属；取消/退款释放后置空。
+     */
+    private Long lockOrderNumber;
 }

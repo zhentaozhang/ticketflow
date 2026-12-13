@@ -15,6 +15,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +30,8 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -85,6 +88,7 @@ class PayBillReconcileTaskTest {
         TradeResult tradeResult = new TradeResult();
         tradeResult.setSuccess(success);
         tradeResult.setOutTradeNo("20260804000000000001");
+        tradeResult.setTradeNumber("20260804000000009999");
         tradeResult.setPayBillStatus(status == null ? null : status.getCode());
         tradeResult.setTotalAmount(amount == null ? null : new BigDecimal(amount));
         return tradeResult;
@@ -118,7 +122,9 @@ class PayBillReconcileTaskTest {
 
         payBillReconcileTask.reconcileNoPayBills();
 
-        verify(payBillMapper).update(any(PayBill.class), any());
+        ArgumentCaptor<PayBill> captor = ArgumentCaptor.forClass(PayBill.class);
+        verify(payBillMapper).update(captor.capture(), any());
+        assertEquals("20260804000000009999", captor.getValue().getTradeNumber());
         verify(meterRegistry).counter(eq(Metrics.PAY_BILL_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq(Metrics.RESULT_PAID));
     }
@@ -142,7 +148,9 @@ class PayBillReconcileTaskTest {
 
         payBillReconcileTask.reconcileNoPayBills();
 
-        verify(payBillMapper).update(any(PayBill.class), any());
+        ArgumentCaptor<PayBill> captor = ArgumentCaptor.forClass(PayBill.class);
+        verify(payBillMapper).update(captor.capture(), any());
+        assertNotNull(captor.getValue().getCloseTime());
         verify(meterRegistry).counter(eq(Metrics.PAY_BILL_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq(Metrics.RESULT_CLOSED));
     }

@@ -46,8 +46,8 @@ function openRepository(): void {
     align-items: center;
     gap: 8px;
     margin: 0 0 12px;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: var(--tf-text-lg);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
 
     .el-icon {
@@ -57,9 +57,9 @@ function openRepository(): void {
 
   p {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--tf-text-base);
     color: var(--tf-text-secondary);
-    line-height: 1.7;
+    line-height: var(--tf-leading-relaxed);
   }
 }
 

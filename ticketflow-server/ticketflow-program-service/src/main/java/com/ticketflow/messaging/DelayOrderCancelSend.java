@@ -10,7 +10,6 @@ import com.ticketflow.core.SpringUtil;
 import com.ticketflow.dto.DelayOrderCancelDto;
 import com.ticketflow.dto.InsertMessageProducerRecordDto;
 import com.ticketflow.dto.UpdateMessageProducerRecordDto;
-import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.MessageSendStatus;
 import com.ticketflow.enums.MessageType;
 import com.ticketflow.dto.DelayOrderCancelMessageDto;
@@ -105,7 +104,7 @@ public class DelayOrderCancelSend {
             ApiResponse<MessageProducerRecordVo> response =
                     messageRecordClient.insertMessageProducerRecord(insertMessageProducerRecordDto);
 
-            if (!response.getCode().equals(BaseCode.SUCCESS.getCode())) {
+            if (response == null || response.isFailure()) {
                 log.error("添加记录消息发送日志失败，参数 : {}",
                         JSON.toJSONString(insertMessageProducerRecordDto));
             } else {

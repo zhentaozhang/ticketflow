@@ -2,7 +2,14 @@ package com.ticketflow.scheduletask;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.constant.ProgramOrderConstant;
+import com.ticketflow.client.PayClient;
+import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.OrderCancelDto;
+import com.ticketflow.dto.TradeCheckDto;
+import com.ticketflow.enums.BaseCode;
+import com.ticketflow.enums.PayBillStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.vo.TradeCheckVo;
 import com.ticketflow.entity.Order;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.mapper.OrderMapper;
@@ -70,6 +77,7 @@ public class UnpaidOrderCancelTask {
 
     private final OrderService orderService;
     private final OrderMapper orderMapper;
+    private final PayClient payClient;
     private final ServiceLockTool serviceLockTool;
     /**
      * 兜底关单指标。原先本类一条指标都没有：僵尸订单被关掉多少、有没有跑过，
@@ -102,7 +110,6 @@ public class UnpaidOrderCancelTask {
     public void processTimeoutOrders() {
         List<Order> timeoutOrders = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderStatus, OrderStatus.NO_PAY.getCode())
-                .ge(Order::getCreateOrderTime, DateUtils.addHour(DateUtils.now(), -24))
                 .le(Order::getCreateOrderTime, DateUtils.addMinute(DateUtils.now(), -TIMEOUT_MINUTES))
                 .orderByAsc(Order::getCreateOrderTime)
                 .last("limit " + Math.max(1, batchSize)));
@@ -117,6 +124,35 @@ public class UnpaidOrderCancelTask {
         int successCount = 0;
         for (Order order : timeoutOrders) {
             try {
+                // 关单前的硬门：先问渠道这笔到底付没付。
+                // 回调彻底丢失时，pay 账单会被主动查单任务补成已支付，但那条链路只改账单、
+                // 不会通知订单；如果这里直接关单，用户付了钱却被关单，随后只能等对账退款
+                // ——「付了钱拿不到票」的高频投诉来源。问渠道比等账单状态更可靠：
+                // 它绕过了账单侧候选集的排队，且渠道才是资金事实的权威。
+                if (isPaidAtChannel(order)) {
+                    // 不能只记一条日志就放过：前端轮询是唯一会补状态的入口，
+                    // 用户付款后直接关浏览器时没有任何东西会再触发它。这里直接走无归属校验的
+                    // 内部收敛路径，把「钱已收、订单仍 NO_PAY」当场补成 PAY。
+                    boolean converged;
+                    try {
+                        converged = orderService.convergePaidOrder(order.getOrderNumber());
+                    } catch (Exception e) {
+                        log.error("渠道已确认收款但订单补正异常 orderNumber : {}", order.getOrderNumber(), e);
+                        converged = false;
+                    }
+                    if (converged) {
+                        log.warn("渠道已确认收款但订单仍是未支付，已补正订单状态 orderNumber : {}",
+                                order.getOrderNumber());
+                        BusinessMetrics.increment(meterRegistry, Metrics.UNPAID_ORDER_CANCEL_TOTAL,
+                                Metrics.RESULT, Metrics.RESULT_PAID_CONVERGED);
+                    } else {
+                        log.error("渠道已确认收款但订单状态补正失败，保留告警并等待下轮重试 orderNumber : {}",
+                                order.getOrderNumber());
+                        BusinessMetrics.increment(meterRegistry, Metrics.UNPAID_ORDER_CANCEL_TOTAL,
+                                Metrics.RESULT, Metrics.RESULT_PAID_CONVERGE_FAILED);
+                    }
+                    continue;
+                }
                 OrderCancelDto cancelDto = new OrderCancelDto();
                 cancelDto.setOrderNumber(order.getOrderNumber());
                 boolean cancelled = orderService.cancel(cancelDto);
@@ -131,6 +167,40 @@ public class UnpaidOrderCancelTask {
         log.info("超时未支付订单定时关单完成，成功关单数 : {}/{}", successCount, timeoutOrders.size());
         BusinessMetrics.increment(meterRegistry, Metrics.UNPAID_ORDER_CANCEL_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_SUCCESS);
+    }
+
+    /**
+     * 关单前的渠道硬门。
+     * <p>
+     * 只把「渠道明确说已支付」当作拦截条件；查询失败/未知/渠道不支持时一律维持原关单行为
+     * —— 兜底任务的职责是释放僵尸库存，不能因为一次渠道抖动就把关单整体停掉（那会让座位永远锁死）。
+     */
+    private boolean isPaidAtChannel(Order order) {
+        if (Objects.isNull(order.getPayOrderType())) {
+            return false;
+        }
+        try {
+            TradeCheckDto tradeCheckDto = new TradeCheckDto();
+            tradeCheckDto.setOutTradeNo(String.valueOf(order.getOrderNumber()));
+            PayChannel payChannel = PayChannel.getRc(order.getPayOrderType());
+            if (Objects.isNull(payChannel)) {
+                return false;
+            }
+            tradeCheckDto.setChannel(payChannel.getValue());
+            ApiResponse<TradeCheckVo> response = payClient.tradeCheck(tradeCheckDto);
+            if (Objects.isNull(response) || !Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())
+                    || Objects.isNull(response.getData())) {
+                return false;
+            }
+            // 只认“查单成功 + 渠道已支付”。pay-service 在金额不一致时会返回 success=false
+            // 但 VO 里仍带着渠道状态码；只看状态码会把「金额对不上」误判成「已收款」，
+            // 进而把订单补成已支付——那是一条没有退款入口的死路。
+            return response.getData().isSuccess()
+                    && Objects.equals(response.getData().getPayBillStatus(), PayBillStatus.PAY.getCode());
+        } catch (Exception e) {
+            log.warn("关单前查询渠道支付状态失败，维持原关单行为 orderNumber : {}", order.getOrderNumber(), e);
+            return false;
+        }
     }
 
     /**

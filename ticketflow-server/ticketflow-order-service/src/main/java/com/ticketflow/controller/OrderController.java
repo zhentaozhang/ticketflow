@@ -2,17 +2,13 @@ package com.ticketflow.controller;
 
 import com.ticketflow.common.ApiResponse;
 import lombok.RequiredArgsConstructor;
-import com.ticketflow.service.domain.ReconciliationTaskData;
 import com.ticketflow.dto.AccountOrderCountDto;
 import com.ticketflow.dto.OrderCancelDto;
-import com.ticketflow.dto.OrderCreateDto;
 import com.ticketflow.dto.OrderGetDto;
 import com.ticketflow.dto.OrderListDto;
 import com.ticketflow.dto.OrderPayCheckDto;
 import com.ticketflow.dto.OrderPayDto;
-import com.ticketflow.dto.ProgramGetDto;
 import com.ticketflow.service.OrderService;
-import com.ticketflow.service.OrderTaskService;
 import com.ticketflow.vo.AccountOrderCountVo;
 import com.ticketflow.vo.OrderGetVo;
 import com.ticketflow.vo.OrderListVo;
@@ -29,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 订单 API——订单列表/详情/创建/取消/对账
+ * 订单 API——订单列表/详情/创建/取消
  */
 @RestController
 @RequestMapping("/order")
@@ -38,14 +34,7 @@ import java.util.List;
 public class OrderController {
     
     private final OrderService orderService;
-    private final OrderTaskService orderTaskService;
     
-    
-    @Operation(summary  = "订单创建(不提供给前端调用，只允许内部program服务调用)")
-    @PostMapping(value = "/create")
-    public ApiResponse<String> create(@Valid @RequestBody OrderCreateDto orderCreateDto) {
-        return ApiResponse.ok(orderService.create(orderCreateDto));
-    }
     
     @Operation(summary  = "订单支付")
     @PostMapping(value = "/pay")
@@ -83,6 +72,12 @@ public class OrderController {
         return ApiResponse.ok(orderService.accountOrderCount(accountOrderCountDto));
     }
     
+    @Operation(summary = "订单是否存在(不提供给前端调用，只允许内部program服务调用)")
+    @PostMapping(value = "/interior/order/exists")
+    public ApiResponse<Boolean> exists(@Valid @RequestBody com.ticketflow.dto.OrderExistsDto orderExistsDto) {
+        return ApiResponse.ok(orderService.exists(orderExistsDto));
+    }
+
     @Operation(summary  = "查看缓存中的订单")
     @PostMapping(value = "/get/cache")
     public ApiResponse<String> getCache(@Valid @RequestBody OrderGetDto orderGetDto) {
@@ -93,12 +88,6 @@ public class OrderController {
     @PostMapping(value = "/cancel")
     public ApiResponse<Boolean> cancel(@Valid @RequestBody OrderCancelDto orderCancelDto) {
         return ApiResponse.ok(orderService.initiateCancel(orderCancelDto));
-    }
-
-    @Operation(summary  = "对账任务执行")
-    @PostMapping(value = "/reconciliation/task")
-    public ApiResponse<ReconciliationTaskData> reconciliationTask(@Valid @RequestBody ProgramGetDto programGetDto) {
-        return ApiResponse.ok(orderTaskService.reconciliationTask(programGetDto.getId()));
     }
     
 }

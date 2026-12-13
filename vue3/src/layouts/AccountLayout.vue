@@ -28,10 +28,10 @@ import MenuSideBar from '@/components/menuSidebar/index.vue'
 <style scoped lang="scss">
 .tf-account-layout {
   &__inner {
-    width: min(1200px, 100% - 48px);
-    margin: 24px auto 0;
+    width: min(var(--tf-max-width), 100% - 64px);
+    margin: 40px auto 0;
     display: flex;
-    gap: 20px;
+    gap: 48px;
     align-items: flex-start;
   }
 
@@ -41,27 +41,19 @@ import MenuSideBar from '@/components/menuSidebar/index.vue'
 
   &__content {
     flex: 1;
-    /* min-width: 0 让宽内容在 flex 子项里正常收缩，
-       否则会把容器撑破、给整个页面顶出横向滚动条 */
     min-width: 0;
-    padding-bottom: 24px;
+    padding-bottom: 32px;
   }
 }
 
-/* 窄屏：侧边栏移到上方，避免 220px 固定宽加 1100px 内容在 1024 屏上溢出 */
 @media (max-width: 991px) {
   .tf-account-layout {
     &__inner {
       width: calc(100% - 32px);
+      margin-top: 24px;
       flex-direction: column;
-      /*
-       * 竖排后必须 stretch。
-       * 基样式是 align-items: flex-start，竖排时它作用于交叉轴（水平方向），
-       * 子项会缩到内容宽度：768px 视口下订单列表只剩 ~470px，
-       * 右边空出一大片，看起来像布局没铺满。
-       */
       align-items: stretch;
-      gap: 16px;
+      gap: 20px;
     }
 
     &__sidebar {

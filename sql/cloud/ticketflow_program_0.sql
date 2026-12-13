@@ -57,7 +57,8 @@ CREATE TABLE `d_program_0` (
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_group_id_idx` (`program_group_id`) USING BTREE,
-  KEY `issue_time_idx` (`issue_time`) USING BTREE
+  KEY `issue_time_idx` (`issue_time`) USING BTREE,
+  KEY `idx_program_list` (`program_status`,`prime`,`area_id`,`parent_program_category_id`,`high_heat`,`issue_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -123,7 +124,8 @@ CREATE TABLE `d_program_1` (
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_group_id_idx` (`program_group_id`) USING BTREE,
-  KEY `issue_time_idx` (`issue_time`) USING BTREE
+  KEY `issue_time_idx` (`issue_time`) USING BTREE,
+  KEY `idx_program_list` (`program_status`,`prime`,`area_id`,`parent_program_category_id`,`high_heat`,`issue_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -216,7 +218,8 @@ CREATE TABLE `d_program_record_task_0` (
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
-  KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE
+  KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE,
+  KEY `idx_program_record_task_status_time` (`handle_status`,`create_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目对账记录任务表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -239,7 +242,8 @@ CREATE TABLE `d_program_record_task_1` (
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
-  KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE
+  KEY `program_record_task_create_time_idx` (`create_time`) USING BTREE,
+  KEY `idx_program_record_task_status_time` (`handle_status`,`create_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目对账记录任务表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -319,11 +323,13 @@ CREATE TABLE `d_seat_0` (
   `seat_type` int NOT NULL COMMENT '座位类型 详见seatType枚举',
   `price` decimal(10,2) NOT NULL COMMENT '座位价格',
   `sell_status` int NOT NULL DEFAULT '1' COMMENT '1未售卖 2锁定 3已售卖',
+  `lock_order_number` bigint DEFAULT NULL COMMENT '当前锁定订单号',
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_id_idx` (`program_id`) USING BTREE,
+  KEY `idx_seat_program_category_status` (`program_id`,`ticket_category_id`,`sell_status`) USING BTREE,
   KEY `row_code_idx` (`row_code`) USING BTREE,
   KEY `col_code_idx` (`col_code`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='座位表';
@@ -349,11 +355,13 @@ CREATE TABLE `d_seat_1` (
   `seat_type` int NOT NULL COMMENT '座位类型 详见seatType枚举',
   `price` decimal(10,2) NOT NULL COMMENT '座位价格',
   `sell_status` int NOT NULL DEFAULT '1' COMMENT '1未售卖 2锁定 3已售卖',
+  `lock_order_number` bigint DEFAULT NULL COMMENT '当前锁定订单号',
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
   PRIMARY KEY (`id`),
   KEY `program_id_idx` (`program_id`) USING BTREE,
+  KEY `idx_seat_program_category_status` (`program_id`,`ticket_category_id`,`sell_status`) USING BTREE,
   KEY `row_code_idx` (`row_code`) USING BTREE,
   KEY `col_code_idx` (`col_code`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='座位表';
@@ -380,7 +388,8 @@ CREATE TABLE `d_ticket_category_0` (
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_ticket_category_program` (`program_id`,`status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目票档表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -405,10 +414,45 @@ CREATE TABLE `d_ticket_category_1` (
   `create_time` datetime NOT NULL COMMENT '创建时间',
   `edit_time` datetime NOT NULL COMMENT '编辑时间',
   `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_ticket_category_program` (`program_id`,`status`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4  COMMENT='节目票档表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 --
 
+
+--
+-- Table structure for table `d_order_lock_record_0`
+--
+
+DROP TABLE IF EXISTS `d_order_lock_record_0`;
+CREATE TABLE `d_order_lock_record_0` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单号',
+  `program_id` bigint NOT NULL COMMENT '节目表id',
+  `lock_status` tinyint NOT NULL COMMENT '11:已锁定 12:已释放 13:已售出（刻意与 d_seat.sell_status 编号错开，无默认值：漏赋值必须报错，不能静默变成"已锁定"）',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_lock_record_order_number` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单锁座幂等记录';
+
+--
+-- Table structure for table `d_order_lock_record_1`
+--
+
+DROP TABLE IF EXISTS `d_order_lock_record_1`;
+CREATE TABLE `d_order_lock_record_1` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `order_number` bigint NOT NULL COMMENT '订单号',
+  `program_id` bigint NOT NULL COMMENT '节目表id',
+  `lock_status` tinyint NOT NULL COMMENT '11:已锁定 12:已释放 13:已售出（刻意与 d_seat.sell_status 编号错开，无默认值：漏赋值必须报错，不能静默变成"已锁定"）',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '编辑时间',
+  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_lock_record_order_number` (`order_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单锁座幂等记录';

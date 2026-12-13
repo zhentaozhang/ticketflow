@@ -16,5 +16,4 @@ public class RepeatExecuteLimitConstants {
 
     public static final String PAY_OR_CANCEL_PROGRAM_ORDER = "pay_or_cancel_program_order";
 
-    public static final String REDUCE_REMAIN_NUMBER = "reduce_remain_number";
 }

@@ -78,6 +78,7 @@ import DetailHeroSkeleton from './components/DetailHeroSkeleton.vue'
 import { getProgramDetails } from '@/api/contentDetail'
 import { getProgramRecommendList } from '@/api/recommendlist'
 import { useAuth } from '@/composables/useAuth'
+import { toPositiveInt } from '@/utils/number'
 import {
   savePendingOrder,
   saveSeatContext,
@@ -210,23 +211,24 @@ async function getProgramDetailsList(id: number): Promise<void> {
      * 后端这些字段全是可选的，模板里只渲染「确实下发了内容」的项；
      * value 统一兜成空串，类型也就不用允许 undefined 了。
      */
+    const limit = toPositiveInt(detailList.value.perOrderLimitPurchaseCount, 0)
     ticketNeedInfo.value = [
-      { name: '限购规则', value: detailList.value.purchaseLimitRule ?? '' },
+      { name: '限购规则', value: limit > 0 ? `每笔订单限购 ${limit} 张` : '' },
       { name: '退票/换票规则', value: detailList.value.refundTicketRule ?? '' },
       { name: '入场规则', value: detailList.value.entryRule ?? '' },
       { name: '儿童购票', value: detailList.value.childPurchase ?? '' },
       { name: '发票说明', value: detailList.value.invoiceSpecification ?? '' },
-      { name: '实名购票规则', value: detailList.value.realNameRule ?? '' },
-      { name: '异常排查', value: detailList.value.abnormalTroubleshooting ?? '' },
-    ]
+      { name: '实名购票规则', value: detailList.value.realTicketPurchaseRule ?? '' },
+      { name: '异常排查', value: detailList.value.abnormalOrderDescription ?? '' },
+    ].filter((item) => item.value !== '')
     watchNeedInfo.value = [
       { name: '演出时长', value: detailList.value.performanceDuration ?? '' },
       { name: '入场时间', value: detailList.value.entryTime ?? '' },
       { name: '主要演员', value: detailList.value.mainActor ?? '' },
-      { name: '最低演出时长', value: detailList.value.minimumPerformanceDuration ?? '' },
-      { name: '禁止携带物品', value: detailList.value.prohibitedItems ?? '' },
-      { name: '寄存说明', value: detailList.value.depositDescription ?? '' },
-    ].filter((item) => item.value !== undefined && item.value !== null && item.value !== '')
+      { name: '最低演出时长', value: detailList.value.minPerformanceDuration ?? '' },
+      { name: '禁止携带物品', value: detailList.value.prohibitedItem ?? '' },
+      { name: '寄存说明', value: detailList.value.depositSpecification ?? '' },
+    ].filter((item) => item.value !== '')
   } catch {
     detailList.value = {}
     ticketCategoryVoList.value = []
@@ -317,18 +319,11 @@ const seatBuy = (): void => {
 
 <style scoped lang="scss">
 .app-container {
-  max-width: var(--tf-max-width, 1200px);
+  max-width: var(--tf-max-width);
   width: 100%;
-  margin: 24px auto 40px;
-  padding: 0 20px;
+  margin: 28px auto 64px;
+  padding: 0 var(--tf-grid-margin);
   box-sizing: border-box;
-  /*
-   * 用 clip 而不是 hidden。
-   * overflow-x: hidden 会让 overflow-y 计算成 auto，容器因此变成「滚动容器」，
-   * 里面 .box-menu 的 position: sticky 就只相对这个容器吸顶 —— 而容器自身
-   * 并不滚动（高度由内容撑开、跟着页面一起走），结果是吸顶栏跟着内容一起滚出屏幕。
-   * overflow-x: clip 只是裁掉溢出，不建立滚动容器，sticky 才相对视口生效。
-   */
   overflow-x: clip;
 }
 
@@ -336,27 +331,28 @@ const seatBuy = (): void => {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-bottom: 20px;
+  padding-bottom: 20px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--tf-line);
 
   .back-btn {
-    border-radius: var(--tf-radius-full);
+    border-radius: var(--tf-radius-sm);
     font-weight: 500;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 4px;
   }
 
   :deep(.el-breadcrumb__separator) {
     margin: 0 8px;
-    color: var(--tf-text-muted);
+    color: var(--tf-ink-3);
   }
 
   :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-    color: var(--tf-text-primary);
-    font-weight: 600;
+    color: var(--tf-ink);
+    font-weight: 500;
   }
 
-  /* Element Plus 的最后一项同样渲染了分隔符，页面上会多出一个孤零零的「/」 */
   :deep(.el-breadcrumb__item:last-child .el-breadcrumb__separator) {
     display: none;
   }
@@ -364,9 +360,10 @@ const seatBuy = (): void => {
 
 .wrapper {
   display: flex;
-  gap: 24px;
+  gap: 48px;
   width: 100%;
   box-sizing: border-box;
+  align-items: flex-start;
 }
 
 .box-left {
@@ -378,6 +375,7 @@ const seatBuy = (): void => {
 @media (max-width: 991px) {
   .wrapper {
     flex-direction: column;
+    gap: 40px;
   }
 
   .box-left {
@@ -387,8 +385,13 @@ const seatBuy = (): void => {
 
 @media (max-width: 767px) {
   .app-container {
-    padding: 0 12px;
+    padding: 0 16px;
     margin-top: 16px;
+  }
+
+  .breadcrumb-bar {
+    margin-bottom: 20px;
+    padding-bottom: 14px;
   }
 }
 </style>

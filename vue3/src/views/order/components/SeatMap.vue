@@ -1,6 +1,16 @@
 <template>
   <div class="seat-map">
-    <div class="stage-box"><span>舞台</span></div>
+    <div class="stage-arc" aria-hidden="true">
+      <svg viewBox="0 0 360 36" fill="none" class="stage-arc__svg">
+        <path
+          d="M 16 30 Q 180 -6 344 30"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+        />
+      </svg>
+      <span class="stage-arc__label tf-mono">STAGE · 舞台方向</span>
+    </div>
 
     <div class="venue-outline">
       <div class="seat-map-container">
@@ -54,33 +64,34 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
 </script>
 
 <style scoped lang="scss">
-.stage-box {
-  width: 240px;
+.stage-arc {
+  width: 360px;
   max-width: 100%;
-  margin: 0 auto 25px;
-  padding: 14px 0;
-  background: var(--tf-surface);
-  border: 2px solid var(--tf-border);
-  border-radius: var(--tf-radius-sm);
+  margin: 0 auto 36px;
   text-align: center;
-  box-shadow: var(--tf-shadow-sm);
+  color: var(--tf-ink-2);
 
-  span {
-    font-size: 18px;
-    color: var(--tf-text-primary);
-    font-weight: 500;
-    letter-spacing: 8px;
+  &__svg {
+    width: 100%;
+    height: 36px;
+    display: block;
+  }
+
+  &__label {
+    display: inline-block;
+    margin-top: -6px;
+    font-size: var(--tf-text-label);
+    letter-spacing: 0.16em;
+    color: var(--tf-ink-3);
   }
 }
 
 .venue-outline {
-  background: var(--tf-surface);
-  border-radius: 12px;
-  padding: 35px 30px 45px;
+  background: var(--tf-paper-raised);
+  border-radius: var(--tf-radius-sm);
+  padding: 36px 32px 44px;
   position: relative;
-  border: 3px solid var(--tf-border);
-  /* 场馆轮廓贴住座位区宽度：撑满整个容器会让座位只占中间一小块，
-     左右排号标签被推到两边，中间留下大片空白，看着像座位丢了 */
+  border: 1px solid var(--tf-line-strong);
   display: flex;
   justify-content: center;
   width: fit-content;
@@ -91,7 +102,6 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
 .seat-map-container {
   position: relative;
   z-index: 1;
-  /* 以最宽的一行为基准，各行再各自居中，天然形成梯形 */
   width: fit-content;
   max-width: 100%;
 }
@@ -100,16 +110,15 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 8px;
-  /* 梯形由行内 padding 表现：--taper 由数据层给出（0=前台最窄，1=最后排），
-     座位数据本身不做任何裁剪，前排两侧座位依然可见可选 */
+  margin-bottom: 10px;
   padding-inline: calc((1 - var(--taper, 1)) * 12%);
 }
 
 .row-label {
-  width: 45px;
-  font-size: 12px;
-  color: var(--tf-text-muted);
+  width: 48px;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-text-label);
+  color: var(--tf-ink-3);
   text-align: center;
   flex-shrink: 0;
 }
@@ -123,7 +132,7 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
 
 .seat-section {
   display: flex;
-  gap: 3px;
+  gap: 5px;
 
   &.left-section {
     justify-content: flex-end;
@@ -139,8 +148,8 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
 }
 
 .aisle {
-  width: 25px;
-  height: 16px;
+  width: 28px;
+  height: 22px;
   flex-shrink: 0;
 }
 
@@ -150,12 +159,15 @@ const emit = defineEmits<{ (e: 'pick', seat: Seat): void }>()
   }
 
   .row-label {
-    width: 30px;
-    font-size: 11px;
+    width: 32px;
+  }
+
+  .seat-section {
+    gap: 3px;
   }
 
   .aisle {
-    width: 12px;
+    width: 14px;
   }
 }
 </style>

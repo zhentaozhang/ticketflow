@@ -1,24 +1,26 @@
 package com.ticketflow.bootstrap;
 
+import com.ticketflow.entity.TicketCategoryAggregate;
 import com.ticketflow.search.ProgramDocumentParamName;
+import com.ticketflow.search.ProgramSearchIndexService;
 
 import com.ticketflow.base.BusinessThreadPool;
 import com.ticketflow.core.SpringUtil;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.elasticsearch.dto.EsDocumentMappingDto;
-import com.ticketflow.entity.TicketCategoryAggregate;
 import com.ticketflow.initialize.StartupTask;
 import com.ticketflow.service.ProgramService;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.vo.ProgramVo;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * 节目ES索引初始化。启动时将数据库中的节目数据全量同步到Elasticsearch索引。
@@ -30,6 +32,8 @@ public class ProgramElasticsearchInitData implements StartupTask {
 
     private final BusinessEsHandle businessEsHandle;
     private final ProgramService programService;
+    private final ProgramSearchIndexService programSearchIndexService;
+    private final MeterRegistry meterRegistry;
 
     /**
      * 执行优先级
@@ -50,13 +54,22 @@ public class ProgramElasticsearchInitData implements StartupTask {
             log.warn("ES not configured, skip ES data initialization");
             return;
         }
-        BusinessThreadPool.execute(() -> {
-            try {
-                initElasticsearchData();
-            } catch (Exception e) {
-                log.error("ES data init error", e);
-            }
-        });
+        try {
+            BusinessThreadPool.execute(() -> {
+                try {
+                    initElasticsearchData();
+                } catch (Exception e) {
+                    log.error("ES data init error", e);
+                    BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_ERROR);
+                }
+            });
+        } catch (RuntimeException rejected) {
+            // 线程池饱和时初始化不会发生：必须显式告警，否则表现为"启动成功、搜索静默退化"
+            log.error("业务线程池饱和，ES 索引初始化被跳过（搜索会退化到 DB）", rejected);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SKIPPED);
+        }
     }
 
     /**
@@ -83,34 +96,9 @@ public class ProgramElasticsearchInitData implements StartupTask {
         List<Map<String, Object>> programDocList = new ArrayList<>(allProgramIdList.size());
         for (Long programId : allProgramIdList) {
             ProgramVo programVo = programService.getDetailFromDb(programId);
-            // 将 ProgramVo 字段映射为 ES document 的 flat map（20+ 字段）
-            Map<String, Object> map = new HashMap<>(32);
-            map.put(ProgramDocumentParamName.ID, programVo.getId());
-            map.put(ProgramDocumentParamName.PROGRAM_GROUP_ID, programVo.getProgramGroupId());
-            map.put(ProgramDocumentParamName.PRIME, programVo.getPrime());
-            map.put(ProgramDocumentParamName.TITLE, programVo.getTitle());
-            map.put(ProgramDocumentParamName.ACTOR, programVo.getActor());
-            map.put(ProgramDocumentParamName.PLACE, programVo.getPlace());
-            map.put(ProgramDocumentParamName.ITEM_PICTURE, programVo.getItemPicture());
-            map.put(ProgramDocumentParamName.AREA_ID, programVo.getAreaId());
-            map.put(ProgramDocumentParamName.AREA_NAME, programVo.getAreaName());
-            map.put(ProgramDocumentParamName.PROGRAM_CATEGORY_ID, programVo.getProgramCategoryId());
-            map.put(ProgramDocumentParamName.PROGRAM_CATEGORY_NAME, programVo.getProgramCategoryName());
-            map.put(ProgramDocumentParamName.PARENT_PROGRAM_CATEGORY_ID, programVo.getParentProgramCategoryId());
-            map.put(ProgramDocumentParamName.PARENT_PROGRAM_CATEGORY_NAME, programVo.getParentProgramCategoryName());
-            map.put(ProgramDocumentParamName.HIGH_HEAT, programVo.getHighHeat());
-            map.put(ProgramDocumentParamName.ISSUE_TIME, programVo.getIssueTime());
-            map.put(ProgramDocumentParamName.SHOW_TIME, programVo.getShowTime());
-            map.put(ProgramDocumentParamName.SHOW_DAY_TIME, programVo.getShowDayTime());
-            map.put(ProgramDocumentParamName.SHOW_WEEK_TIME, programVo.getShowWeekTime());
-            // MIN_PRICE/MAX_PRICE 来自 TicketCategory 聚合查询（非 ProgramVo 直接字段）
-            map.put(ProgramDocumentParamName.MIN_PRICE,
-                    Optional.ofNullable(ticketCategoryMap.get(programVo.getId()))
-                            .map(TicketCategoryAggregate::getMinPrice).orElse(null));
-            map.put(ProgramDocumentParamName.MAX_PRICE,
-                    Optional.ofNullable(ticketCategoryMap.get(programVo.getId()))
-                            .map(TicketCategoryAggregate::getMaxPrice).orElse(null));
-            programDocList.add(map);
+            // 字段映射与增量刷新（ProgramSearchIndexService）共用一份，避免两处漂移
+            programDocList.add(programSearchIndexService.buildDocument(
+                    programVo, ticketCategoryMap.get(programVo.getId())));
         }
         // 批量写入（Bulk API 每 500 条一批）
         businessEsHandle.batchAdd(SpringUtil.getPrefixDistinctionName() + "-" +
@@ -129,10 +117,17 @@ public class ProgramElasticsearchInitData implements StartupTask {
             return true;
         }
         try {
-            businessEsHandle.createIndex(indexName, getEsMapping());
+            if (!businessEsHandle.createIndex(indexName, getEsMapping())) {
+                log.error("ES 索引创建未被确认（mapping 可能被拒或索引名非法）indexName : {}", indexName);
+                return false;
+            }
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SUCCESS);
             return true;
         } catch (Exception e) {
             log.error("createIndex error", e);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_INIT_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
         }
         return false;
     }

@@ -79,6 +79,7 @@ class FeignRequestInterceptorTest {
         assertNull(headerValue(template, INTERNAL_TOKEN));
     }
 
+
     private String headerValue(RequestTemplate template, String name) {
         Collection<String> values = template.headers().get(name);
         if (values == null || values.isEmpty()) {

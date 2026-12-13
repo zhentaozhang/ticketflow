@@ -53,16 +53,16 @@ import { SITE } from '@/config/site'
 }
 
 .contact-title {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--tf-text-md);
+  font-weight: var(--tf-weight-bold);
   color: var(--tf-text-primary);
 }
 
 .contact-url {
-  font-size: 15px;
-  color: var(--tf-primary);
+  font-size: var(--tf-text-base);
+  color: var(--tf-primary-text);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: var(--tf-weight-semibold);
   word-break: break-all;
 
   &:hover {

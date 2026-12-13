@@ -75,7 +75,17 @@ public class PayBill extends BaseTableData implements Serializable {
     private Integer payBillStatus;
 
     /**
-     * 支付时间
+     * 最近一次发起支付的时间。用户可能反复拉起支付，所以它只用于主动查单的候选排序。
+     */
+    private Date payRequestTime;
+
+    /**
+     * 支付完成时间。只在渠道确认收款后写入。
      */
     private Date payTime;
+
+    /**
+     * 渠道侧关单时间。与 payTime 分开，避免「支付完成时间」和「交易关闭时间」共用一个字段。
+     */
+    private Date closeTime;
 }

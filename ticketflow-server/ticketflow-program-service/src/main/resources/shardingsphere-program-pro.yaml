@@ -83,6 +83,16 @@ rules:
           complex:
             shardingColumns: program_id
             shardingAlgorithmName: table-program-complex
+      d_order_lock_record:
+        actualDataNodes: ds_$->{0..1}.d_order_lock_record_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: database-program-complex
+        tableStrategy:
+          complex:
+            shardingColumns: program_id
+            shardingAlgorithmName: table-program-complex
     broadcastTables:
       - d_program_category
     shardingAlgorithms:

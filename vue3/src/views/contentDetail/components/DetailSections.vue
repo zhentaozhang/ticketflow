@@ -9,10 +9,12 @@
         :class="{ menuActive: activeTab === tab.order }"
         :aria-current="activeTab === tab.order ? 'true' : undefined"
         @click.prevent="handleTabClick(tab)"
-      >{{ tab.label }}</a>
+      >
+        <span class="menu-num tf-mono">0{{ tab.order }}</span>
+        <span>{{ tab.label }}</span>
+      </a>
     </div>
 
-    <!-- 三个小节共用一个外壳，标题/锚点/滚动偏移只写一遍 -->
     <div
       v-for="tab in tabs"
       :id="tab.id"
@@ -20,7 +22,8 @@
       class="detail-section"
       :style="{ scrollMarginTop: `${sectionOffset}px` }"
     >
-      <div class="section-title">
+      <div class="section-title tf-display">
+        <span class="section-num tf-mono">0{{ tab.order }} /</span>
         <span>{{ tab.sectionTitle }}</span>
       </div>
 
@@ -188,58 +191,62 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
 
 <style scoped lang="scss">
 .box-item {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  padding: 24px 32px 32px;
+  padding: 0;
 }
 
 .box-menu {
   position: sticky;
-  /* 具体值由 measureOffsets() 实测后写入（移动端 Header 是两行） */
-  top: 64px;
-  z-index: 100;
+  top: 60px;
+  z-index: var(--tf-z-sticky);
   display: flex;
-  gap: 8px;
-  padding: 10px 0 0;
-  background: var(--tf-surface);
-  border-bottom: 1px solid var(--tf-border);
-  margin-bottom: 24px;
+  gap: 24px;
+  padding: 0;
+  margin: 0 0 36px;
+  background: var(--tf-paper);
+  border-bottom: 1px solid var(--tf-line);
 
   .menu-children {
     position: relative;
-    padding: 10px 16px 12px;
-    border-radius: var(--tf-radius-control) var(--tf-radius-control) 0 0;
-    font-size: var(--tf-text-base);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 14px 2px;
+    font-size: var(--tf-text-body);
     font-weight: 500;
-    color: var(--tf-text-secondary);
+    color: var(--tf-ink-3);
     text-decoration: none;
     white-space: nowrap;
-    transition: color var(--tf-duration-fast) var(--tf-ease),
-      background-color var(--tf-duration-fast) var(--tf-ease);
+    transition: color var(--tf-dur-fast) var(--tf-ease);
+
+    .menu-num {
+      font-size: var(--tf-text-label);
+      color: var(--tf-ink-3);
+    }
 
     &::after {
       content: '';
       position: absolute;
-      left: 12px;
-      right: 12px;
+      left: 0;
+      right: 0;
       bottom: -1px;
       height: 2px;
-      background: var(--tf-primary);
-      border-radius: 2px;
+      background: var(--tf-ink);
       transform: scaleX(0);
-      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: left center;
+      transition: transform var(--tf-dur-base) var(--tf-ease);
     }
 
     &:hover {
-      color: var(--tf-text-primary);
-      background: var(--tf-surface-sunken);
+      color: var(--tf-ink);
     }
 
     &.menuActive {
-      color: var(--tf-primary-text);
+      color: var(--tf-ink);
       font-weight: 600;
+
+      .menu-num {
+        color: var(--tf-ink);
+      }
 
       &::after {
         transform: scaleX(1);
@@ -249,11 +256,7 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
 }
 
 .detail-section {
-  margin-bottom: 36px;
-  /*
-   * 锚点偏移由 measureOffsets() 写入 scroll-margin-top（Header 高度 + Tab 高度 + 16）。
-   * 写死 140px 在移动端（Header 111px）会露内容，桌面端则多留空白。
-   */
+  margin-bottom: 56px;
 
   &:last-child {
     margin-bottom: 0;
@@ -262,18 +265,18 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
 
 .section-title {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--tf-text-primary);
-  margin-bottom: 18px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--tf-ink);
+  margin-bottom: 22px;
 
-  .accent-bar {
-    width: 4px;
-    height: 18px;
-    border-radius: var(--tf-radius-full);
-    background: var(--tf-primary);
+  .section-num {
+    font-size: var(--tf-text-caption);
+    font-weight: 500;
+    color: var(--tf-ink-3);
   }
 }
 
@@ -288,27 +291,27 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
     max-width: 100%;
     height: auto;
     margin: 0 auto;
-    border-radius: var(--tf-radius-md);
+    border-radius: var(--tf-radius-xs);
   }
 }
 
-/* v-html 渲染的富文本：后端样式不受 scoped 约束，只能约束顶层的图片与排版 */
 .detail-html {
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--tf-text-secondary);
+  max-width: 66ch;
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--tf-ink-2);
   word-break: break-word;
 
   :deep(img) {
     display: block;
     max-width: 100%;
     height: auto;
-    margin: 12px auto;
-    border-radius: var(--tf-radius-md);
+    margin: 18px 0;
+    border-radius: var(--tf-radius-xs);
   }
 
   :deep(p) {
-    margin: 0 0 12px;
+    margin: 0 0 14px;
   }
 
   :deep(table) {
@@ -318,57 +321,64 @@ function handleTabClick(tab: (typeof tabs)[number]): void {
 
   :deep(td),
   :deep(th) {
-    border: 1px solid var(--tf-border);
-    padding: 8px 12px;
+    border: 1px solid var(--tf-line);
+    padding: 10px 12px;
   }
 
   :deep(a) {
-    color: var(--tf-primary);
+    color: var(--tf-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
 .rules-grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  border-top: 1px solid var(--tf-line);
 }
 
 .rules-empty {
   margin: 0;
-  font-size: var(--tf-text-sm);
-  color: var(--tf-text-muted);
+  padding: 16px 0;
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
 }
 
 .rule-card {
-  padding: 16px 20px;
-  background: var(--tf-surface-sunken);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-md);
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 20px;
+  align-items: baseline;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--tf-line);
 
   .rule-name {
-    display: inline-block;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--tf-text-secondary);
-    margin-bottom: 6px;
+    display: block;
+    font-size: var(--tf-text-caption);
+    font-weight: 500;
+    color: var(--tf-ink-3);
   }
 
   .rule-value {
-    font-size: 14px;
-    color: var(--tf-text-primary);
-    line-height: 1.6;
+    max-width: 66ch;
+    font-size: var(--tf-text-body);
+    color: var(--tf-ink);
+    line-height: 1.7;
   }
 }
 
 @media (max-width: 767px) {
-  .box-item {
-    padding: 16px;
-  }
-
   .box-menu {
+    gap: 16px;
+    margin-bottom: 24px;
     overflow-x: auto;
     flex-wrap: nowrap;
   }
 
+  .rule-card {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
 </style>

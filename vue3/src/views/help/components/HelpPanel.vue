@@ -23,29 +23,24 @@ withDefaults(defineProps<Props>(), { desc: '' })
 
 <style scoped lang="scss">
 .content-panel {
-  background: var(--tf-surface);
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-lg);
-  padding: 32px;
-  box-shadow: var(--tf-shadow-sm);
+  max-width: 68ch;
+  padding: 0;
 }
 
 .panel-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--tf-text-primary);
-  margin: 0 0 8px 0;
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-section);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--tf-ink);
+  margin: 0 0 10px 0;
 }
 
 .panel-desc {
-  font-size: 14px;
-  color: var(--tf-text-secondary);
-  margin: 0 0 24px 0;
-}
-
-@media (max-width: 767px) {
-  .content-panel {
-    padding: 20px 16px;
-  }
+  font-size: var(--tf-text-body);
+  color: var(--tf-ink-2);
+  margin: 0 0 28px 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--tf-line);
 }
 </style>

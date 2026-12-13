@@ -54,21 +54,22 @@ const MENU_GROUPS = getHelpMenuGroups()
 
 <style scoped lang="scss">
 .tf-footer {
-  background: var(--tf-surface);
-  border-top: 1px solid var(--tf-border);
-  padding: 60px 0 24px;
-  margin-top: 40px;
+  background: var(--tf-paper);
+  border-top: 1px solid var(--tf-line-strong);
+  padding: 56px 0 32px;
+  margin-top: 80px;
 
   &__inner {
     max-width: var(--tf-max-width);
     margin: 0 auto;
-    padding: 0 20px;
+    padding: 0 var(--tf-grid-margin);
   }
 
   &__main {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 40px;
+    gap: 48px;
+    margin-bottom: 48px;
   }
 
   &__brand {
@@ -76,39 +77,43 @@ const MENU_GROUPS = getHelpMenuGroups()
   }
 
   &__logo-wrap {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
 
   &__slogan {
-    font-size: 14px;
-    color: var(--tf-text-secondary);
-    line-height: 1.6;
+    font-size: var(--tf-text-caption);
+    color: var(--tf-ink-3);
+    line-height: 1.7;
   }
 
   &__links {
     display: flex;
-    gap: 80px;
+    gap: 72px;
 
     .link-group {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
 
       &__title {
-        font-size: 16px;
+        font-size: var(--tf-text-label);
         font-weight: 600;
-        color: var(--tf-text-primary);
-        margin-bottom: 8px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--tf-ink-3);
+        margin-bottom: 6px;
       }
 
       a {
-        font-size: 14px;
-        color: var(--tf-text-secondary);
-        transition: color 0.2s;
+        font-size: var(--tf-text-caption);
+        color: var(--tf-ink-2);
+        transition: color var(--tf-dur-fast) var(--tf-ease);
         text-decoration: none;
 
         &:hover {
-          color: var(--tf-primary);
+          color: var(--tf-ink);
+          text-decoration: underline;
+          text-underline-offset: 4px;
         }
       }
     }
@@ -116,33 +121,31 @@ const MENU_GROUPS = getHelpMenuGroups()
 
   &__bottom {
     padding-top: 24px;
-    border-top: 1px solid var(--tf-border);
+    border-top: 1px solid var(--tf-line);
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--tf-text-muted);
-    text-align: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-family: var(--tf-font-mono);
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
   }
 }
 
-/*
- * 窄屏
- *
- * 不能没有断点：品牌区固定 max-width:300px、三个链接组 gap:80px 时，
- * 390px 视口下 flex 子项被压到比单字还窄，「帮助中心」四个字竖着一列排下来，
- * logo 和简介也挤成一团。这里品牌区单独一行、链接组均分三列。
- */
 @media (max-width: 991px) {
   .tf-footer {
-    padding: 40px 0 20px;
-    margin-top: 28px;
+    padding: 40px 0 24px;
+    margin-top: 56px;
+
+    &__inner {
+      padding: 0 16px;
+    }
 
     &__main {
       flex-direction: column;
-      gap: 28px;
-      margin-bottom: 28px;
+      gap: 32px;
+      margin-bottom: 32px;
     }
 
     &__brand {
@@ -163,14 +166,9 @@ const MENU_GROUPS = getHelpMenuGroups()
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .link-group {
-      &__title {
-        font-size: 14px;
-      }
-
-      a {
-        font-size: 13px;
-      }
+    &__bottom {
+      flex-direction: column;
+      align-items: flex-start;
     }
   }
 }

@@ -30,7 +30,8 @@ groups:
           description: "最近 15 分钟对账任务出现错误，补偿链路可能中断，需检查 order-service ReconciliationTask"
 
       - alert: ReconciliationTaskStalled
-        expr: absent_over_time(ticketflow_reconciliation_task_total[20m])
+        # 统一口径：轮次结果由 ScheduledRoundRunner 产出（success/skipped/error 三态齐全）
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="reconciliation-task"}[20m])
         for: 10m
         labels:
           severity: P0
@@ -107,15 +108,17 @@ groups:
           description: "受理成功里只有 {{ $value | humanizePercentage }} 落库。查建单失败原因、DISCARD_ORDER 积压与消费延迟"
 
       # ---- P2：消费延迟逼近丢弃闸 ----
-      # 阈值是“推导”出来的，不是拍的：消费者会在消息延迟超过 60 秒时主动丢弃（MESSAGE_DELAY_TIME），
-      # 所以 p99 到它的一半（30 秒）就该预警——离丢弃只剩一倍余量。
+      # 阈值是“推导”出来的，不是拍的：消费者在消息延迟超过 MESSAGE_DELAY_TIME 时主动丢弃并留痕。
+      # 该常量当前是 20000ms（CreateOrderConsumer.java:90），所以闸门是 20 秒、预警取一半 10 秒。
+      # 注意：闸门可用 ticketflow.order.message-delay-time-ms 覆盖，调大它时这里的阈值要同步上调；
+      # 历史教训：注释与阈值曾按 60 秒写（旧实现留档未清），预警因此永远晚于真实丢弃点。
       - alert: OrderCreateDelayHigh
-        expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_order_create_delay_seconds_bucket[5m]))) > 30
+        expr: histogram_quantile(0.99, sum by (le) (rate(ticketflow_order_create_delay_seconds_bucket[5m]))) > 10
         for: 5m
         labels:
           severity: P2
         annotations:
-          summary: "建单消息消费延迟 p99 超过 30 秒（丢弃闸是 60 秒）"
+          summary: "建单消息消费延迟 p99 超过 10 秒（丢弃闸是 20 秒）"
           description: "消息 {{ $value }}s 才被处理，已过一半的丢弃窗口。查消费能力（分区/消费者数）与下游 MySQL 写入"
 
       # ---- P2：Kafka 消费积压（条数视角） ----
@@ -153,3 +156,275 @@ groups:
         annotations:
           summary: "对账补偿量突增"
           description: "5 分钟补偿 {{ $value }} 个节目，说明上游积压/丢消息面扩大，建议排查 Kafka 消费与 DISCARD_ORDER 积压"
+
+      # ---- P1：对账流水出现非法键（历史脏数据/新写入缺陷） ----
+      # 出现即说明有订单无法被自动标记对账；跳过是为了不让整轮停摆，但静默积压等于永久不一致。
+      - alert: ReconcileInvalidKeyDetected
+        expr: increase(ticketflow_reconcile_invalid_key_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "对账流水出现非法键，已跳过 {{ $value }} 条"
+          description: "检查 identifierId 为空的历史订单（脚本 scripts/repair-null-identifier-id.sh）以及新写入链路是否还在产生 null 键"
+
+      # ---- P1：单轮对账耗时持续偏高（补偿在积压） ----
+      # 平均单轮耗时超过 30 秒，说明距离“每分钟一轮且不跳过”的容量边界很近了。
+      - alert: ReconcileDurationHigh
+        expr: |
+          sum(rate(ticketflow_reconcile_duration_seconds_sum[10m]))
+            / clamp_min(sum(rate(ticketflow_reconcile_duration_seconds_count[10m])), 0.0001) > 30
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "对账单轮平均耗时超过 30 秒"
+          description: "单轮平均 {{ $value }}s（调度间隔 60s），继续恶化会开始连续跳过。查 programClient 分页、DB 索引与 Redis 扫描"
+
+      # ---- P1：票面签名校验失败（可能是伪造/篡改） ----
+      - alert: TicketSignatureInvalid
+        expr: increase(ticketflow_ticket_operate_total{result="signature_invalid"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "票面签名校验失败 {{ $value }} 次"
+          description: "核销端持续出现无效签名，需检查 HMAC 密钥是否一致，以及是否存在伪造票面攻击"
+
+      # ---- P1：退票失败（资金链路） ----
+      - alert: RefundApplyFailed
+        expr: increase(ticketflow_order_refund_apply_total{result="fail"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "退票申请进入失败终态 {{ $value }} 笔"
+          description: "渠道明确失败后订单已回退已支付，需核对退款单与订单状态，确认用户可重新申请"
+
+      # ---- P2：数据治理任务报错（清理/归档没有按预期推进） ----
+      - alert: DataRetentionError
+        expr: increase(ticketflow_data_retention_total{result="error"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: "数据治理任务报错"
+          description: "检查归档目录权限、分片表是否存在以及 retention 配置；任务默认 dry-run，确认后再打开真实执行"
+
+      # =========================================================================
+      # 以下是「已经埋了指标、但一直没有告警」的人工介入信号。
+      # 判据统一用 increase(...) > 0 —— 这类事件不存在"轻微发生"，出现即需人核对。
+      # =========================================================================
+
+      # ---- P0：延迟队列死信（消息已无法自动处理） ----
+      - alert: DelayQueueDeadLetter
+        expr: increase(ticketflow_delay_queue_dead_letter_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "延迟队列出现死信 {{ $value }} 条"
+          description: "重试已用尽，消息转入 death-letter list。按 topic 定位（redis-cli LRANGE <topic>:dead-letter 0 -1）并人工重放"
+
+      # ---- P0：丢弃订单留痕彻底失败（消息可能已丢） ----
+      - alert: OrderDiscardPersistFail
+        expr: increase(ticketflow_order_discard_persist_fail_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "丢弃订单留痕失败 {{ $value }} 次"
+          description: "Redis 与 Kafka DLQ 同时不可用，这批被丢弃的订单没有留下任何可对账痕迹，需按日志中的订单号人工核对库存"
+
+      # ---- 补偿积压"年龄"：条数看不出危险，年龄才看得出 ----
+      # 积压 1 条等了 3 天，比积压 50 条刚入队严重得多——前者说明这条永远处理不掉。
+      - alert: CompensateBacklogAging
+        expr: ticketflow_compensate_backlog_age_seconds > 3600
+        for: 10m
+        labels:
+          severity: P1
+        annotations:
+          summary: "补偿队列（{{ $labels.kind }}）最老一条已等待 {{ $value }} 秒"
+          description: "超过 1 小时未收敛。查 DISCARD_ORDER / ORDER_CREATE_PENDING 里最老那条的 orderNumber，看它为什么每轮都推不动"
+
+      - alert: CompensateBacklogStale
+        expr: ticketflow_compensate_backlog_age_seconds > 86400
+        for: 10m
+        labels:
+          severity: P0
+        annotations:
+          summary: "补偿队列（{{ $labels.kind }}）最老一条已等待超过 24 小时"
+          description: "这不是积压，是死锁：那条记录在每一轮都被跳过或反复失败，需人工按 orderNumber 直接核对节目服务 DB 的座位与余票"
+
+      # ---- P0：节目数据同步转人工（DB 与 Redis 分叉无法自动收敛） ----
+      - alert: OrderProgramSyncDead
+        expr: increase(ticketflow_order_program_sync_total{result="dead"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P0
+        annotations:
+          summary: "节目数据同步进入死信 {{ $value }} 条"
+          description: "按 d_order_program_sync.sync_status=3 定位订单，人工核对节目服务 DB 的座位与余票"
+
+      # ---- P0：退款已到渠道、本地收尾失败（钱退了但状态没推进） ----
+      - alert: RefundSettleError
+        expr: increase(ticketflow_order_refund_settle_total{result="error"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "退款收尾失败 {{ $value }} 笔"
+          description: "渠道已退款但本地订单未推进到已退单：限购额度不会释放、资金侧也没有退款流水，需人工核对"
+
+      # ---- P0：退款结果长期不确定（钱可能已出去） ----
+      - alert: RefundResultStale
+        expr: increase(ticketflow_pay_refund_check_total{result="stale"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "退款受理超过 24 小时仍未确认 {{ $value }} 笔"
+          description: "渠道持续不给结论，钱可能已经退出去了。按 d_refund_bill.refund_status in (0,1) 与 create_time 定位并人工对账"
+
+      # ---- P0：账单金额与渠道不一致（对账依据不可信） ----
+      - alert: PayBillAmountMismatch
+        expr: increase(ticketflow_pay_bill_reconcile_total{result="amount_mismatch"}[30m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "账单金额与渠道不一致 {{ $value }} 笔"
+          description: "账单金额是退款与对账的唯一依据，不一致时不自动改状态，必须人工核对 out_trade_no"
+
+      # ---- P1：孤儿锁座回收转人工（座位长期锁死） ----
+      - alert: OrphanReclaimDead
+        expr: increase(ticketflow_orphan_reclaim_total{result="dead"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "孤儿锁座回收失败转人工 {{ $value }} 条"
+          description: "连续回收失败的锁座已写入 DISCARD_ORDER，需按 orderNumber 人工释放"
+
+      # ---- P1：锁持有时长 P99 超过 1 秒（锁内混进了远程调用） ----
+      - alert: LockHoldP99High
+        expr: histogram_quantile(0.99, sum by (le, scene) (rate(ticketflow_lock_hold_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels:
+          severity: P1
+        annotations:
+          summary: "锁场景 {{ $labels.scene }} 持锁 P99 超过 1s"
+          description: "锁内出现远程调用（Feign/Redis 批量/SQL 扫描），会把同订单的支付回调、取消、其它实例一起堵住"
+
+      # ---- P1：定时任务停摆（按任务名逐条，覆盖全部 ScheduledRoundRunner 任务） ----
+      # 不能用 absent_over_time(ticketflow_scheduled_round_total[30m]) 一条搞定：
+      # absent_over_time 只在 selector 整体无样本时返回 1，且返回的合成序列不带 task 标签——
+      # 于是它既无法指出是哪个任务，也只有在「所有任务同时停摆」时才会响。
+      # 这里按任务逐条写，每条只看自己的时间线。新增定时任务时记得同步加一条。
+      - alert: ScheduledTaskStalledReconciliation
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="reconciliation-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: reconciliation-task
+        annotations:
+          summary: "对账任务 30 分钟没有任何轮次结果"
+          description: "任务可能未调度、单轮卡死或服务异常（调度间隔 1 分钟）"
+
+      - alert: ScheduledTaskStalledOrderProgramSync
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="order-program-sync-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: order-program-sync-task
+        annotations:
+          summary: "节目数据同步任务 30 分钟没有任何轮次结果"
+          description: "检查 order-service 的 outbox 执行端是否还在跑"
+
+      - alert: ScheduledTaskStalledOrderProgramUnsyncedScan
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="order-program-unsynced-scan-task"}[30m])
+        for: 15m
+        labels:
+          severity: P2
+          task: order-program-unsynced-scan-task
+        annotations:
+          summary: "节目同步差异扫描 30 分钟没有任何轮次结果"
+          description: "差异扫描停摆时「终态订单没有同步登记」这类问题不会被发现"
+
+      - alert: ScheduledTaskStalledUnpaidCancel
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="unpaid-order-cancel-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: unpaid-order-cancel-task
+        annotations:
+          summary: "超时未支付兜底关单 30 分钟没有任何轮次结果"
+          description: "兜底关单停摆时僵尸订单会一直占着座位与余票"
+
+      - alert: PaidOrderConvergeFailed
+        expr: increase(ticketflow_unpaid_order_cancel_total{result="paid_converge_failed"}[10m]) > 0
+        labels:
+          severity: P0
+        annotations:
+          summary: "渠道已收款但订单状态补正失败"
+          description: "钱已到账、订单仍停在未支付；已保留下一轮重试，必须立即人工核对 orderNumber"
+
+      - alert: ScheduledTaskStalledProgramSearchIndexRetry
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="program-search-index-retry-task"}[30m])
+        for: 15m
+        labels:
+          severity: P2
+          task: program-search-index-retry-task
+        annotations:
+          summary: "ES 索引失败补偿任务 30 分钟没有任何轮次结果"
+          description: "补偿停摆时管理端改过的节目会一直留在旧索引里"
+
+      - alert: ScheduledTaskStalledPaymentReconcile
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="payment-reconcile-task"}[30m])
+        for: 15m
+        labels:
+          severity: P0
+          task: payment-reconcile-task
+        annotations:
+          summary: "支付对账任务 30 分钟没有任何轮次结果"
+          description: "支付对账停摆时「渠道已收款但本地已取消」不会被发现，直接资损"
+
+      - alert: ScheduledTaskStalledPayBillReconcile
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="pay-bill-reconcile-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: pay-bill-reconcile-task
+        annotations:
+          summary: "支付账单主动查单 30 分钟没有任何轮次结果"
+          description: "查单停摆时回调丢失的账单不会被补正"
+
+      - alert: ScheduledTaskStalledRefundCheck
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="refund-check-task"}[30m])
+        for: 15m
+        labels:
+          severity: P0
+          task: refund-check-task
+        annotations:
+          summary: "退款确认任务 30 分钟没有任何轮次结果"
+          description: "退款确认停摆时「已受理未到账」的退款单会永远停在 0 态"
+
+      - alert: ScheduledTaskStalledMessageRecord
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="message-record-task"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: message-record-task
+        annotations:
+          summary: "消息对账任务 30 分钟没有任何轮次结果"
+          description: "消息对账停摆时未送达消息不会被重投"
+
+      - alert: ScheduledTaskStalledOrphanScan
+        expr: absent_over_time(ticketflow_scheduled_round_total{task="program-record-orphan-scan"}[30m])
+        for: 15m
+        labels:
+          severity: P1
+          task: program-record-orphan-scan
+        annotations:
+          summary: "孤儿锁座扫描 30 分钟没有任何轮次结果"
+          description: "孤儿锁座扫描停摆时失联订单的锁座会一直锁死"

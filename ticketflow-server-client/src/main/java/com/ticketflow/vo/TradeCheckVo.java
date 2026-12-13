@@ -25,6 +25,9 @@ public class TradeCheckVo implements Serializable {
     
     @Schema(description = "商户订单号")
     private String outTradeNo;
+
+    @Schema(description = "渠道交易凭证号")
+    private String tradeNumber;
     
     @Schema(description = "支付金额")
     private BigDecimal totalAmount;

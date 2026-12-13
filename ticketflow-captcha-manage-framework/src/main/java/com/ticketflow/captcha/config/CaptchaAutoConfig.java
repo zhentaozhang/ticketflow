@@ -32,6 +32,13 @@ public class CaptchaAutoConfig {
     @PostConstruct
     public void init() {
         ImageUtils.cacheImage(jigsawPath);
+        if (!ImageUtils.hasAnyImage()) {
+            // 底图池为空时服务能启动、探活也通过，但每个用户的 get 都会返回
+            // API_CAPTCHA_BASEMAP_NULL —— 表现为"验证码永远拿不到"，而监控上一切正常。
+            // 直接把运行期故障提前成启动期失败。
+            throw new IllegalStateException("验证码底图加载失败（original/slidingBlock 至少有一个为空），"
+                    + "请检查 aj.captcha.jigsaw 配置与 classpath:defaultImages/jigsaw 资源");
+        }
     }
 
     @Bean(name = "AjCaptchaCacheService")

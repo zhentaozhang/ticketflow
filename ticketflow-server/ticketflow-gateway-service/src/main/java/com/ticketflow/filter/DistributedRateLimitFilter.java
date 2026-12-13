@@ -3,6 +3,7 @@ package com.ticketflow.filter;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.ratelimit.RateLimiterProperty;
+import com.ticketflow.ratelimit.RouteRateLimitProperties;
 import com.ticketflow.redis.RedisCache;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -19,7 +20,10 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -48,19 +52,24 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     private static final long RESULT_INVALID_ARGS = -1L;
     private static final long WARN_INTERVAL_MS = 5000L;
     private static final String COUNTER_NAME = "ticketflow_gateway_distributed_rate_limit_total";
+    private static final String ROUTE_COUNTER_NAME =
+            "ticketflow_gateway_distributed_rate_limit_route_total";
 
     private final RedisCache redisCache;
     private final DefaultRedisScript<Long> script;
     private final String bucketKey;
     private final int replenishRate;
     private final int burstCapacity;
+    private final List<RouteBucket> routeBuckets;
 
     private final Counter allowedCounter;
     private final Counter rejectedCounter;
     private final Counter fallbackCounter;
+    private final MeterRegistry meterRegistry;
     private final AtomicLong lastWarnMs = new AtomicLong();
 
     public DistributedRateLimitFilter(RedisCache redisCache, RateLimiterProperty property,
+                                      RouteRateLimitProperties routeProperties,
                                       MeterRegistry meterRegistry) {
         this.redisCache = redisCache;
         int qps = property.getDistributedQps() == null ? 0 : property.getDistributedQps();
@@ -73,6 +82,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
         String configuredKey = property.getDistributedKey();
         this.bucketKey = (configuredKey == null || configuredKey.trim().isEmpty())
                 ? "ticketflow:gateway:distributed-rate-limit" : configuredKey.trim();
+        this.routeBuckets = buildRouteBuckets(routeProperties);
         this.script = new DefaultRedisScript<>();
         this.script.setScriptSource(new ResourceScriptSource(
                 new ClassPathResource("lua/distributedRateLimit.lua")));
@@ -80,8 +90,9 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
         this.allowedCounter = counter(meterRegistry, "allowed");
         this.rejectedCounter = counter(meterRegistry, "rejected");
         this.fallbackCounter = counter(meterRegistry, "fallback");
-        log.info("[distributed-rate-limit] enabled: qps={}, burst={}, key={}",
-                replenishRate, burstCapacity, bucketKey);
+        this.meterRegistry = meterRegistry;
+        log.info("[distributed-rate-limit] enabled: qps={}, burst={}, key={}, routes={}",
+                replenishRate, burstCapacity, bucketKey, routeBuckets.size());
     }
 
     @Override
@@ -90,14 +101,23 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/actuator")) {
             return chain.filter(exchange);
         }
-        return decide().flatMap(result -> {
+        RouteBucket routeBucket = findRouteBucket(path);
+        return decide(routeBucket).flatMap(result -> {
             if (result == RESULT_REJECTED) {
                 rejectedCounter.increment();
+                if (routeBucket != null) {
+                    routeCounter("rejected", routeBucket.name).increment();
+                    log.debug("[distributed-rate-limit] route rejected path={}, key={}",
+                            path, routeBucket.key);
+                }
                 return Mono.error(new TicketFlowFrameException(
                         BaseCode.OPERATION_IS_TOO_FREQUENT_PLEASE_TRY_AGAIN_LATER));
             }
             if (result == RESULT_ALLOWED) {
                 allowedCounter.increment();
+                if (routeBucket != null) {
+                    routeCounter("allowed", routeBucket.name).increment();
+                }
             } else {
                 fallbackCounter.increment();
             }
@@ -109,8 +129,8 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
      * 只对「取判定结果」这一段做 fail-open；下游 chain 的异常不会被这里的 onErrorResume 吞掉，
      * 也不会出现 Redis 失败时重复执行整条过滤链的情况。
      */
-    private Mono<Long> decide() {
-        return Mono.fromCallable(this::tryAcquire)
+    private Mono<Long> decide(RouteBucket routeBucket) {
+        return Mono.fromCallable(() -> tryAcquire(routeBucket))
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(Exception.class, ex -> {
                     warnFailOpen("Redis 限流判定失败，本次放行", ex);
@@ -118,10 +138,20 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
                 });
     }
 
-    private Long tryAcquire() {
+    private Long tryAcquire(RouteBucket routeBucket) {
+        List<String> args = new ArrayList<>(8);
+        args.add(String.valueOf(System.currentTimeMillis()));
+        args.add("1");
+        args.add("global");
+        args.add(String.valueOf(replenishRate));
+        args.add(String.valueOf(burstCapacity));
+        if (routeBucket != null) {
+            args.add(routeBucket.name);
+            args.add(String.valueOf(routeBucket.replenishRate));
+            args.add(String.valueOf(routeBucket.burstCapacity));
+        }
         Object raw = redisCache.executeScript(script, Collections.singletonList(bucketKey),
-                String.valueOf(replenishRate), String.valueOf(burstCapacity),
-                String.valueOf(System.currentTimeMillis()), "1");
+                args.toArray());
         if (!(raw instanceof Number)) {
             warnFailOpen("Redis 限流脚本返回非数值结果：" + raw, null);
             return RESULT_FALLBACK;
@@ -136,6 +166,55 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
             return RESULT_FALLBACK;
         }
         return result;
+    }
+
+    private RouteBucket findRouteBucket(String path) {
+        for (RouteBucket routeBucket : routeBuckets) {
+            if (path.startsWith(routeBucket.prefix)) {
+                return routeBucket;
+            }
+        }
+        return null;
+    }
+
+    private List<RouteBucket> buildRouteBuckets(RouteRateLimitProperties routeProperties) {
+        if (routeProperties == null || !routeProperties.isEnabled()
+                || routeProperties.getLimits() == null || routeProperties.getLimits().isEmpty()) {
+            return List.of();
+        }
+        return routeProperties.getLimits().stream()
+                .filter(limit -> limit.getPrefix() != null && !limit.getPrefix().isBlank())
+                .map(limit -> {
+                    if (limit.getQps() == null || limit.getQps() <= 0) {
+                        throw new IllegalStateException(
+                                "路由限流 qps 必须为正数: " + limit.getPrefix());
+                    }
+                    int routeBurst = limit.getBurst() == null
+                            ? limit.getQps() : Math.max(limit.getQps(), limit.getBurst());
+                    String keySuffix = limit.getKey() == null || limit.getKey().isBlank()
+                            ? "route:" + limit.getPrefix() : limit.getKey().trim();
+                    return new RouteBucket(limit.getPrefix().trim(), keySuffix,
+                            limit.getQps(), routeBurst);
+                })
+                .sorted(Comparator.comparingInt((RouteBucket bucket) -> bucket.prefix.length()).reversed())
+                .toList();
+    }
+
+    private static final class RouteBucket {
+
+        private final String prefix;
+        private final String name;
+        private final String key;
+        private final int replenishRate;
+        private final int burstCapacity;
+
+        private RouteBucket(String prefix, String name, int replenishRate, int burstCapacity) {
+            this.prefix = prefix;
+            this.name = name;
+            this.key = "tokens:" + name;
+            this.replenishRate = replenishRate;
+            this.burstCapacity = burstCapacity;
+        }
     }
 
     /** Redis 抖动期间按 5 秒节流告警，避免高 QPS 下刷爆日志。 */
@@ -156,6 +235,14 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
                 .description("网关 Redis 分布式限流判定次数")
                 .tag("result", result)
                 .register(registry);
+    }
+
+    private Counter routeCounter(String result, String route) {
+        return Counter.builder(ROUTE_COUNTER_NAME)
+                .description("网关按路由分布式限流判定次数")
+                .tag("result", result)
+                .tag("route", route)
+                .register(meterRegistry);
     }
 
     @Override

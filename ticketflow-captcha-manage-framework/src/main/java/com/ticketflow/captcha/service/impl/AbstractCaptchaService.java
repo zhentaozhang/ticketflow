@@ -7,6 +7,8 @@ import com.ticketflow.captcha.service.CaptchaCacheService;
 import com.ticketflow.captcha.service.CaptchaService;
 import com.ticketflow.captcha.util.AesUtil;
 import com.ticketflow.captcha.util.StringUtils;
+import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.core.SpringUtil;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,15 +33,11 @@ public abstract class AbstractCaptchaService implements CaptchaService {
 
     protected static final int HAN_ZI_SIZE = 25;
 
-    /**
-     * check 校验坐标
+    /*
+     * 两类 key 的模板已收进 RedisKeyManage（CAPTCHA_CHECK / CAPTCHA_SECOND）：
+     * 以前这里是裸串 "RUNNING:CAPTCHA:%s"，绕过了 RedisKeyBuild 的环境前缀，
+     * 本地/测试/生产共用一个 Redis 时 captcha 凭据会跨环境命中。
      */
-    protected static final String REDIS_CAPTCHA_KEY = "RUNNING:CAPTCHA:%s";
-
-    /**
-     * 后台二次校验坐标
-     */
-    protected static final String REDIS_SECOND_CAPTCHA_KEY = "RUNNING:CAPTCHA:second-%s";
 
     protected static final long EXPIRE_SIN_SECONDS = 2 * 60L;
 
@@ -87,17 +85,46 @@ public abstract class AbstractCaptchaService implements CaptchaService {
             return RepCodeEnum.NULL_ERROR.parseError("captchaVerification");
         }
         try {
-            String codeKey = String.format(REDIS_SECOND_CAPTCHA_KEY, captchaVO.getCaptchaVerification());
-            if (!cacheService.exists(codeKey)) {
+            String codeKey = secondKey(captchaVO.getCaptchaVerification());
+            String stored = cacheService.get(codeKey);
+            if (StringUtils.isEmpty(stored)) {
                 return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
             }
-            // 二次校验取值后，即刻失效
+            // 二次校验取值后，即刻失效（先取值再删除，保证一次性语义不被并发绕过）
             cacheService.delete(codeKey);
+            // 已知遗留：这张通行证目前不绑业务主体 —— 任何拿到 captchaVerification 的第三方
+            // 都能在 3 分钟内复用一次。之所以没在这里补校验，是因为写入侧（check）的入参
+            // {captchaType, pointJson, token} 里根本没有主体信息，前端在验证通过后还会重新取一枚
+            // captchaId 再提交注册，任何"用 captchaId 绑定"的写法都必然恒假（等于把注册全挡掉）。
+            // 正确做法是 check 阶段由服务端签发一次性凭据 id 并随 captchaVerification 返回，
+            // 属独立改造，不在本次范围内。
         } catch (Exception e) {
             logger.error("验证码坐标解析失败", e);
             return ResponseModel.errorMsg(e.getMessage());
         }
         return ResponseModel.success();
+    }
+
+    /**
+     * check 阶段坐标 key（带环境前缀，走统一的 key 注册表）。
+     */
+    protected static String checkKey(String token) {
+        return envKey(String.format(RedisKeyManage.CAPTCHA_CHECK.getKey(), token));
+    }
+
+    /**
+     * 二次校验 key（带环境前缀，走统一的 key 注册表）。
+     */
+    protected static String secondKey(String verification) {
+        return envKey(String.format(RedisKeyManage.CAPTCHA_SECOND.getKey(), verification));
+    }
+
+    /**
+     * 加环境前缀：本模块不能依赖 redis-tool-framework（它把 logback/actuator 一整套带进来），
+     * 所以直接复用 common 里的前缀来源，语义与 RedisKeyBuild 完全一致。
+     */
+    private static String envKey(String rawKey) {
+        return SpringUtil.getPrefixDistinctionName() + "-" + rawKey;
     }
 
     protected static String decrypt(String pointJson, String key) throws Exception {

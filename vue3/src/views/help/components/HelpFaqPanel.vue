@@ -60,8 +60,8 @@ const filtered = computed(() => {
   border: none;
 
   :deep(.el-collapse-item__header) {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--tf-text-base);
+    font-weight: var(--tf-weight-semibold);
     color: var(--tf-text-primary);
     background: transparent;
     border-bottom-color: var(--tf-border);
@@ -75,9 +75,9 @@ const filtered = computed(() => {
 }
 
 .faq-answer {
-  font-size: 14px;
+  font-size: var(--tf-text-base);
   color: var(--tf-text-secondary);
-  line-height: 1.7;
+  line-height: var(--tf-leading-relaxed);
   padding: 8px 0 16px;
 }
 </style>

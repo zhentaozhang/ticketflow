@@ -47,7 +47,7 @@ import static com.ticketflow.core.DistributedLockConstants.PAY_BILL_RECONCILE_TA
  * <b>为什么金额不一致宁可不动</b>：账单金额是后续退款与对账的唯一依据，
  * 拿一个对不上的金额改状态，等于把资损藏进状态里；这种情况只能叫人工。
  * <p>
- * <b>规模说明</b>：这是逐单查渠道，渠道查询接口有配额；这里按 {@code pay_time} 升序限量推进，
+ * <b>规模说明</b>：这是逐单查渠道，渠道查询接口有配额；这里按 {@code edit_time} 升序限量推进，
  * 并且只回溯 {@value #LOOKBACK_HOURS} 小时——更早的账单渠道侧可能已不可查，
  * 生产上应改用渠道对账文件（离线对账），逐单查只留给用户主动查询与投诉场景。
  */
@@ -70,6 +70,14 @@ public class PayBillReconcileTask {
      * 单轮最多查多少笔。逐单查渠道是外部调用，必须限量。
      */
     private static final int BATCH_SIZE = 100;
+
+    /**
+     * 同一张账单两次主动查单之间的最小间隔（分钟）。
+     * <p>
+     * 与 {@link #NOT_BEFORE_MINUTES} 一起构成候选集的"推进"规则：本轮查过（无论结论）就刷一次
+     * edit_time，下一轮自然排到队尾。没有这个约束时，队头会被长期"待支付"的账单永久占满。
+     */
+    private static final int REVISIT_MINUTES = 10;
 
     /**
      * 渠道查询连续失败多少笔就早退：这类失败通常是渠道整体不可用，
@@ -121,9 +129,13 @@ public class PayBillReconcileTask {
                     .eq(PayBill::getPayBillStatus, PayBillStatus.NO_PAY.getCode())
                     .eq(PayBill::getStatus, 1)
                     // 刚拉起支付的账单先不动：回调大概率还在路上
-                    .le(PayBill::getPayTime, DateUtils.addMinute(DateUtils.now(), -NOT_BEFORE_MINUTES))
-                    .ge(PayBill::getPayTime, DateUtils.addHour(DateUtils.now(), -LOOKBACK_HOURS))
-                    .orderByAsc(PayBill::getPayTime)
+                    .le(PayBill::getPayRequestTime, DateUtils.addMinute(DateUtils.now(), -NOT_BEFORE_MINUTES))
+                    .ge(PayBill::getPayRequestTime, DateUtils.addHour(DateUtils.now(), -LOOKBACK_HOURS))
+                    // 候选集必须能前进：命中「渠道仍是待支付」时本轮只刷 edit_time，不产生新时间线。
+                    // 否则按候选时间升序取 BATCH_SIZE 的写法会让「拉起支付但一直没付」（抢票场景的量级主体）
+                    // 永久占住队头，新近丢失回调的账单永远排不进批次。
+                    .lt(PayBill::getEditTime, DateUtils.addMinute(DateUtils.now(), -REVISIT_MINUTES))
+                    .orderByAsc(PayBill::getEditTime)
                     .last("limit " + BATCH_SIZE));
         } catch (Exception e) {
             log.error("支付账单主动查单：查询未支付账单失败", e);
@@ -198,13 +210,29 @@ public class PayBillReconcileTask {
         }
         Integer channelPayBillStatus = tradeResult.getPayBillStatus();
         if (Objects.equals(channelPayBillStatus, PayBillStatus.PAY.getCode())) {
-            return markPaid(payBill, tradeResult.getTotalAmount());
+            return markPaid(payBill, tradeResult.getTotalAmount(), tradeResult.getTradeNumber());
         }
         if (Objects.equals(channelPayBillStatus, PayBillStatus.CANCEL.getCode())) {
             return markClosed(payBill);
         }
-        // 渠道侧仍是待支付（WAIT_BUYER_PAY / NOTPAY）：正常状态，下一轮再看
+        // 渠道侧仍是待支付（WAIT_BUYER_PAY / NOTPAY）：正常状态，下一轮再看。
+        // 但必须把这条挪到候选集尾部，否则它会一直占住按 edit_time 排序的队头。
+        touchBill(payBill);
         return Metrics.RESULT_UNPAID;
+    }
+
+    /**
+     * 只刷新 edit_time（不碰业务状态），用于让"本轮没有结论"的账单离开队头。
+     */
+    private void touchBill(PayBill payBill) {
+        try {
+            PayBill touch = new PayBill();
+            touch.setId(payBill.getId());
+            payBillMapper.updateById(touch);
+        } catch (Exception e) {
+            // 纯调度顺序优化，失败不影响资金正确性
+            log.warn("支付账单主动查单：刷新候选时间失败 outOrderNo : {}", payBill.getOutOrderNo(), e);
+        }
     }
 
     /**
@@ -212,7 +240,7 @@ public class PayBillReconcileTask {
      * <p>
      * 金额必须一致才动：账单金额是退款与对账的唯一依据，金额对不上说明渠道那笔交易不是我们这张单。
      */
-    private String markPaid(PayBill payBill, BigDecimal channelAmount) {
+    private String markPaid(PayBill payBill, BigDecimal channelAmount, String tradeNumber) {
         if (Objects.isNull(channelAmount) || Objects.isNull(payBill.getPayAmount())
                 || channelAmount.compareTo(payBill.getPayAmount()) != 0) {
             log.error("支付账单主动查单：渠道已支付但金额不一致，不自动改状态，需人工核对 outOrderNo : {} "
@@ -222,7 +250,7 @@ public class PayBillReconcileTask {
         }
         boolean updated = payBillReconciler.updateStatusIfMatch(
                 payBill.getOutOrderNo(), PayBillStatus.NO_PAY.getCode(),
-                PayBillStatus.PAY.getCode(), payBill.getPayTime());
+                PayBillStatus.PAY.getCode(), payBill.getPayTime(), tradeNumber);
         if (!updated) {
             // 0 行：回调或另一个实例已经先改了
             return Metrics.RESULT_CONCURRENT;
@@ -240,7 +268,7 @@ public class PayBillReconcileTask {
     private String markClosed(PayBill payBill) {
         boolean updated = payBillReconciler.updateStatusIfMatch(
                 payBill.getOutOrderNo(), PayBillStatus.NO_PAY.getCode(),
-                PayBillStatus.CANCEL.getCode(), payBill.getPayTime());
+                PayBillStatus.CANCEL.getCode(), payBill.getPayTime(), null);
         if (!updated) {
             return Metrics.RESULT_CONCURRENT;
         }

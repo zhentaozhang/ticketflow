@@ -1,0 +1,46 @@
+/* ============================================================================
+   克制物理动效、入场错峰与无障碍减动效
+   ============================================================================ */
+
+/* 浮层 / 下拉面板轻量入场 */
+.tf-pop-enter-active,
+.tf-pop-leave-active {
+  transition: opacity var(--tf-duration-fast) var(--tf-ease),
+    transform var(--tf-duration) var(--tf-ease);
+  transform-origin: top left;
+}
+
+.tf-pop-enter-from,
+.tf-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 页面主区轻盈入场（560ms，40ms 错峰由元素 --stagger 控制） */
+@keyframes tf-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tf-reveal {
+  animation: tf-reveal var(--tf-duration-enter) var(--tf-ease) both;
+  animation-delay: calc(var(--stagger, 0) * 40ms);
+}
+
+/* 系统偏好「减少动态效果」时，关闭所有非必要过渡与动画 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

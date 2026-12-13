@@ -31,8 +31,8 @@ import { REFUND_NOTICE, REFUND_SECTIONS } from '@/views/help/helpContent'
   border: 1px solid var(--tf-warning-border);
   border-radius: var(--tf-radius-md);
   color: var(--tf-text-primary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--tf-text-sm);
+  font-weight: var(--tf-weight-medium);
   margin-bottom: 24px;
 }
 
@@ -45,16 +45,16 @@ import { REFUND_NOTICE, REFUND_SECTIONS } from '@/views/help/helpContent'
 .policy-item {
   h3 {
     margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--tf-text-base);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
   }
 
   p {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--tf-text-base);
     color: var(--tf-text-secondary);
-    line-height: 1.7;
+    line-height: var(--tf-leading-relaxed);
     white-space: pre-line;
   }
 }

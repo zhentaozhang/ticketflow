@@ -2,7 +2,7 @@
   <div class="service-badges" :class="`service-badges--${variant}`">
     <div v-for="badge in visibleBadges" :key="badge.key" class="service-badge-row">
       <span class="service-badge" :class="badge.tone">
-        <el-icon><component :is="badge.icon" /></el-icon>
+        <span class="service-badge__dot" aria-hidden="true" />
         {{ badge.text }}
       </span>
       <div v-if="showExplain && badge.explain" class="service-badge-desc">
@@ -128,57 +128,71 @@ const visibleBadges = computed<Badge[]>(() => {
 .service-badges {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
 .service-badges--card {
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 16px;
+
+  .service-badge-row {
+    padding: 0;
+    border-bottom: 0;
+  }
 }
 
 .service-badge-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tf-line);
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
 }
 
 .service-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: var(--tf-radius-full);
-  font-size: 12px;
-  font-weight: 600;
+  gap: 8px;
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
   line-height: 1.4;
+  color: var(--tf-ink);
   white-space: nowrap;
 }
 
-/*
- * 徽标用语义令牌（底色 soft + 文字 *-text），不再把 500 号色当文字色：
- * 12px 粗体属于 WCAG 的「小字」，要求 4.5:1，而 #10B981-on-#ECFDF5 只有
- * 2.41:1、#F59E0B-on-#FFF7ED 只有 2.02:1。换令牌后亮色 5.21 / 4.88 / 6.92，
- * 暗色 6.77 / 7.59 / 9.59（暗色块里 soft 与 text 都改成了深底浅字那一套）。
- */
-.service-badge--success {
-  background: var(--tf-success-soft);
-  color: var(--tf-success-text);
+.service-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--tf-radius-pill);
+  flex-shrink: 0;
+  background: var(--tf-ink-3);
 }
 
-.service-badge--warn {
-  background: var(--tf-warning-soft);
-  color: var(--tf-warning-text);
+.service-badge--success .service-badge__dot {
+  background: var(--tf-success);
 }
 
-.service-badge--info {
-  background: var(--tf-neutral-soft);
-  color: var(--tf-neutral-text);
+.service-badge--warn .service-badge__dot {
+  background: var(--tf-warning);
+}
+
+.service-badge--info .service-badge__dot {
+  background: var(--tf-ink-3);
 }
 
 .service-badge-desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--tf-text-muted);
+  padding-left: 14px;
+  font-size: var(--tf-text-micro);
+  line-height: 1.6;
+  color: var(--tf-ink-3);
 }
 </style>

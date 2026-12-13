@@ -48,7 +48,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
         if (StringUtil.isEmpty(content)) {
             // 不能直接 return：框架把「正常返回」当消费成功，这条消息就此消失。
             // 抛异常才会走框架的重试→死信，至少留下可查的痕迹。
-            throw new TicketFlowFrameException("延迟队列消息内容为空，无法解析订单号");
+            throw new TicketFlowFrameException(BaseCode.MESSAGE_CONTENT_INVALID);
         }
         DelayOrderCancelMessageDto delayOrderCancelMessageDto = JSON.parseObject(content, DelayOrderCancelMessageDto.class);
 
@@ -63,7 +63,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
         MessageConsumerRecordVo existMessageConsumerRecordVo = null;
         try {
             ApiResponse<MessageConsumerRecordVo> apiResponse = messageRecordClient.getMessageConsumerByMessageId(messageIdDto);
-            if (!apiResponse.getCode().equals(BaseCode.SUCCESS.getCode())) {
+            if (apiResponse == null || apiResponse.isFailure()) {
                 log.error("查询消息消费记录失败 messageId : {}", messageId);
             } else {
                 existMessageConsumerRecordVo = apiResponse.getData();
@@ -73,8 +73,9 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
             log.error("查询消息消费记录异常 messageId : {}", messageId, e);
         }
 
-        if (Objects.nonNull(existMessageConsumerRecordVo) &&
-                existMessageConsumerRecordVo.getMessageConsumerStatus().equals(MessageConsumerStatus.CONSUMER_SUCCESS.getCode())) {
+        if (Objects.nonNull(existMessageConsumerRecordVo)
+                && Objects.equals(existMessageConsumerRecordVo.getMessageConsumerStatus(),
+                MessageConsumerStatus.CONSUMER_SUCCESS.getCode())) {
             return;
         }
 
@@ -137,7 +138,7 @@ public class DelayOrderCancelConsumer implements ConsumerTask {
             insertMessageConsumerRecordDto.setMessageContent(content);
             try {
                 ApiResponse<MessageConsumerRecordVo> insertApiResponse = messageRecordClient.insertMessageConsumerRecord(insertMessageConsumerRecordDto);
-                if (insertApiResponse == null || !insertApiResponse.getCode().equals(BaseCode.SUCCESS.getCode())) {
+                if (insertApiResponse == null || insertApiResponse.isFailure()) {
                     log.error("添加消息消费记录失败 insertMessageConsumerRecordDto : {}", JSON.toJSONString(insertMessageConsumerRecordDto));
                 } else {
                     MessageConsumerRecordVo saveMessageConsumerRecordVo = insertApiResponse.getData();

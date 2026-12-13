@@ -33,8 +33,8 @@
  *
  * 约定：
  * - 外层结构由 AccountLayout 提供，不要自带 Header + Footer（否则没有侧边栏）；
- * - 保存成功后要刷新账号设置页的状态并回退，不要只弹一句「保存成功」——
- *   用户会停在一个已经保存完的表单上，看不出下一步该做什么；
+ * - 邮箱是登录凭据之一，换绑成功后后端会注销会话；前端必须同步 logOut 并跳登录，
+ *   否则回到总览会立刻弹「登录状态已过期」；
  * - 校验规则的 trigger 不要带 `focus`：focus 时校验会让刚点进输入框
  *   就飘出「请输入正确的邮箱」。
  * 外层结构由 AccountLayout 提供。
@@ -42,6 +42,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus/es/components/form/index'
+import { useAuthStore } from '@/store/modules/auth'
 import { getEditEmailApi } from '@/api/accountSettings'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { EMAIL_PATTERN } from '@/utils/validators'
@@ -53,6 +54,7 @@ interface EditEmailForm {
 }
 
 const router = useRouter()
+const userStore = useAuthStore()
 const editEmailRef = ref<FormInstance>()
 const saving = ref(false)
 
@@ -76,9 +78,10 @@ async function saveEmail(): Promise<void> {
   try {
     const response = await getEditEmailApi(editEmailForm.value)
     if (isSuccessResponse(response)) {
-      ElMessage.success('邮箱已保存')
-      // 回到账号设置总览：那里会重新拉取 emailStatus 并更新未验证/已验证状态
-      router.push({ name: 'AccountSettings' })
+      ElMessage.success('邮箱已更换，请使用新邮箱重新登录')
+      // 后端换绑成功后会注销会话，前端必须同步清掉登录态，否则回总览会立刻弹「登录已过期」
+      await userStore.logOut()
+      router.replace({ name: 'Login' })
     } else {
       ElMessage.error(response?.message || '保存失败，请稍后重试')
     }

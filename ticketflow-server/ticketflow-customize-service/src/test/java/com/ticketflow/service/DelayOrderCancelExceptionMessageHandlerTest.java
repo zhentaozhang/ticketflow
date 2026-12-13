@@ -44,6 +44,9 @@ class DelayOrderCancelExceptionMessageHandlerTest {
     private MessageProducerRecordMapper messageProducerRecordMapper;
 
     @Mock
+    private com.ticketflow.mapper.MessageConsumerRecordMapper messageConsumerRecordMapper;
+
+    @Mock
     private DelayQueueContext delayQueueContext;
 
     private SimpleMeterRegistry meterRegistry;
@@ -53,7 +56,8 @@ class DelayOrderCancelExceptionMessageHandlerTest {
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
-        handler = new DelayOrderCancelExceptionMessageHandler(messageProducerRecordMapper, delayQueueContext, meterRegistry);
+        handler = new DelayOrderCancelExceptionMessageHandler(
+                messageProducerRecordMapper, messageConsumerRecordMapper, delayQueueContext, meterRegistry);
     }
 
     private MessageProducerRecord record(Integer retryCount) {

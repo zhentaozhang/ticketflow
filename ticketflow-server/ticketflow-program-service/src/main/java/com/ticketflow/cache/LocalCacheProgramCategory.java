@@ -16,7 +16,8 @@ public class LocalCacheProgramCategory {
     private final LocalCache<String, ProgramCategory> localCache;
 
     public LocalCacheProgramCategory(@Value("${maximumSize:10000}") long maximumSize) {
-        this.localCache = LocalCache.fixed(maximumSize, LocalCacheTtl.CACHE_TTL_CAP_SECONDS);
+        this.localCache = LocalCache.expiring(maximumSize,
+                value -> LocalCacheTtl.cap(Long.MAX_VALUE));
     }
 
     public ProgramCategory get(String id, Function<String, ProgramCategory> loader) {

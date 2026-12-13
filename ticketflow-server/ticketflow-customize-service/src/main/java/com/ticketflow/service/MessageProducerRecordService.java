@@ -1,5 +1,8 @@
 package com.ticketflow.service;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+
 
 import com.ticketflow.toolkit.UidGenerator;
 import lombok.RequiredArgsConstructor;
@@ -50,16 +53,33 @@ public class MessageProducerRecordService {
         return messageProducerRecordVo;
     }
 
+    /**
+     * 更新发送记录。
+     * <p>
+     * "传空串表示清空字段"必须走显式 {@code set(field, null)}：
+     * MyBatis-Plus 默认 {@code update-strategy=NOT_NULL}，把 null 塞进实体再 updateById 会被直接忽略，
+     * 于是"清掉上次的异常信息"实际是空操作，重投成功后运维看到的仍是旧错误。
+     * 这里刻意用 {@link LambdaUpdateWrapper} 而不是改全局 update-strategy ——
+     * 全局改成 IGNORED 会把所有依赖"只更新非 null 字段"的 updateById 一起变成"清空未传字段"。
+     */
     public Boolean updateMessageProducerRecord(UpdateMessageProducerRecordDto updateMessageProducerRecordDto) {
         MessageProducerRecord updateMessageProducerRecord = new MessageProducerRecord();
         BeanUtil.copyProperties(updateMessageProducerRecordDto, updateMessageProducerRecord);
-        if (StringUtil.isEmpty(updateMessageProducerRecord.getMessageContent())) {
+        LambdaUpdateWrapper<MessageProducerRecord> updateWrapper =
+                Wrappers.lambdaUpdate(MessageProducerRecord.class)
+                        .eq(MessageProducerRecord::getId, updateMessageProducerRecord.getId());
+        boolean clearingContent = StringUtil.isEmpty(updateMessageProducerRecord.getMessageContent());
+        boolean clearingException = StringUtil.isEmpty(updateMessageProducerRecord.getMessageSendException());
+        if (clearingContent) {
             updateMessageProducerRecord.setMessageContent(null);
+            updateWrapper.set(MessageProducerRecord::getMessageContent, null);
         }
-        if (StringUtil.isEmpty(updateMessageProducerRecord.getMessageSendException())) {
+        if (clearingException) {
             updateMessageProducerRecord.setMessageSendException(null);
+            updateWrapper.set(MessageProducerRecord::getMessageSendException, null);
         }
-        return messageProducerRecordMapper.updateById(updateMessageProducerRecord) > 0;
+        updateWrapper.set(MessageProducerRecord::getEditTime, DateUtils.now());
+        return messageProducerRecordMapper.update(updateMessageProducerRecord, updateWrapper) > 0;
     }
 
     @Transactional(rollbackFor = Exception.class)

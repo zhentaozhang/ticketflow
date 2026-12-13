@@ -16,7 +16,14 @@ public class PendingOrder {
      * */
     private OrderCreateMq orderCreateMq;
 
+    /**
+     * 入队时间（毫秒时间戳），用于采样"最老待确认订单等了多久"。
+     * 见 {@link DiscardOrder#getCreatedAt()} 的说明。
+     */
+    private Long createdAt;
+
     public PendingOrder(OrderCreateMq orderCreateMq) {
         this.orderCreateMq = orderCreateMq;
+        this.createdAt = System.currentTimeMillis();
     }
 }

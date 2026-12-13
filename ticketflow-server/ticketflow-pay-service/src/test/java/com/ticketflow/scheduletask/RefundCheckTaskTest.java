@@ -54,6 +54,8 @@ class RefundCheckTaskTest {
         ReflectionTestUtils.setField(refundCheckTask, "refundBillReconciler",
                 new RefundBillReconciler(refundBillMapper, payBillMapper));
         when(payStrategyContext.get(anyString())).thenReturn(payStrategyHandler);
+        // 退款单回写已改为 CAS：默认让条件更新命中 1 行
+        when(refundBillMapper.update(any(RefundBill.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
     }
 
     private RefundBill processingBill() {
@@ -130,7 +132,7 @@ class RefundCheckTaskTest {
 
         refundCheckTask.processPendingRefunds();
 
-        verify(refundBillMapper).updateById(any(RefundBill.class));
+        verify(refundBillMapper).update(any(RefundBill.class), any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
         verify(payBillMapper).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
     }
 
@@ -149,7 +151,7 @@ class RefundCheckTaskTest {
 
         refundCheckTask.processPendingRefunds();
 
-        verify(refundBillMapper).updateById(any(RefundBill.class));
+        verify(refundBillMapper).update(any(RefundBill.class), any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
         verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
     }
 
@@ -192,7 +194,7 @@ class RefundCheckTaskTest {
 
         // 本次确认 60，存量含在途 40：已确认累计 60 < 100，不翻转账单
         // （在途单可能失败，账单保持 PAY 可继续退，避免少退）
-        verify(refundBillMapper).updateById(any(RefundBill.class));
+        verify(refundBillMapper).update(any(RefundBill.class), any(com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper.class));
         verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
     }
 

@@ -43,24 +43,25 @@ import { GUIDE_STEPS } from '@/views/help/helpContent'
   background: var(--tf-bg);
 
   &__num {
-    font-size: 22px;
-    font-weight: 800;
+    font-size: var(--tf-text-2xl);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-primary);
     line-height: 1.2;
+    font-variant-numeric: tabular-nums;
   }
 
   &__title {
     margin: 0 0 6px;
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--tf-text-base);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
   }
 
   &__desc {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--tf-text-sm);
     color: var(--tf-text-secondary);
-    line-height: 1.6;
+    line-height: var(--tf-leading-normal);
   }
 }
 
@@ -71,16 +72,16 @@ import { GUIDE_STEPS } from '@/views/help/helpContent'
 
   h4 {
     margin: 0 0 8px;
-    font-size: 14px;
-    color: var(--tf-primary);
+    font-size: var(--tf-text-base);
+    color: var(--tf-primary-text);
   }
 
   ul {
     margin: 0;
     padding-left: 18px;
-    font-size: 13px;
+    font-size: var(--tf-text-sm);
     color: var(--tf-text-secondary);
-    line-height: 1.6;
+    line-height: var(--tf-leading-normal);
   }
 }
 

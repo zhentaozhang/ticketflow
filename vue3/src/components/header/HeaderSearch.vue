@@ -69,30 +69,32 @@ function submit(): void {
 .tf-header__search {
   flex: 1;
   min-width: 0;
-  max-width: 440px;
+  max-width: 380px;
 }
 
 .tf-search-box {
   display: flex;
   align-items: center;
-  height: 38px;
-  background: var(--tf-bg);
-  border: 1.5px solid transparent;
-  border-radius: var(--tf-radius-full);
-  padding: 0 10px 0 14px;
-  transition: border-color var(--tf-duration) var(--tf-ease),
-    background-color var(--tf-duration) var(--tf-ease);
+  height: 34px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tf-line-strong);
+  border-radius: 0;
+  padding: 0 2px;
+  transition: border-color var(--tf-dur-fast) var(--tf-ease);
+
+  &:hover:not(&--focused) {
+    border-bottom-color: var(--tf-ink-2);
+  }
 
   &--focused {
-    background: var(--tf-surface);
-    border-color: var(--tf-primary);
-    box-shadow: 0 0 0 3px rgba(var(--brand-color-rgb), 0.1);
+    border-bottom-color: var(--tf-ink);
   }
 
   &__icon {
     font-size: 15px;
-    color: var(--tf-text-muted);
-    margin-right: 6px;
+    color: var(--tf-ink-3);
+    margin-right: 8px;
     flex-shrink: 0;
   }
 
@@ -101,12 +103,16 @@ function submit(): void {
     min-width: 0;
     border: none;
     background: transparent;
-    font-size: 13px;
+    font-size: var(--tf-text-caption);
     outline: none;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
+
+    &:focus-visible {
+      outline: none;
+    }
 
     &::placeholder {
-      color: var(--tf-text-muted);
+      color: var(--tf-ink-3);
     }
 
     &::-webkit-search-cancel-button {
@@ -117,19 +123,18 @@ function submit(): void {
 
   &__hint {
     flex-shrink: 0;
-    padding: 2px 8px;
-    border: 1px solid var(--tf-border);
+    padding: 1px 6px;
+    border: 1px solid var(--tf-line);
     border-radius: var(--tf-radius-sm);
-    background: var(--tf-surface);
-    color: var(--tf-text-muted);
-    font-family: inherit;
-    font-size: 11px;
+    background: var(--tf-paper-sunken);
+    color: var(--tf-ink-3);
+    font-family: var(--tf-font-mono);
+    font-size: var(--tf-text-label);
     line-height: 16px;
   }
 }
 
 @media (max-width: 991px) {
-  /* 顶栏第二行，与导航并排，占满剩余宽度 */
   .tf-header__search {
     order: 5;
     flex: 1 1 160px;
@@ -138,7 +143,6 @@ function submit(): void {
 }
 
 @media (max-width: 767px) {
-  /* 触屏没有键盘快捷键，隐藏提示 */
   .tf-search-box__hint {
     display: none;
   }

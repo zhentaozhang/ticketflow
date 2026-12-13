@@ -12,55 +12,48 @@
         <span v-if="isPreSell" class="poster-badge">预售中</span>
       </div>
 
-      <!-- 详情与选购区 -->
       <div class="info-box">
-        <div class="title-row">
-          <span v-if="isElectronicTicket" class="tips-pill">
-            <el-icon><Ticket /></el-icon>
-            电子票
-          </span>
-          <h1 class="main-title">{{ detailList.title }}</h1>
+        <div class="title-block">
+          <div class="title-eyebrow">
+            <span v-if="isElectronicTicket" class="tf-label">E-TICKET · 电子票</span>
+            <span v-if="isPreSell" class="presell-flag tf-mono">预售中</span>
+          </div>
+          <h1 class="main-title tf-display">{{ detailList.title }}</h1>
         </div>
 
-        <div class="meta-rows">
+        <dl class="meta-rows">
           <div class="meta-item">
-            <el-icon><Calendar /></el-icon>
-            <span class="meta-label">时间：</span>
-            <span class="meta-value">{{ showTimeText || '演出时间待定' }}</span>
+            <dt class="meta-label">时间</dt>
+            <dd class="meta-value tf-mono">{{ showTimeText || '演出时间待定' }}</dd>
           </div>
           <div class="meta-item">
-            <el-icon><Location /></el-icon>
-            <span class="meta-label">场馆：</span>
-            <span class="meta-value">{{ venueText }}</span>
+            <dt class="meta-label">场馆</dt>
+            <dd class="meta-value">{{ venueText }}</dd>
           </div>
-        </div>
+        </dl>
 
-        <!-- 预售须知 -->
         <div v-if="isPreSell" class="notice-banner">
-          <div class="notice-banner__tag">
-            <el-icon><Warning /></el-icon>
-            预售提醒
-          </div>
+          <div class="notice-banner__tag">预售提醒</div>
           <div class="notice-banner__content">
             <div>{{ detailList.preSellInstruction }}</div>
             <div class="sub-text">{{ detailList.importantNotice }}</div>
           </div>
         </div>
 
-        <!-- 城市/场次在 meta-rows 已经展示过，这里不再重复 -->
-        <div class="option-row">
-          <span class="option-label">票档</span>
-          <div class="option-content ticket-grid">
+        <div class="option-block">
+          <span class="option-label tf-label">选择票档 · TIER</span>
+          <div class="ticket-rows">
             <button
               v-for="(item, index) in ticketCategoryVoList"
               :key="item.id ?? index"
               type="button"
-              class="ticket-chip"
-              :class="{ 'ticket-chip--active': activeIndex === index }"
+              class="ticket-row"
+              :class="{ 'ticket-row--active': activeIndex === index }"
               :aria-pressed="activeIndex === index"
               @click="emit('select-ticket', item, index)"
             >
-              <span class="price-text">{{ item.introduce }}</span>
+              <span class="ticket-row__name">{{ item.introduce }}</span>
+              <span class="ticket-row__price tf-mono">¥{{ item.price }}</span>
             </button>
             <TfEmpty
               v-if="!ticketCategoryVoList.length"
@@ -73,7 +66,7 @@
         </div>
 
         <div class="option-row">
-          <span class="option-label">数量</span>
+          <span class="option-label tf-label">数量</span>
           <div class="option-content quantity-wrapper">
             <TfStepper
               :model-value="num"
@@ -85,19 +78,18 @@
           </div>
         </div>
 
-        <!-- 合计与购买按钮 -->
         <div class="checkout-bar">
           <div class="price-block tf-tabular">
             <span class="price-label">合计</span>
-            <span class="price-symbol">￥</span>
-            <span class="price-amount">{{ allPrice > 0 ? allPrice : '—' }}</span>
+            <span class="price-symbol">¥</span>
+            <span class="price-amount tf-mono">{{ allPrice > 0 ? allPrice : '—' }}</span>
           </div>
 
           <div class="action-block">
             <button
               v-if="!canChooseSeat"
               type="button"
-              class="buy-btn buy-btn--primary"
+              class="tf-btn tf-btn--stamp tf-btn--lg buy-cta"
               :disabled="!hasTickets"
               @click="emit('buy')"
             >
@@ -106,11 +98,11 @@
             <button
               v-else
               type="button"
-              class="buy-btn buy-btn--accent"
+              class="tf-btn tf-btn--stamp tf-btn--lg buy-cta"
               :disabled="!hasTickets"
               @click="emit('seat-buy')"
             >
-              {{ hasTickets ? '选座购买' : '暂未开售' }}
+              {{ hasTickets ? '选座购买 →' : '暂未开售' }}
             </button>
           </div>
         </div>
@@ -193,49 +185,48 @@ const venueText = computed<string>(() => {
 
 <style scoped lang="scss">
 .box-detail {
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-sm);
-  padding: 28px 24px;
-  margin-bottom: 24px;
+  padding-bottom: 44px;
+  margin-bottom: 40px;
+  border-bottom: 1px solid var(--tf-line-strong);
   box-sizing: border-box;
   width: 100%;
-  overflow: hidden;
 }
 
 .detail-hero {
   display: flex;
-  gap: 24px;
+  gap: 36px;
   width: 100%;
   box-sizing: border-box;
+  align-items: flex-start;
 }
 
 .poster-box {
   position: relative;
-  width: 230px;
-  height: 310px;
+  width: 280px;
+  aspect-ratio: 3 / 4;
   flex-shrink: 0;
+  border-radius: var(--tf-radius-xs);
+  overflow: hidden;
+  background: var(--tf-paper-sunken);
 
   .poster-img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: var(--tf-radius-md);
-    box-shadow: var(--tf-shadow-md);
-    border: 1px solid var(--tf-border);
+    display: block;
   }
 
   .poster-badge {
     position: absolute;
     top: 12px;
     left: 12px;
-    padding: 4px 10px;
-    background: var(--tf-primary-strong);
-    color: var(--tf-on-primary);
-    font-size: 12px;
-    font-weight: 700;
-    border-radius: var(--tf-radius-full);
+    padding: 3px 8px;
+    background: var(--tf-stamp);
+    color: var(--tf-on-stamp);
+    font-size: var(--tf-text-label);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    border-radius: var(--tf-radius-xs);
   }
 }
 
@@ -244,270 +235,235 @@ const venueText = computed<string>(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
+  gap: 22px;
 }
 
-.title-row {
+.title-block {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: 10px;
+}
 
-  .tips-pill {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    background: var(--tf-primary-light);
-    color: var(--tf-primary-text);
-    font-size: 12px;
-    font-weight: 700;
-    border-radius: var(--tf-radius-full);
-    margin-top: 4px;
-  }
+.title-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 
-  .main-title {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.4;
-    color: var(--tf-text-primary);
-  }
+.presell-flag {
+  font-size: var(--tf-text-label);
+  font-weight: 600;
+  color: var(--tf-stamp-text);
+  letter-spacing: 0.08em;
+}
+
+.main-title {
+  margin: 0;
+  font-size: var(--tf-text-page);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: var(--tf-ink);
 }
 
 .meta-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  margin: 0;
+  border-top: 1px solid var(--tf-line);
+  border-bottom: 1px solid var(--tf-line);
 
   .meta-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    color: var(--tf-text-secondary);
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--tf-line);
+    font-size: var(--tf-text-caption);
 
-    .el-icon {
-      color: var(--tf-primary);
-      font-size: 16px;
+    &:last-child {
+      border-bottom: 0;
     }
+  }
 
-    .meta-label {
-      color: var(--tf-text-muted);
-    }
+  .meta-label {
+    color: var(--tf-ink-3);
+    font-weight: 500;
+  }
 
-    .meta-value {
-      color: var(--tf-text-primary);
-      font-weight: 500;
-    }
+  .meta-value {
+    margin: 0;
+    color: var(--tf-ink);
+    font-weight: 500;
   }
 }
 
 .notice-banner {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   padding: 12px 16px;
-  background: var(--tf-warning-soft);
-  border: 1px solid var(--tf-warning-border);
-  border-radius: var(--tf-radius-md);
+  background: var(--tf-paper-sunken);
+  border-left: 2px solid var(--tf-warning);
 
   &__tag {
     flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    font-weight: 700;
+    font-size: var(--tf-text-micro);
+    font-weight: 600;
     color: var(--tf-warning-text);
   }
 
   &__content {
-    font-size: 12px;
-    color: var(--tf-warning-strong);
-    line-height: 1.5;
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-2);
+    line-height: 1.6;
 
     .sub-text {
-      color: var(--tf-warning-text);
+      color: var(--tf-ink-3);
       margin-top: 2px;
     }
   }
 }
 
-.option-row {
+.option-block {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ticket-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--tf-line);
+}
+
+.ticket-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
-
-  .option-label {
-    flex-shrink: 0;
-    width: 44px;
-    font-size: 14px;
-    color: var(--tf-text-muted);
-    line-height: 32px;
-  }
-
-  .option-content {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-  }
-}
-
-.ticket-grid {
-  flex-wrap: wrap;
-}
-
-.ticket-empty {
   width: 100%;
-  background: var(--tf-surface-sunken);
-  border-radius: var(--tf-radius-control);
-  border: 1px dashed var(--tf-border);
-}
-
-.ticket-chip {
-  padding: 8px 16px;
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-control);
-  cursor: pointer;
-  transition: border-color var(--tf-duration-fast) var(--tf-ease),
-    background-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
-  background: var(--tf-surface);
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--tf-line);
+  border-left: 2px solid transparent;
+  background: transparent;
   font: inherit;
-  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease);
 
-  &:active {
-    transform: scale(0.97);
+  &__name {
+    font-size: var(--tf-text-body);
+    color: var(--tf-ink-2);
   }
 
-  .price-text {
-    font-size: var(--tf-text-base);
-    color: var(--tf-text-primary);
+  &__price {
+    font-size: var(--tf-text-body);
     font-weight: 600;
+    color: var(--tf-ink);
+    flex-shrink: 0;
   }
 
-  &:hover {
-    border-color: var(--tf-primary);
+  &:hover:not(&--active) {
+    background: var(--tf-paper-sunken);
   }
 
   &--active {
-    border-color: var(--tf-primary);
-    background: var(--tf-primary-light);
+    background: var(--tf-paper-sunken);
+    border-left-color: var(--tf-ink);
 
-    .price-text {
-      color: var(--tf-primary-text);
+    .ticket-row__name {
+      color: var(--tf-ink);
+      font-weight: 600;
+    }
+
+    .ticket-row__price {
+      color: var(--tf-stamp-text);
     }
   }
 }
 
-.quantity-wrapper {
-  gap: 12px;
+.ticket-empty {
+  width: 100%;
+  padding: 16px 0;
+}
 
-  .num-limit {
-    font-size: 12px;
-    color: var(--tf-text-muted);
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  .option-content {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
   }
+}
+
+.num-limit {
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
 }
 
 .checkout-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 4px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--tf-border);
+  gap: 20px;
+  padding-top: 22px;
+  border-top: 1px solid var(--tf-line-strong);
 
   .price-block {
     display: flex;
     align-items: baseline;
-    gap: 2px;
+    gap: 3px;
 
     .price-label {
-      font-size: 13px;
-      color: var(--tf-text-muted);
-      margin-right: 6px;
+      font-size: var(--tf-text-caption);
+      color: var(--tf-ink-3);
+      margin-right: 8px;
     }
 
     .price-symbol {
-      font-size: 16px;
-      color: var(--tf-primary);
-      font-weight: 700;
+      font-size: 18px;
+      color: var(--tf-stamp-text);
+      font-weight: 600;
     }
 
     .price-amount {
-      font-size: 28px;
-      font-weight: 800;
-      color: var(--tf-primary);
+      font-size: 38px;
+      font-weight: 600;
+      color: var(--tf-stamp-text);
       line-height: 1;
+      letter-spacing: -0.02em;
     }
   }
 
-  .action-block {
-    display: flex;
-    gap: 12px;
-  }
-}
-
-.buy-btn {
-  min-width: 140px;
-  height: 42px;
-  padding: 0 24px;
-  border: none;
-  border-radius: var(--tf-radius-control);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--tf-duration-fast) var(--tf-ease),
-    transform var(--tf-duration-fast) var(--tf-ease);
-
-  &--primary,
-  &--accent {
-    background: var(--tf-primary-strong);
-    color: var(--tf-on-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--tf-primary-hover);
-    }
-
-    &:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    &:disabled {
-      background: var(--tf-neutral-soft);
-      color: var(--tf-text-muted);
-      border: 1px solid var(--tf-border);
-      cursor: not-allowed;
-    }
+  .buy-cta {
+    min-width: 168px;
   }
 }
 
 @media (max-width: 767px) {
   .detail-hero {
     flex-direction: column;
+    gap: 24px;
   }
 
   .poster-box {
-    width: 100%;
-    height: 240px;
+    width: 180px;
+  }
+
+  .main-title {
+    font-size: 26px;
   }
 
   .checkout-bar {
     flex-direction: column;
     align-items: stretch;
 
-    .action-block {
+    .buy-cta {
       width: 100%;
-    }
-
-    .buy-btn {
-      flex: 1;
     }
   }
 }

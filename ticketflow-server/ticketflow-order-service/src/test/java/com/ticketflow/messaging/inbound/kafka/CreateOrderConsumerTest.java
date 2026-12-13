@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.kafka.core.KafkaTemplate;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -50,6 +51,7 @@ class CreateOrderConsumerTest {
     private OrderService orderService;
     private RedisCache redisCache;
     private MeterRegistry meterRegistry;
+    private KafkaTemplate<String, String> kafkaTemplate;
     private CreateOrderDiscardRecorder discardRecorder;
     private CreateOrderConsumer createOrderConsumer;
 
@@ -79,9 +81,12 @@ class CreateOrderConsumerTest {
         orderService = mock(OrderService.class);
         redisCache = mock(RedisCache.class);
         meterRegistry = mock(MeterRegistry.class);
+        kafkaTemplate = mock(KafkaTemplate.class);
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(mock(Counter.class));
         when(meterRegistry.timer(anyString(), any(String[].class))).thenReturn(mock(Timer.class));
-        discardRecorder = new CreateOrderDiscardRecorder(redisCache, meterRegistry);
+        discardRecorder = new CreateOrderDiscardRecorder(redisCache, meterRegistry, kafkaTemplate);
         createOrderConsumer = new CreateOrderConsumer(orderService, discardRecorder, meterRegistry);
     }
 
@@ -138,7 +143,7 @@ class CreateOrderConsumerTest {
         verify(orderService, never()).createMq(any());
 
         ArgumentCaptor<DiscardOrder> discardCaptor = ArgumentCaptor.forClass(DiscardOrder.class);
-        verify(redisCache).leftPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
+        verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
                 discardCaptor.capture());
         assertEquals(ORDER_NUMBER, discardCaptor.getValue().getOrderCreateMq().getOrderNumber());
         assertEquals(DiscardOrderReason.CONSUMER_DELAY.getCode(), discardCaptor.getValue().getDiscardOrderReason());
@@ -151,7 +156,7 @@ class CreateOrderConsumerTest {
 
         verify(orderService).createMq(orderCreateMq);
         verify(orderService, never()).rollbackProgramSeatByDiscard(any());
-        verify(redisCache, never()).leftPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)), any());
+        verify(redisCache, never()).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)), any());
         // 建单成功要计“落库数”（端到端落库率的分子）
         verify(meterRegistry).counter(eq(Metrics.ORDER_CREATED_TOTAL), eq(Metrics.VERSION), anyString());
     }
@@ -161,7 +166,7 @@ class CreateOrderConsumerTest {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
         createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
 
-        // 消费延迟是“离 60 秒丢弃闸还有多远”的直接度量
+        // 消费延迟是“离 20 秒丢弃闸还有多远”的直接度量
         verify(meterRegistry).timer(eq(Metrics.ORDER_CREATE_DELAY_SECONDS), eq(Metrics.VERSION), anyString());
     }
 
@@ -173,7 +178,7 @@ class CreateOrderConsumerTest {
         createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
 
         verify(orderService).rollbackProgramSeatByDiscard(any());
-        verify(redisCache).leftPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
+        verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
                 any(DiscardOrder.class));
         verify(orderService, never()).createMq(any());
     }
@@ -191,7 +196,7 @@ class CreateOrderConsumerTest {
 
         assertSame(businessException, thrown);
         // 建单失败时消费者不再直接写丢弃记录：这一步已经挪到错误处理器的恢复回调里
-        verify(redisCache, never()).leftPushForList(any(), any());
+        verify(redisCache, never()).rightPushForList(any(), any());
     }
 
     @Test
@@ -201,7 +206,7 @@ class CreateOrderConsumerTest {
         discardRecorder.accept(buildConsumerRecord(orderCreateMq), new RuntimeException("Feign 超时"));
 
         ArgumentCaptor<DiscardOrder> discardCaptor = ArgumentCaptor.forClass(DiscardOrder.class);
-        verify(redisCache).leftPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
+        verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
                 discardCaptor.capture());
         assertEquals(ORDER_NUMBER, discardCaptor.getValue().getOrderCreateMq().getOrderNumber());
         assertEquals(DiscardOrderReason.CREATE_ORDER_FAIL.getCode(), discardCaptor.getValue().getDiscardOrderReason());
@@ -215,15 +220,26 @@ class CreateOrderConsumerTest {
                 new ConsumerRecord<>(TOPIC, 0, 0L, String.valueOf(ORDER_NUMBER), "not-a-json");
 
         assertDoesNotThrow(() -> discardRecorder.accept(brokenRecord, new RuntimeException("处理失败")));
-        verify(redisCache, never()).leftPushForList(any(), any());
+        verify(redisCache, never()).rightPushForList(any(), any());
     }
 
     @Test
     void 重试穷尽后留痕失败不抛异常避免分区卡死() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        doThrow(new RuntimeException("redis 不可用")).when(redisCache).leftPushForList(any(), any());
+        doThrow(new RuntimeException("redis 不可用")).when(redisCache).rightPushForList(any(), any());
 
         assertDoesNotThrow(() -> discardRecorder.accept(buildConsumerRecord(orderCreateMq),
+                new RuntimeException("处理失败")));
+    }
+
+    @Test
+    void 重试穷尽且Redis与Kafka都失败时拒绝提交offset() {
+        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
+        doThrow(new RuntimeException("redis 不可用")).when(redisCache).rightPushForList(any(), any());
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenThrow(new RuntimeException("kafka 不可用"));
+
+        assertThrows(RuntimeException.class, () -> discardRecorder.accept(buildConsumerRecord(orderCreateMq),
                 new RuntimeException("处理失败")));
     }
 }

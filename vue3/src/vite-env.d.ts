@@ -8,7 +8,6 @@ interface ImportMetaEnv {
   /** 渠道编码，随请求头 code 下发 */
   readonly VITE_CODE: string
   /** 建单链路版本：v1 | v2 */
-  readonly VITE_CREATE_ORDER_VERSION: string
   /** 是否体验账号：'true' | '1' 表示是 */
   readonly VITE_EXPERIENCE_ACCOUNT_FLAG: string
   /** ICP 备案号，未配置时页脚不展示该项 */

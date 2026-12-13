@@ -1,6 +1,12 @@
 <template>
-  <div class="recommend-list" :class="{ 'recommend-list--card': card }">
-    <div v-if="title" class="recommend-list__title">{{ title }}</div>
+  <div
+    class="recommend-list"
+    :class="{
+      'recommend-list--card': card,
+      'recommend-list--horizontal': horizontal,
+    }"
+  >
+    <div v-if="title" class="recommend-list__title tf-display">{{ title }}</div>
 
     <ul v-if="items.length" class="recommend-list__items">
       <li v-for="item in items" :key="item.id" class="recommend-item">
@@ -21,8 +27,10 @@
             {{ item.title }}
           </router-link>
           <div class="recommend-item__venue">{{ item.place }}</div>
-          <div class="recommend-item__venue">{{ formatDateWithWeekday(item.showTime, item.showWeekTime) }}</div>
-          <div class="recommend-item__price tf-tabular">￥<strong>{{ item.minPrice }}</strong> 起</div>
+          <div class="recommend-item__venue tf-mono">{{ formatDateWithWeekday(item.showTime, item.showWeekTime) }}</div>
+          <div class="recommend-item__price">
+            <TfPrice :value="item.minPrice" suffix="起" size="sm" />
+          </div>
         </div>
       </li>
     </ul>
@@ -42,6 +50,7 @@
 import { formatDateWithWeekday } from '@/utils/date'
 import { onImageError } from '@/utils/image'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
+import TfPrice from '@/components/ui/TfPrice.vue'
 import type { ProgramItem } from '@/types/api'
 
 interface Props {
@@ -51,13 +60,16 @@ interface Props {
   title?: string
   /** 是否自带卡片外观（边框/圆角/底色）；嵌在已有卡片里时传 false */
   card?: boolean
+  /** 横向多列海报模式（用于分类页底部） */
+  horizontal?: boolean
   /** 加载中：不显示空态，避免请求途中闪一下「暂无推荐」 */
   loading?: boolean
 }
 
 withDefaults(defineProps<Props>(), {
   title: '为你推荐',
-  card: true,
+  card: false,
+  horizontal: false,
   loading: false,
 })
 </script>
@@ -65,20 +77,17 @@ withDefaults(defineProps<Props>(), {
 <style scoped lang="scss">
 .recommend-list {
   &--card {
-    background: var(--tf-surface);
-    border: 1px solid var(--tf-border);
-    border-radius: var(--tf-radius-lg);
-    padding: 20px 18px;
-    box-shadow: var(--tf-shadow-sm);
+    padding: 0;
   }
 
   &__title {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
-    margin-bottom: 16px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--tf-border);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--tf-ink);
+    letter-spacing: -0.02em;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--tf-line);
   }
 
   &__items {
@@ -87,25 +96,60 @@ withDefaults(defineProps<Props>(), {
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+  }
+
+  &--horizontal {
+    .recommend-list__items {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .recommend-item {
+      flex-direction: column;
+      padding: 0;
+      border-bottom: 0;
+      gap: 10px;
+
+      &__poster {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+
+        img {
+          width: 100%;
+          height: 100%;
+        }
+      }
+    }
   }
 }
 
 .recommend-item {
   display: flex;
-  gap: 12px;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--tf-line);
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  &:last-child {
+    border-bottom: 0;
+  }
 
   &__poster {
     flex-shrink: 0;
+    border-radius: var(--tf-radius-xs);
+    overflow: hidden;
+    background: var(--tf-paper-sunken);
 
     img {
       display: block;
-      width: 72px;
-      height: 96px;
+      width: 68px;
+      height: 92px;
       object-fit: cover;
-      border-radius: var(--tf-radius-sm);
-      border: 1px solid var(--tf-border);
-      transition: transform 0.2s;
+      transition: transform var(--tf-dur-slow) var(--tf-ease);
 
       &:hover {
         transform: scale(1.03);
@@ -122,38 +166,46 @@ withDefaults(defineProps<Props>(), {
   }
 
   &__name {
-    font-size: 13px;
+    font-size: var(--tf-text-caption);
     font-weight: 600;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
     text-decoration: none;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     line-height: 1.4;
+    transition: color var(--tf-dur-fast) var(--tf-ease);
 
     &:hover {
-      color: var(--tf-primary);
+      color: var(--tf-stamp-text);
     }
   }
 
   &__venue {
-    font-size: 12px;
-    color: var(--tf-text-muted);
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   &__price {
-    font-size: 12px;
-    color: var(--tf-primary);
     margin-top: auto;
+    padding-top: 6px;
+  }
+}
 
-    strong {
-      font-size: 16px;
-      font-weight: 700;
-    }
+@media (max-width: 1024px) {
+  .recommend-list--horizontal .recommend-list__items {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .recommend-list--horizontal .recommend-list__items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 </style>

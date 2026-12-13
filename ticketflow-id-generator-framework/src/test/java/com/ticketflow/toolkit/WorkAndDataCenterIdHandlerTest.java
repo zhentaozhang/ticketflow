@@ -10,12 +10,11 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -25,25 +24,23 @@ class WorkAndDataCenterIdHandlerTest {
     @Mock
     private StringRedisTemplate stringRedisTemplate;
 
+    /**
+     * 租约失败必须启动失败，不能回退到另一套自增命名空间。
+     * <p>
+     * 那套 legacy 计数器完全不读 snowflake:slots:lease，两个命名空间互不知情：
+     * 实例 A 持 slot=5、实例 B 回退拿到 workId=5，同毫秒同 sequence 就是重复 ID。
+     * 宁可起不来，也不带着可能碰撞的 workerId 发号。
+     */
     @Test
-    void getWorkAndDataCenterId_parsesRedisResult() {
-        when(stringRedisTemplate.execute(any(), anyList(), any(Object[].class)))
-                .thenReturn("{\"workId\":5,\"dataCenterId\":3}");
-        WorkAndDataCenterIdHandler handler = new WorkAndDataCenterIdHandler(stringRedisTemplate);
-        WorkDataCenterId result = handler.getWorkAndDataCenterId();
-        assertEquals(5L, result.getWorkId());
-        assertEquals(3L, result.getDataCenterId());
-    }
-
-    @Test
-    void getWorkAndDataCenterId_redisFailure_returnsEmptyWithoutThrowing() {
-        when(stringRedisTemplate.execute(any(), anyList(), any(Object[].class)))
+    void getWorkAndDataCenterId_leaseUnavailable_failsFastInsteadOfColliding() {
+        when(stringRedisTemplate.execute(any(DefaultRedisScript.class),
+                eq(Collections.singletonList(WorkAndDataCenterIdHandler.LEASE_KEY)),
+                any(), any(), any(), any()))
                 .thenThrow(new RuntimeException("redis down"));
-        WorkAndDataCenterIdHandler handler = new WorkAndDataCenterIdHandler(stringRedisTemplate);
-        WorkDataCenterId result = handler.getWorkAndDataCenterId();
-        assertNotNull(result);
-        assertNull(result.getWorkId());
-        assertNull(result.getDataCenterId());
+        WorkAndDataCenterIdHandler handler = new WorkAndDataCenterIdHandler(stringRedisTemplate, "test-instance-2");
+
+        assertThrows(IllegalStateException.class, handler::getWorkAndDataCenterId,
+                "租约拿不到时必须失败启动，而不是换一套 ID 分配继续发号");
     }
 
     @Test

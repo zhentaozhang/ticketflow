@@ -32,4 +32,14 @@ public class ProgramOrderCreateDto {
     
     @Schema(description = "购买票数量(如果不选座位，那么购买票数量必填)")
     private Integer ticketCount;
+
+    /**
+     * 客户端生成的请求标识（建议 UUID），用于下单幂等。
+     * <p>
+     * 同一次「下单意图」的所有重试（双击、超时重发、网关重试）必须带同一个 requestId：
+     * 服务端据此返回**同一个订单号**，而不是再建一张订单。
+     * 为空时退化为无幂等，行为与改动前一致。
+     */
+    @Schema(description = "客户端幂等键（一次下单意图一个，重试复用）")
+    private String requestId;
 }

@@ -1,8 +1,11 @@
 package com.ticketflow.idgenerator.config;
 
+import com.ticketflow.idgenerator.health.SnowflakeLeaseHealthIndicator;
 import com.ticketflow.toolkit.SnowflakeIdGenerator;
 import com.ticketflow.toolkit.WorkAndDataCenterIdHandler;
 import com.ticketflow.toolkit.WorkDataCenterId;
+import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
@@ -24,5 +27,15 @@ public class IdGeneratorAutoConfig {
     @Bean
     public SnowflakeIdGenerator snowflakeIdGenerator(WorkDataCenterId workDataCenterId) {
         return new SnowflakeIdGenerator(workDataCenterId);
+    }
+
+    /**
+     * 租约健康检查：租约丢失时把实例标成 DOWN，由 readiness 摘流量。
+     * 没有 actuator 的上下文（工具、单测）不注册。
+     */
+    @Bean
+    @ConditionalOnClass(HealthIndicator.class)
+    public SnowflakeLeaseHealthIndicator snowflakeLeaseHealthIndicator(WorkAndDataCenterIdHandler handler) {
+        return new SnowflakeLeaseHealthIndicator(handler);
     }
 }

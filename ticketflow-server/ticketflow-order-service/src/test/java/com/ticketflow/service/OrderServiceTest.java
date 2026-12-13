@@ -36,6 +36,7 @@ import com.ticketflow.threadlocal.BaseParameterHolder;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.vo.*;
 import jakarta.servlet.http.HttpServletRequest;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -87,7 +88,7 @@ import static org.mockito.Mockito.*;
 class OrderServiceTest {
 
     private OrderService orderService;
-    private OrderService orderServiceMock;
+    private OrderLifecycleService orderLifecycleServiceMock;
     private UidGenerator uidGenerator;
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
@@ -128,8 +129,7 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        orderService = new OrderService();
-        orderServiceMock = mock(OrderService.class);
+        orderLifecycleServiceMock = mock(OrderLifecycleService.class);
         uidGenerator = mock(UidGenerator.class);
         orderMapper = mock(OrderMapper.class);
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
@@ -162,24 +162,63 @@ class OrderServiceTest {
         // 回调里的订单锁改成带等待上限的 tryLock：默认拿得到锁，走原有的处理链路
         when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(true);
 
-        ReflectionTestUtils.setField(orderService, "uidGenerator", uidGenerator);
-        ReflectionTestUtils.setField(orderService, "orderMapper", orderMapper);
-        ReflectionTestUtils.setField(orderService, "orderTicketUserMapper", orderTicketUserMapper);
-        ReflectionTestUtils.setField(orderService, "orderTicketUserService", orderTicketUserService);
-        ReflectionTestUtils.setField(orderService, "orderTicketUserRecordService", orderTicketUserRecordService);
-        ReflectionTestUtils.setField(orderService, "orderProgramCacheReverseService", orderProgramCacheReverseService);
-        ReflectionTestUtils.setField(orderService, "redisCache", redisCache);
-        ReflectionTestUtils.setField(orderService, "payClient", payClient);
-        ReflectionTestUtils.setField(orderService, "userClient", userClient);
-        ReflectionTestUtils.setField(orderService, "orderProperties", orderProperties);
-        ReflectionTestUtils.setField(orderService, "orderService", orderServiceMock);
-        ReflectionTestUtils.setField(orderService, "serviceLockTool", serviceLockTool);
-        ReflectionTestUtils.setField(orderService, "programClient", programClient);
-        ReflectionTestUtils.setField(orderService, "orderProgramMapper", orderProgramMapper);
-        ReflectionTestUtils.setField(orderService, "orderProgramSyncMapper", orderProgramSyncMapper);
-        ReflectionTestUtils.setField(orderService, "orderProgramSyncService", orderProgramSyncService);
-        ReflectionTestUtils.setField(orderService, "orderRefundService", orderRefundService);
-        ReflectionTestUtils.setField(orderService, "transactionTemplate", transactionTemplate);
+        OrderQueryService orderQueryService =
+                new OrderQueryService(orderMapper, orderTicketUserMapper, userClient);
+        com.ticketflow.service.statemachine.OrderStateMachine orderStateMachine =
+                new com.ticketflow.service.statemachine.OrderStateMachine();
+        MeterRegistry meterRegistry = mock(MeterRegistry.class);
+        TicketService ticketService = mock(TicketService.class);
+        OrderLifecycleService orderLifecycleService = new OrderLifecycleService(
+                uidGenerator,
+                orderMapper,
+                orderTicketUserMapper,
+                orderTicketUserRecordService,
+                orderProgramCacheReverseService,
+                orderProgramSyncMapper,
+                orderProgramSyncService,
+                ticketService,
+                redisCache,
+                orderQueryService,
+                orderStateMachine,
+                // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败。
+                // 两种派发语义在测试里都退化为直接执行——测试关心的是"有没有被派发"，
+                // 池满时的差异（guaranteed 同步 / best-effort 丢弃）由 AsyncPostCommitWorkDispatcher 自己保证。
+                new PostCommitWorkDispatcher() {
+                    @Override
+                    public void dispatchGuaranteed(Runnable work) {
+                        work.run();
+                    }
+
+                    @Override
+                    public void dispatchBestEffort(Runnable work) {
+                        work.run();
+                    }
+                });
+        OrderCreateService orderCreateService = new OrderCreateService(
+                uidGenerator,
+                orderMapper,
+                orderTicketUserService,
+                orderTicketUserRecordService,
+                orderProgramMapper,
+                programClient,
+                redisCache,
+                transactionTemplate);
+        OrderPaymentService orderPaymentService = new OrderPaymentService(
+                orderMapper,
+                orderQueryService,
+                orderLifecycleServiceMock,
+                orderRefundService,
+                payClient,
+                orderProperties,
+                serviceLockTool,
+                meterRegistry);
+        orderService = new OrderService(
+                orderQueryService,
+                orderCreateService,
+                orderPaymentService,
+                orderLifecycleService,
+                orderProgramCacheReverseService,
+                redisCache);
     }
 
 
@@ -250,9 +289,9 @@ class OrderServiceTest {
     void create_成功落库不重复递增限购() {
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(null);
         when(uidGenerator.getUid()).thenReturn(1L, 2L, 3L);
-        OrderCreateDto dto = new OrderCreateDto();
-        BeanUtils.copyProperties(buildCreateDomain(), dto);
-        String orderNumber = orderService.create(dto);
+        OrderCreateMq mq = new OrderCreateMq();
+        BeanUtils.copyProperties(buildCreateDomain(), mq);
+        String orderNumber = orderService.createByMq(mq);
         assertEquals(String.valueOf(ORDER_NUMBER), orderNumber);
         verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
     }
@@ -517,9 +556,12 @@ class OrderServiceTest {
         tradeCheckVo.setPayBillStatus(PayBillStatus.PAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
-        assertEquals(PayBillStatus.PAY.getCode(), vo.getOrderStatus());
+        // VO.orderStatus 是**订单**状态，断言必须用 OrderStatus。
+        // 这里原来写的是 PayBillStatus.PAY.getCode()——那时两者恰好都是 3 才通过，
+        // 数值一分开就暴露了：它断言的从来不是同一个东西。
+        assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         assertNotNull(vo.getPayOrderTime());
-        verify(orderServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
+        verify(orderLifecycleServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
     }
 
     @Test
@@ -530,7 +572,7 @@ class OrderServiceTest {
         tradeCheckVo.setPayBillStatus(PayBillStatus.PAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
         orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
-        verify(orderServiceMock, never()).updateOrderRelatedData(any(), any());
+        verify(orderLifecycleServiceMock, never()).updateOrderRelatedData(any(), any());
     }
 
     @Test
@@ -542,12 +584,12 @@ class OrderServiceTest {
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
         // 钱已经到渠道，本地事务却写失败：这里必须如实报错。
         // 返回「已支付」会让前端显示购票成功，而订单随后会被关单任务取消并退款。
-        doThrow(new RuntimeException("数据库写入失败")).when(orderServiceMock)
+        doThrow(new RuntimeException("数据库写入失败")).when(orderLifecycleServiceMock)
                 .updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode())));
         assertEquals(BaseCode.ORDER_STATUS_UPDATE_ERROR.getCode(), e.getCode());
-        verify(orderServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
+        verify(orderLifecycleServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
     }
 
     @Test
@@ -557,7 +599,7 @@ class OrderServiceTest {
         tradeCheckVo.setSuccess(true);
         tradeCheckVo.setPayBillStatus(PayBillStatus.PAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
-        doThrow(new TicketFlowFrameException(BaseCode.ORDER_CANCEL_ERROR)).when(orderServiceMock)
+        doThrow(new TicketFlowFrameException(BaseCode.ORDER_CANCEL_ERROR)).when(orderLifecycleServiceMock)
                 .updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                 () -> orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode())));
@@ -574,7 +616,7 @@ class OrderServiceTest {
         tradeCheckVo.setSuccess(true);
         tradeCheckVo.setPayBillStatus(PayBillStatus.PAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
-        doThrow(new TicketFlowFrameException(BaseCode.ORDER_STATUS_CHANGED)).when(orderServiceMock)
+        doThrow(new TicketFlowFrameException(BaseCode.ORDER_STATUS_CHANGED)).when(orderLifecycleServiceMock)
                 .updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
         // 并发仲裁不算失败：视图按数据库真实状态回显，且不能凭空捏造支付时间
@@ -589,7 +631,7 @@ class OrderServiceTest {
         when(orderMapper.selectOne(any(Wrapper.class)))
                 .thenReturn(buildOrder(OrderStatus.NO_PAY.getCode()), cancelledOrder);
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(paidTradeCheckVo()));
-        doThrow(new TicketFlowFrameException(BaseCode.ORDER_STATUS_CHANGED)).when(orderServiceMock)
+        doThrow(new TicketFlowFrameException(BaseCode.ORDER_STATUS_CHANGED)).when(orderLifecycleServiceMock)
                 .updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
 
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
@@ -697,13 +739,12 @@ class OrderServiceTest {
         // 限购计数回退与座位/余票收敛都交给了 OrderProgramCacheReverseService（细节见其单测），
         // 这里只验证「编排在取消分支把两件事都交出去了、并且没绕过去直接调节目服务」
         verify(orderProgramCacheReverseService).safeRollbackAccountOrderCount(USER_ID, PROGRAM_ID, 1);
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), anyMap(),
-                eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V1_VERSION.getValue()));
+        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
-        // V1 走延迟消息收敛 DB，不进 outbox（本次改造只覆盖 V2）
-        verify(orderProgramSyncMapper, never()).enqueue(any(), any(), any());
-        verify(orderProgramSyncService, never()).flushAfterCommit(any());
+        // V1 也走 outbox：延迟消息只有一次机会，失败会让节目 DB 永久停在旧状态
+        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
+        verify(orderProgramSyncService).flushAfterCommit(any());
     }
 
     @Test
@@ -737,9 +778,8 @@ class OrderServiceTest {
         ArgumentCaptor<ProgramSyncPayload> flushCaptor = ArgumentCaptor.forClass(ProgramSyncPayload.class);
         verify(orderProgramSyncService).flushAfterCommit(flushCaptor.capture());
         assertEquals(ORDER_NUMBER, flushCaptor.getValue().getOrderNumber());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V2_VERSION.getValue()));
+        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -754,23 +794,24 @@ class OrderServiceTest {
         ArgumentCaptor<Order> updateOrderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(orderMapper).update(updateOrderCaptor.capture(), any(Wrapper.class));
         assertEquals(OrderStatus.PAY.getCode(), updateOrderCaptor.getValue().getOrderStatus());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V2_VERSION.getValue()));
+        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
 
     @Test
-    void updateOrderRelatedDataV1支付时不登记outbox走延迟消息() {
+    void updateOrderRelatedDataV1支付时同样登记outbox() {
         stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), ProgramOrderVersion.V1_VERSION.getValue());
 
         orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
 
-        // V1 由延迟消息收敛 DB（延迟链路未纳入本次 outbox，属已知边界）
-        verify(orderProgramSyncMapper, never()).enqueue(any(), any(), any());
-        verify(orderProgramSyncService, never()).flushAfterCommit(any());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), anyMap(),
-                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList(),
-                eq(ProgramOrderVersion.V1_VERSION.getValue()));
+        // V1 与 V2 共用 outbox：DB 收敛不再依赖一次性延迟消息
+        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
+        ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);
+        assertEquals(SellStatus.SOLD.getCode(), enqueuedPayload.getSellStatus());
+        verify(orderProgramSyncService).flushAfterCommit(any());
+        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -785,8 +826,8 @@ class OrderServiceTest {
             orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.CANCEL);
             // 同步器激活：Lua 脚本不应立即执行，而是注册到 afterCommit 回调（事务提交后）
             verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
-            verify(orderProgramCacheReverseService, never()).syncProgramCache(any(), anyMap(),
-                    any(), any(), any(), anyList(), any());
+            verify(orderProgramCacheReverseService, never()).syncProgramCache(any(), any(), anyMap(),
+                    any(), any(), any(), anyList());
             verify(orderProgramCacheReverseService, never()).safeRollbackAccountOrderCount(any(), any(), anyInt());
             // 节目数据同步也只在事务提交后才推进，不能在状态还没落库时就去推 DB
             verify(orderProgramSyncService, never()).flushAfterCommit(any());
@@ -887,7 +928,7 @@ class OrderServiceTest {
                 || Objects.equals(statusInDb.get(), OrderStatus.CANCEL.getCode()));
         // 资源动作（座位收敛/回补）只能执行一次 —— 输家不能碰资源
         verify(orderProgramCacheReverseService, times(1))
-                .syncProgramCache(any(), anyMap(), any(), any(), any(), anyList(), any());
+                .syncProgramCache(any(), any(), anyMap(), any(), any(), any(), anyList());
     }
 
     private Object runTransition(CountDownLatch start, OrderStatus target) throws Exception {
@@ -1022,7 +1063,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(null));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderServiceMock, never()).updateOrderRelatedData(any(), any());
+        verify(orderLifecycleServiceMock, never()).updateOrderRelatedData(any(), any());
     }
 
     @Test
@@ -1112,7 +1153,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(notifyVo));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals(ALIPAY_NOTIFY_SUCCESS_RESULT, result);
-        verify(orderServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
+        verify(orderLifecycleServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
     }
 
     @Test
@@ -1120,7 +1161,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.error(10000, "验签失败"));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderServiceMock, never()).updateOrderRelatedData(any(), any());
+        verify(orderLifecycleServiceMock, never()).updateOrderRelatedData(any(), any());
         verify(serviceLockTool, never()).getLock(any(), anyString(), any());
     }
 
@@ -1132,7 +1173,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(notifyVo));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals("wait", result);
-        verify(orderServiceMock, never()).updateOrderRelatedData(any(), any());
+        verify(orderLifecycleServiceMock, never()).updateOrderRelatedData(any(), any());
     }
 
     // ==================== MQ 创建 createMq ====================

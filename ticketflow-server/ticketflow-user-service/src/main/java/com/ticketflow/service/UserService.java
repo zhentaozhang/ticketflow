@@ -52,6 +52,7 @@ import com.ticketflow.vo.UserVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -89,6 +90,13 @@ public class UserService {
     private final CompositeContainer compositeContainer;
     private final BaseDataClient baseDataClient;
     private final LoginErrorCountOperate loginErrorCountOperate;
+    /**
+     * 验证码校验器（与注册共用同一套规则）。
+     * <p>
+     * 登录必须校验验证码：只靠"错误计数超阈值就拒"是失败后惩罚，
+     * 挡不住撞库——攻击者换手机号继续试，每个号都没超过阈值，全程不需要人机校验。
+     */
+    private final CaptchaVerifier captchaVerifier;
     /**
      * 密码哈希器（BCrypt，自带随机盐）。注册/改密写哈希，登录用 matches 校验，
      * 数据库中不再出现明文密码。
@@ -132,7 +140,16 @@ public class UserService {
         userMobile.setId(userMobileId);
         userMobile.setUserId(userId);
         userMobile.setMobile(userRegisterDto.getMobile());
-        userMobileMapper.insert(userMobile);
+        try {
+            userMobileMapper.insert(userMobile);
+        } catch (DuplicateKeyException duplicate) {
+            // uk_user_mobile_mobile 挡住了并发注册同一手机号。
+            // 前面的 doExist（布隆）是"快速失败"，它可能漏判（布隆本来就是允许假阴性的概率结构），
+            // 唯一键是最终防线。这里必须转成业务码：裸的 DuplicateKeyException 会走到
+            // DefaultExceptionHandler 变成"系统异常"，前端和用户都不知道是手机号已被注册。
+            log.warn("并发注册同一手机号，唯一键拦截 mobile : {}", userRegisterDto.getMobile());
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
+        }
 
         // 第二步：实体安全落库（用户主体表添加），带跨库逆向补偿兜底
         User user = new User();
@@ -158,15 +175,25 @@ public class UserService {
         return true;
     }
 
+    /**
+     * 手机号占用检查（注册/换绑前的快速判重）。
+     * <p>
+     * <b>布隆只是加速器，权威判据是数据库</b>：布隆说"可能存在"时必须再查一次
+     * {@code d_user_mobile}，只有库里真有这条映射才拒绝。
+     * 这个顺序决定了布隆的假阳性（含换绑后残留的旧手机号）只会让请求多走一次
+     * 查询，而不会把可用手机号误判成已占用。
+     * <p>
+     * 布隆说"不存在"就直接放行——那是有极小概率的假阴性，由
+     * {@code uk_user_mobile_mobile} 唯一键兜底（并发/漏判时由数据库给出最终答案）。
+     */
     public void doExist(String mobile) {
-        boolean contains = bloomFilterHandler.contains(mobile);
-        if (contains) {
-            LambdaQueryWrapper<UserMobile> queryWrapper = Wrappers.lambdaQuery(UserMobile.class)
-                    .eq(UserMobile::getMobile, mobile);
-            UserMobile userMobile = userMobileMapper.selectOne(queryWrapper);
-            if (Objects.nonNull(userMobile)) {
-                throw new TicketFlowFrameException(BaseCode.USER_EXIST);
-            }
+        if (!bloomFilterHandler.contains(mobile)) {
+            return;
+        }
+        UserMobile userMobile = userMobileMapper.selectOne(Wrappers.lambdaQuery(UserMobile.class)
+                .eq(UserMobile::getMobile, mobile));
+        if (Objects.nonNull(userMobile)) {
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
         }
     }
 
@@ -187,6 +214,10 @@ public class UserService {
         if (StringUtil.isEmpty(mobile) && StringUtil.isEmpty(email)) {
             throw new TicketFlowFrameException(BaseCode.USER_MOBILE_AND_EMAIL_NOT_EXIST);
         }
+        // 验证码校验放在查库之前：它是"人机"这一层，必须在任何"这个号存不存在"的信息
+        // 泄漏之前完成。是否需要验证由服务端判定（ticketflow.captcha.always-verify 默认 1 表示强制），
+        // 客户端无法用一个请求参数跳过它。
+        captchaVerifier.verify(userLoginDto.getCaptchaId(), userLoginDto.getCaptchaVerification());
         Long userId;
         // 手机号登录分支：先检查 Redis 错误计数（超过 5 次则拒绝），查 UserMobile 表获取 userId
         if (StringUtil.isNotEmpty(mobile)) {
@@ -230,6 +261,9 @@ public class UserService {
             recordLoginError(mobile, email);
             throw new TicketFlowFrameException(BaseCode.NAME_PASSWORD_ERROR);
         }
+        // 登录成功必须清零失败计数：否则前 4 次输错、成功登录、再错 1 次就会被锁到 TTL 到期，
+        // 对"密码记错一两次"的正常用户是误伤，对攻击者反而是"打 4 次、猜 1 次"的绕过窗口。
+        clearLoginError(mobile, email);
         // 登录成功：写入 Redis session（含 TTL 过期自动登出），生成 JWT token
         // 脱敏副本写入 Redis，清空密码哈希，避免缓存层敏感凭据暴露
         User sessionUser = new User();
@@ -255,13 +289,29 @@ public class UserService {
         if (Objects.equals(getChannelDataApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
             return getChannelDataApiResponse.getData();
         }
-        throw new TicketFlowFrameException("没有找到ChannelData");
+        throw new TicketFlowFrameException(BaseCode.CHANNEL_DATA_NOT_EXIST);
     }
 
     /**
      * 记录一次登录失败（原子 INCR + 首次设置 EXPIRE），用于暴力破解防护。
      * 手机号/邮箱二选一，二者存在时各自累计。
      */
+    /**
+     * 登录成功后清零该账号维度的失败计数。
+     */
+    private void clearLoginError(String mobile, String email) {
+        try {
+            if (StringUtil.isNotEmpty(mobile)) {
+                redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.LOGIN_USER_MOBILE_ERROR, mobile));
+            }
+            if (StringUtil.isNotEmpty(email)) {
+                redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.LOGIN_USER_EMAIL_ERROR, email));
+            }
+        } catch (Exception e) {
+            log.warn("清零登录失败计数失败 mobile : {} email : {}", mobile, email, e);
+        }
+    }
+
     private void recordLoginError(String mobile, String email) {
         if (StringUtil.isNotEmpty(mobile)) {
             loginErrorCountOperate.loginErrorCount(
@@ -296,12 +346,29 @@ public class UserService {
 
     public GetChannelDataVo getChannelDataByCode(String code) {
         GetChannelDataVo channelDataVo = getChannelDataByRedis(code);
-        if (Objects.isNull(channelDataVo)) {
-            channelDataVo = getChannelDataByClient(code);
+        if (Objects.nonNull(channelDataVo)) {
+            return channelDataVo;
+        }
+        channelDataVo = getChannelDataByClient(code);
+        // 回填：网关侧同类方法一直有回填，这里没有的话每次登录/登出都要多打一次 base-data。
+        // TTL 取短（5 分钟）：渠道密钥轮换后能较快生效，同时挡住登录高峰的同步 Feign。
+        if (Objects.nonNull(channelDataVo)) {
+            try {
+                redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code),
+                        channelDataVo, 5, TimeUnit.MINUTES);
+            } catch (Exception e) {
+                log.warn("回填渠道数据缓存失败 code : {}", code, e);
+            }
         }
         return channelDataVo;
     }
 
+    /**
+     * 修改普通资料（昵称/性别）。
+     * <p>
+     * 显式白名单赋值，不用 {@code copyProperties}：DTO 一旦被加字段（历史上就加过 mobile /
+     * relName / idNumber），copyProperties 会把它悄悄变成可写字段，绕过手机号换绑与实名的全部校验。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void update(UserUpdateDto userUpdateDto) {
         User user = userMapper.selectById(userUpdateDto.getId());
@@ -309,7 +376,9 @@ public class UserService {
             throw new TicketFlowFrameException(BaseCode.USER_EMPTY);
         }
         User updateUser = new User();
-        BeanUtil.copyProperties(userUpdateDto, updateUser);
+        updateUser.setId(user.getId());
+        updateUser.setName(userUpdateDto.getName());
+        updateUser.setGender(userUpdateDto.getGender());
         userMapper.updateById(updateUser);
     }
 
@@ -342,7 +411,7 @@ public class UserService {
         String oldEmail = user.getEmail();
         String newEmail = userUpdateEmailDto.getEmail();
         if (StringUtil.isEmpty(newEmail)) {
-            throw new TicketFlowFrameException("用户邮箱为空");
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_NOT_EXIST);
         }
         if (Objects.equals(oldEmail, newEmail)) {
             log.info("换绑邮箱与原邮箱一致 userId : {} email : {}", user.getId(), newEmail);
@@ -352,7 +421,7 @@ public class UserService {
         // 第一步：前置判重，若新邮箱已被其他用户绑定直接拒绝
         UserEmail existUserEmail = userEmailMapper.selectOne(Wrappers.lambdaQuery(UserEmail.class).eq(UserEmail::getEmail, newEmail));
         if (Objects.nonNull(existUserEmail)) {
-            throw new TicketFlowFrameException(BaseCode.USER_EXIST);
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_EXIST);
         }
 
         // 第二步：凭证占位先行，先向 d_user_email 插入新凭证
@@ -361,7 +430,14 @@ public class UserService {
         newUserEmail.setId(newUserEmailId);
         newUserEmail.setUserId(user.getId());
         newUserEmail.setEmail(newEmail);
-        userEmailMapper.insert(newUserEmail);
+        try {
+            userEmailMapper.insert(newUserEmail);
+        } catch (DuplicateKeyException duplicate) {
+            // 前面的 selectOne 判重与这次 insert 之间存在竞态（两人同时换绑到同一邮箱）。
+            // 唯一键是最终防线，这里转成可操作提示而不是裸异常。
+            log.warn("并发换绑同一邮箱，唯一键拦截 email : {}", newEmail);
+            throw new TicketFlowFrameException(BaseCode.USER_EMAIL_EXIST);
+        }
 
         // 第三步：实体主表更新，带跨分片逆向补偿兜底
         User updateUser = new User();
@@ -415,7 +491,12 @@ public class UserService {
         newUserMobile.setId(newUserMobileId);
         newUserMobile.setUserId(user.getId());
         newUserMobile.setMobile(newMobile);
-        userMobileMapper.insert(newUserMobile);
+        try {
+            userMobileMapper.insert(newUserMobile);
+        } catch (DuplicateKeyException duplicate) {
+            log.warn("并发换绑同一手机号，唯一键拦截 mobile : {}", newMobile);
+            throw new TicketFlowFrameException(BaseCode.USER_MOBILE_EXIST);
+        }
 
         // 第三步：实体主表更新，带跨分片逆向补偿兜底
         User updateUser = new User();
@@ -438,7 +519,12 @@ public class UserService {
             userMobileMapper.delete(Wrappers.lambdaQuery(UserMobile.class).eq(UserMobile::getMobile, oldMobile));
         }
 
-        // 第五步：新手机号加入布隆过滤器，注销会话强制重新登录
+        // 第五步：新手机号加入布隆过滤器，注销会话强制重新登录。
+        //
+        // 旧号仍留在布隆里，这是**可接受**的：Redisson 的 RBloomFilter 没有删除 API
+        // （3.52 的接口只有 add/contains/tryInit/count），而布隆本身允许假阳性。
+        // 关键是 doExist 的判据是「布隆说可能存在 → 再查一次库 → 库里真有才拒绝」，
+        // 所以残留的旧号只会让这条走一次慢路径（多一次 select），不会给出错误答案。
         bloomFilterHandler.add(newMobile);
         invalidateSession(user.getId());
     }

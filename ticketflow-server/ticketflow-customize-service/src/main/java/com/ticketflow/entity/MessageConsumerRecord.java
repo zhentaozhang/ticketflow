@@ -67,7 +67,7 @@ public class MessageConsumerRecord extends BaseTableData {
     private Integer messageConsumerCount;
     
     /**
-     * 消息对账状态 1:未对账 -1:对账完成有问题 2:对账完成没有问题 3:对账有问题处理完毕
+     * 消息对账状态，取值见 {@link com.ticketflow.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题
      */
     private Integer reconciliationStatus;
     

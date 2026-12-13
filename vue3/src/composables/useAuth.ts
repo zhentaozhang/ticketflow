@@ -20,22 +20,5 @@ export function useAuth() {
   /** 用户 id（字符串形态，后端 DTO 里普遍按 String 传） */
   const userId = computed(() => (store.userId ? String(store.userId) : undefined))
 
-  /** 展示名：登录时按「手机号打码 / 邮箱」写入 */
-  const displayName = computed(() => store.name || '')
-
-  /** 头像：后端 UserLoginVo 不下发头像，统一用本地占位 */
-  async function login(payload: {
-    email: string
-    mobile: string
-    password: string
-    code: string
-  }) {
-    return store.login(payload)
-  }
-
-  async function logout(): Promise<void> {
-    await store.logOut()
-  }
-
-  return { isLoggedIn, userId, displayName, login, logout }
+  return { isLoggedIn, userId }
 }

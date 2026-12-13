@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -35,6 +36,18 @@ public class GatewayMetricsFilter implements WebFilter {
     private static final String DURATION_TIMER = "ticketflow_gateway_request_duration_seconds";
 
     private final AtomicInteger inflightRequests = new AtomicInteger();
+
+    /**
+     * 响应状态标签：取响应已设置的 HTTP 状态；业务异常同样是 200，
+     * 但至少能把"传输层失败/未设状态"与"正常返回"分开。
+     */
+    private static String resolveStatus(ServerWebExchange exchange) {
+        HttpStatusCode statusCode = exchange.getResponse().getStatusCode();
+        if (statusCode == null) {
+            return "none";
+        }
+        return String.valueOf(statusCode.value());
+    }
     private final MeterRegistry meterRegistry;
 
     public GatewayMetricsFilter(MeterRegistry meterRegistry) {
@@ -52,7 +65,10 @@ public class GatewayMetricsFilter implements WebFilter {
         return chain.filter(exchange)
                 .doFinally(signal -> {
                     inflightRequests.decrementAndGet();
-                    meterRegistry.timer(DURATION_TIMER, "method", method)
+                    // status 也是有限标签：513/401 这类业务拒绝在 Prometheus 里原本全是 "200 成功"，
+                    // HPA 与 SLO 都看不到拒绝率。网关把业务异常压成 200，只能靠这里补出可区分的维度。
+                    String status = resolveStatus(exchange);
+                    meterRegistry.timer(DURATION_TIMER, "method", method, "status", status)
                             .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
                 });
     }

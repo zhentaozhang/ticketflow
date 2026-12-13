@@ -5,7 +5,7 @@ import com.ticketflow.dto.ProgramOrderCreateDto;
 /**
  * 节目订单创建策略接口。
  * <p>
- * 存在 V1 / V2 两个实现，通过 version() 返回值匹配 ProgramOrderVersion。
+ * 当前只注册 V2 实现；V1 仅作为历史订单数据语义保留。
  * ProgramOrderController 根据客户端传入的版本号路由到对应的策略。
  * <p>
  * 版本演化：

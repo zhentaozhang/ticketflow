@@ -309,8 +309,9 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     }
 
     public boolean needCheckToken(String url) {
+        String canonicalUrl = InternalAccessFilter.canonicalize(url);
         for (String checkTokenPath : gatewayProperty.getCheckTokenPaths()) {
-            if (PATH_MATCHER.match(checkTokenPath, url)) {
+            if (PATH_MATCHER.match(checkTokenPath, canonicalUrl)) {
                 return true;
             }
         }
@@ -318,8 +319,9 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     }
 
     private boolean checkNeedUserId(String url) {
+        String canonicalUrl = InternalAccessFilter.canonicalize(url);
         for (String userIdPath : gatewayProperty.getUserIdPaths()) {
-            if (PATH_MATCHER.match(userIdPath, url)) {
+            if (PATH_MATCHER.match(userIdPath, canonicalUrl)) {
                 return true;
             }
         }

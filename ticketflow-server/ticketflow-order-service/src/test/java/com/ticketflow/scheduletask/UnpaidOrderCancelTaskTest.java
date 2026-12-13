@@ -3,9 +3,15 @@ package com.ticketflow.scheduletask;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.constant.ProgramOrderConstant;
+import com.ticketflow.client.PayClient;
 import com.ticketflow.dto.OrderCancelDto;
 import com.ticketflow.entity.Order;
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.dto.TradeCheckDto;
 import com.ticketflow.enums.OrderStatus;
+import com.ticketflow.enums.PayBillStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.vo.TradeCheckVo;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.service.OrderService;
 import com.ticketflow.redisson.servicelock.LockType;
@@ -33,6 +39,7 @@ class UnpaidOrderCancelTaskTest {
 
     private OrderService orderService;
     private OrderMapper orderMapper;
+    private PayClient payClient;
     private ServiceLockTool serviceLockTool;
     private RLock lock;
     private UnpaidOrderCancelTask task;
@@ -50,7 +57,9 @@ class UnpaidOrderCancelTaskTest {
         when(serviceLockTool.getLock(eq(LockType.Reentrant), any(), any())).thenReturn(lock);
         when(lock.tryLock(eq(0L), eq(TimeUnit.SECONDS))).thenReturn(true);
 
-        task = new UnpaidOrderCancelTask(orderService, orderMapper, serviceLockTool, mock(MeterRegistry.class));
+        payClient = mock(PayClient.class);
+        task = new UnpaidOrderCancelTask(orderService, orderMapper, payClient, serviceLockTool,
+                mock(MeterRegistry.class));
     }
 
     @Test
@@ -124,4 +133,110 @@ class UnpaidOrderCancelTaskTest {
         verify(orderService).cancel(org.mockito.Mockito.argThat(dto -> dto != null && java.util.Objects.equals(dto.getOrderNumber(), ORDER_NUMBER_1)));
         verify(orderService).cancel(org.mockito.Mockito.argThat(dto -> dto != null && java.util.Objects.equals(dto.getOrderNumber(), ORDER_NUMBER_2)));
     }
+
+    /**
+     * 回调丢失时渠道可能早已收款。这里既不能关单，也不能只记日志：
+     * 前端轮询是唯一会补状态的入口，用户付款后关浏览器就没人再调它。
+     */
+    @Test
+    void runCancelTask_channelPaid_convergesOrderWithoutCancelling() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode())));
+        when(orderService.convergePaidOrder(ORDER_NUMBER_1)).thenReturn(true);
+
+        task.runCancelTask();
+
+        verify(payClient, timeout(2000)).tradeCheck(any(TradeCheckDto.class));
+        verify(orderService, timeout(2000)).convergePaidOrder(ORDER_NUMBER_1);
+        verify(orderService, never()).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelPaidButConvergeFails_keepsOrderForNextRound() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode())));
+        when(orderService.convergePaidOrder(ORDER_NUMBER_1)).thenReturn(false);
+
+        task.runCancelTask();
+
+        verify(orderService, timeout(2000)).convergePaidOrder(ORDER_NUMBER_1);
+        verify(orderService, never()).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_tradeCheckFailedButStatusPaid_cancelsInsteadOfConverging() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode(), false)));
+
+        task.runCancelTask();
+
+        // 先等本轮真的跑到渠道查询，再断言“没有补正”，否则异步 runner 还没跑完就能通过
+        verify(payClient, timeout(2000)).tradeCheck(any(TradeCheckDto.class));
+        verify(orderService, never()).convergePaidOrder(ORDER_NUMBER_1);
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelUnpaid_cancels() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.NO_PAY.getCode())));
+        when(orderService.cancel(any(OrderCancelDto.class))).thenReturn(true);
+
+        task.runCancelTask();
+
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelQueryFails_stillCancels() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class))).thenThrow(new RuntimeException("channel down"));
+        when(orderService.cancel(any(OrderCancelDto.class))).thenReturn(true);
+
+        task.runCancelTask();
+
+        // 渠道抖动不能让兜底关单整体停摆，否则座位会永远锁死
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
+    }
+
+    private TradeCheckVo payCheckVo(Integer payBillStatus) {
+        return payCheckVo(payBillStatus, true);
+    }
+
+    private TradeCheckVo payCheckVo(Integer payBillStatus, boolean success) {
+        TradeCheckVo vo = new TradeCheckVo();
+        vo.setSuccess(success);
+        vo.setPayBillStatus(payBillStatus);
+        return vo;
+    }
+
 }

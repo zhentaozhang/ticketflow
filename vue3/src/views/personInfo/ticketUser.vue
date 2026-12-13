@@ -285,13 +285,13 @@ onBeforeUnmount(() => {
 
   .section-title {
     margin: 0;
-    font-size: 20px;
-    font-weight: 700;
+    font-size: var(--tf-text-xl);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
   }
 
   .section-sub {
-    font-size: 13px;
+    font-size: var(--tf-text-sm);
     color: var(--tf-text-secondary);
   }
 }
@@ -328,17 +328,18 @@ onBeforeUnmount(() => {
   border-radius: var(--tf-radius-lg);
   box-shadow: var(--tf-shadow-sm);
   position: relative;
-  transition: box-shadow 0.2s, border-color 0.2s;
+  transition: box-shadow var(--tf-duration) var(--tf-ease),
+    border-color var(--tf-duration) var(--tf-ease);
 
   &:hover {
     box-shadow: var(--tf-shadow-md);
-    border-color: var(--tf-primary);
+    border-color: var(--tf-border-strong);
   }
 
   &__avatar {
     width: 44px;
     height: 44px;
-    border-radius: 50%;
+    border-radius: var(--tf-radius-full);
     background: var(--tf-primary-light);
     display: flex;
     align-items: center;
@@ -358,8 +359,8 @@ onBeforeUnmount(() => {
   }
 
   &__name {
-    font-size: 16px;
-    font-weight: 700;
+    font-size: var(--tf-text-md);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -367,9 +368,9 @@ onBeforeUnmount(() => {
   }
 
   &__id-num {
-    font-size: 12px;
+    font-size: var(--tf-text-xs);
     color: var(--tf-text-muted);
-    font-family: monospace;
+    font-family: var(--tf-font-mono);
     letter-spacing: 0.5px;
   }
 
@@ -382,10 +383,11 @@ onBeforeUnmount(() => {
     color: var(--tf-text-muted);
     cursor: pointer;
     padding: 4px;
-    border-radius: 6px;
+    border-radius: var(--tf-radius-sm);
     display: flex;
     align-items: center;
-    transition: color 0.2s, background-color 0.2s;
+    transition: color var(--tf-duration-fast) var(--tf-ease),
+      background-color var(--tf-duration-fast) var(--tf-ease);
     /* 触屏下 24px 的可点区域太小，撑到 32px */
     min-width: 32px;
     min-height: 32px;
@@ -393,7 +395,7 @@ onBeforeUnmount(() => {
 
     &:hover {
       color: var(--tf-danger);
-      background: rgba(239, 68, 68, 0.1);
+      background: var(--tf-danger-soft);
     }
   }
 
@@ -405,10 +407,10 @@ onBeforeUnmount(() => {
     border-radius: var(--tf-radius-sm);
     border: 1px solid var(--tf-danger);
     background: var(--tf-danger);
-    color: #ffffff;
+    color: var(--tf-on-primary);
     font-family: inherit;
     font-size: var(--tf-text-xs);
-    font-weight: 600;
+    font-weight: var(--tf-weight-semibold);
     cursor: pointer;
     transition: opacity var(--tf-duration-fast) var(--tf-ease),
       transform var(--tf-duration-fast) var(--tf-ease);

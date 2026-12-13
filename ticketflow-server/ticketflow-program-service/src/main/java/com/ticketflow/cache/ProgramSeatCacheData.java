@@ -29,6 +29,8 @@ public class ProgramSeatCacheData {
     
     private final RedisCache redisCache;
     private DefaultRedisScript redisScript;
+    /** 按排读取座位：只取可视区域的座位，避免整场 HVALS。 */
+    private DefaultRedisScript rowSeatScript;
     
     /**
      * 单次查询超过 2000 个座位时启用 parallelStream 并行处理。
@@ -59,9 +61,44 @@ public class ProgramSeatCacheData {
             redisScript = new DefaultRedisScript<>();
             redisScript.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/programSeat.lua")));
             redisScript.setResultType(Object.class);
+
+            rowSeatScript = new DefaultRedisScript<>();
+            rowSeatScript.setScriptSource(new ResourceScriptSource(new ClassPathResource("lua/programSeatRows.lua")));
+            // 与 programSeat.lua 保持一致用 Object：数组/集合的返回类型由脚本执行器决定，
+            // 声明成 String[] 会走 ReturnType 的类型推断，脚本返回多值时报类型不匹配。
+            rowSeatScript.setResultType(Object.class);
         } catch (Exception e) {
             log.error("redisScript init lua error",e);
         }
+    }
+
+    /**
+     * 按排读取座位（选座页可视区域）。
+     * <p>
+     * 与 {@link #getData} 的差别是「读多少」：getData 一次拉整场（未售/锁定/已售三次 HVALS），
+     * 这里只读指定排。前端只画可视区域，剩下的已售座位对用户没有任何信息量。
+     * <p>
+     * 索引缺失（老数据未建排级索引）时返回空列表，调用方回退 {@link #getData} 全量读，
+     * 保证升级过程中功能不退化。
+     *
+     * @param keys      未售/锁定/已售/排级索引 四个 key
+     * @param rowCodes  排号数组
+     * @return 座位列表；索引缺失时为空列表
+     */
+    public List<SeatVo> getDataByRows(List<String> keys, Integer[] rowCodes) {
+        if (rowCodes == null || rowCodes.length == 0) {
+            return new ArrayList<>();
+        }
+        Object object = redisCache.executeScript(rowSeatScript, keys, (Object) JSON.toJSONString(rowCodes));
+        List<String> seatVoStrList = new ArrayList<>();
+        if (object instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    seatVoStrList.add(String.valueOf(item));
+                }
+            }
+        }
+        return parseSeats(seatVoStrList);
     }
     
     /**
@@ -72,7 +109,6 @@ public class ProgramSeatCacheData {
      * @return 反序列化后的座位列表
      */
     public List<SeatVo> getData(List<String> keys, String[] args){
-        List<SeatVo> list;
         // String[] 直接作为可变参数展开：包成 List 会被当成「一个 List 实参」，
         // 底层 StringRedisSerializer 序列化 List 时抛 ClassCastException。
         Object object = redisCache.executeScript(redisScript, keys, (Object[]) args);
@@ -80,6 +116,14 @@ public class ProgramSeatCacheData {
         if (Objects.nonNull(object) && object instanceof ArrayList) {
             seatVoStrlist = (ArrayList<String>)object;
         }
+        return parseSeats(seatVoStrlist);
+    }
+
+    /**
+     * 座位 JSON 字符串 → SeatVo。大列表（>2000）走专用并行池，小列表串行更快。
+     */
+    private List<SeatVo> parseSeats(List<String> seatVoStrlist) {
+        List<SeatVo> list;
         // 超过阈值（2000）在专用池里并行反序列化，提升大演出（3000-8000 座位）的处理速度；
         // 在自建池的任务内调用 parallelStream，流会复用该池而不是 commonPool。
         if (seatVoStrlist.size() > THRESHOLD_VALUE) {

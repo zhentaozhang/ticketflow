@@ -87,7 +87,27 @@ class ProgramServiceConcurrencyResiliencyTest {
         areaVo.setName("北京");
         when(baseDataClient.getById(any(AreaGetDto.class))).thenReturn(ApiResponse.ok(areaVo));
 
-        programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), mock(TicketCategoryMapper.class), mock(SeatMapper.class), baseDataClient, mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class), mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class), serviceLockTool, mock(RedisStreamPushHandler.class), localCacheProgram, mock(LocalCacheProgramGroup.class), mock(LocalCacheProgramCategory.class), mock(LocalCacheProgramShowTime.class), mock(LocalCacheTicketCategory.class), mock(CompositeContainer.class));
+        LocalCacheProgramGroup localCacheProgramGroup = mock(LocalCacheProgramGroup.class);
+        LocalCacheProgramShowTime localCacheProgramShowTime = mock(LocalCacheProgramShowTime.class);
+        LocalCacheTicketCategory localCacheTicketCategory = mock(LocalCacheTicketCategory.class);
+        TicketCategoryMapper ticketCategoryMapper = mock(TicketCategoryMapper.class);
+        SeatMapper seatMapper = mock(SeatMapper.class);
+        ProgramCacheInvalidationService cacheInvalidationService = new ProgramCacheInvalidationService(
+                programMapper, ticketCategoryMapper, seatMapper, redisCache,
+                mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
+                localCacheProgramShowTime, localCacheTicketCategory,
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+        ProgramInventoryService inventoryService = new ProgramInventoryService(
+                seatMapper, ticketCategoryMapper,
+                mock(com.ticketflow.mapper.OrderLockRecordMapper.class), redisCache);
+        programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class),
+                mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), ticketCategoryMapper,
+                baseDataClient,
+                mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
+                mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class),
+                serviceLockTool, localCacheProgram, localCacheProgramGroup,
+                mock(LocalCacheProgramCategory.class), mock(CompositeContainer.class), cacheInvalidationService,
+                inventoryService);
     }
 
     @Test

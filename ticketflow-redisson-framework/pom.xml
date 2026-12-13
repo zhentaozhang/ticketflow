@@ -65,6 +65,17 @@
             <artifactId>caffeine</artifactId>
         </dependency>
 
+        <!--
+          锁持有时长埋点（ticketflow_lock_hold_seconds）只需要 micrometer 的 API。
+          用 optional：本模块不能硬依赖 actuator——它被所有服务共用，而个别服务/测试上下文
+          没有 metrics 上下文。调用方用 ObjectProvider 取 MeterRegistry，取不到就静默降级。
+        -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

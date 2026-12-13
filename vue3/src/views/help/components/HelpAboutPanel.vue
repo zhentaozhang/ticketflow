@@ -49,16 +49,16 @@ function iconOf(name: AboutCard['icon']) {
 
   h3 {
     margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 700;
+    font-size: var(--tf-text-base);
+    font-weight: var(--tf-weight-bold);
     color: var(--tf-text-primary);
   }
 
   p {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--tf-text-sm);
     color: var(--tf-text-secondary);
-    line-height: 1.7;
+    line-height: var(--tf-leading-relaxed);
   }
 }
 

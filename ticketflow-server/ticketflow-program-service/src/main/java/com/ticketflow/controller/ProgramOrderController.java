@@ -24,13 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProgramOrderController {
 
     private final ProgramOrderContext programOrderContext;
-    @Operation(summary = "购票V1")
-    @PostMapping(value = "/create/v1")
-    public ApiResponse<String> createV1(@Valid @RequestBody ProgramOrderCreateDto programOrderCreateDto) {
-        return ApiResponse.ok(programOrderContext.get(ProgramOrderVersion.V1_VERSION.getVersion())
-                .createOrder(bindLoginUser(programOrderCreateDto)));
-    }
-
     @Operation(summary = "购票V2")
     @PostMapping(value = "/create/v2")
     public ApiResponse<String> createV2(@Valid @RequestBody ProgramOrderCreateDto programOrderCreateDto) {

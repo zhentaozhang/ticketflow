@@ -7,6 +7,7 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ReconciliationStatus;
 import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.mapper.OrderTicketUserMapper;
+import com.ticketflow.service.statemachine.OrderStateMachine;
 import com.ticketflow.observability.Metrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -44,14 +45,19 @@ class OrderRefundSettleServiceTest {
     private OrderRefundSettleService orderRefundSettleService;
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
+    private TicketService ticketService;
+    private OrderStateMachine orderStateMachine;
     private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
         orderMapper = mock(OrderMapper.class);
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
+        ticketService = mock(TicketService.class);
         meterRegistry = new SimpleMeterRegistry();
-        orderRefundSettleService = new OrderRefundSettleService(orderMapper, orderTicketUserMapper, meterRegistry);
+        orderStateMachine = new OrderStateMachine();
+        orderRefundSettleService = new OrderRefundSettleService(
+                orderMapper, orderTicketUserMapper, ticketService, orderStateMachine, meterRegistry);
     }
 
     @Test
@@ -141,4 +147,15 @@ class OrderRefundSettleServiceTest {
                 .counter();
         return counter == null ? 0.0 : counter.count();
     }
+
+    @Test
+    void settleRefund_CAS命中时同事务作废票面() {
+        when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenReturn(1);
+        when(orderTicketUserMapper.update(any(OrderTicketUser.class), any(Wrapper.class))).thenReturn(1);
+
+        assertTrue(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+
+        verify(ticketService).voidTicketsByOrderNumbers(java.util.List.of(ORDER_NUMBER));
+    }
+
 }

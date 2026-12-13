@@ -38,6 +38,9 @@ public class DistributedLockConstants {
      */
     public static final String GET_SEAT_LOCK = "d_get_seat_lock";
 
+    /** 自动配座排级索引的读改写锁（按 programId + ticketCategoryId） */
+    public static final String PROGRAM_SEAT_INDEX_LOCK = "d_program_seat_index_lock";
+
     /**
      * 查看票档类型
      */
@@ -78,10 +81,6 @@ public class DistributedLockConstants {
      */
     public static final String PAYMENT_RECONCILE_TASK_LOCK = "d_payment_reconcile_task_lock";
 
-    /**
-     * 节目服务订单创建V1
-     */
-    public static final String PROGRAM_ORDER_CREATE_V1 = "d_program_order_create_v1_lock";
 
     /**
      * 节目服务订单创建V2
@@ -104,6 +103,26 @@ public class DistributedLockConstants {
     public static final String UNPAID_ORDER_CANCEL_TASK_LOCK = "d_unpaid_order_cancel_task_lock";
 
     /**
+     * 数据治理任务（清理对账/流水、归档终态订单）。多实例互斥，避免同一批数据被两个实例同时删。
+     */
+    public static final String DATA_RETENTION_TASK_LOCK = "d_data_retention_task_lock";
+
+    /**
+     * 节目对账记录清理任务。与订单库的数据治理任务分开加锁：两者数据源不同，可并行。
+     */
+    public static final String PROGRAM_RECORD_TASK_CLEAN_LOCK = "d_program_record_task_clean_lock";
+
+    /**
+     * 节目 ES 索引失败补偿任务（多实例互斥）。
+     */
+    public static final String ES_INDEX_RETRY_TASK_LOCK = "d_es_index_retry_task_lock";
+
+    /**
+     * 退票在途确认任务：多实例同时确认同一申请会重复调用渠道查询，互斥后只让一个实例推进。
+     */
+    public static final String REFUND_APPLY_CONFIRM_LOCK = "d_refund_apply_confirm_lock";
+
+    /**
      * 节目数据同步任务（事务外 outbox 重试，多实例互斥）
      */
     public static final String ORDER_PROGRAM_SYNC_TASK_LOCK = "d_order_program_sync_task_lock";
@@ -122,4 +141,15 @@ public class DistributedLockConstants {
      * 统一收进这里，名字与值都对齐 {@code d_<任务>_lock} 的既有风格。
      */
     public static final String MESSAGE_RECORD_TASK_LOCK = "d_message_record_task_lock";
+
+    /** 已支付订单补票任务（多实例互斥） */
+    public static final String TICKET_ISSUE_RECONCILE_LOCK = "d_ticket_issue_reconcile_lock";
+
+    /**
+     * 孤儿锁座回收扫描（多实例互斥）。
+     * <p>
+     * 扫描本身是只读的，但回收动作会 HDEL 流水 + 回滚座位，两个实例同时跑会对同一条流水
+     * 做两次回滚判断——虽然回滚是 owner 幂等的，但会白白放大 Redis 与 DB 压力。
+     */
+    public static final String PROGRAM_RECORD_ORPHAN_SCAN_LOCK = "d_program_record_orphan_scan_lock";
 }

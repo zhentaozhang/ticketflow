@@ -161,4 +161,22 @@ class TraceContextUtilTest {
         MDC.put(TraceContextUtil.TRACE_ID_KEY, "-");
         assertNull(TraceContextUtil.getTraceId());
     }
+
+    /**
+     * payload 里带信封标记字面量时不能被当成信封解析。
+     * <p>
+     * 旧实现用 {@code contains} 判断：业务消息正文里出现这段字面量（重放样本、日志引用、
+     * 压测数据）会被解析成信封，外层业务字段被静默丢弃，而且连 warn 都没有。
+     */
+    @Test
+    void businessPayloadContainingMagicIsNotUnwrapped() {
+        String businessPayload = "{\"note\":\"x \\\"magic\\\":\\\""
+                + TraceMessageEnvelope.ENVELOPE_MAGIC + "\\\" y\",\"orderNumber\":1001}";
+
+        TraceContextUtil.UnwrapResult result = TraceContextUtil.unwrap(businessPayload);
+
+        assertEquals(businessPayload, result.getPayload(), "业务 payload 必须原样返回，不能被当成信封");
+        assertTrue(result.getHeaders().isEmpty());
+    }
+
 }

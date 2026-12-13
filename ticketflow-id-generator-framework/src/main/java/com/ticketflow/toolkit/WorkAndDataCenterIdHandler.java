@@ -1,6 +1,5 @@
 package com.ticketflow.toolkit;
 
-import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.core.io.ClassPathResource;
@@ -8,10 +7,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scripting.support.ResourceScriptSource;
 
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -26,7 +22,7 @@ import java.util.concurrent.TimeUnit;
  * 若实例异常退出，租约在 TTL 到期后自动过期供新实例复用，彻底解决递增溢出碰撞风险。
  */
 @Slf4j
-public class WorkAndDataCenterIdHandler implements DisposableBean {
+public final class WorkAndDataCenterIdHandler implements DisposableBean {
 
     public static final String LEASE_KEY = "snowflake:slots:lease";
     public static final int TOTAL_SLOTS = 1024;
@@ -40,18 +36,12 @@ public class WorkAndDataCenterIdHandler implements DisposableBean {
      */
     private static final int RENEW_FAILURE_ALERT_THRESHOLD = 3;
 
-    private static final String SNOWFLAKE_WORK_ID_KEY = "snowflake_work_id";
-    private static final String SNOWFLAKE_DATA_CENTER_ID_KEY = "snowflake_data_center_id";
-
-    public final List<String> keys = Arrays.asList(SNOWFLAKE_WORK_ID_KEY, SNOWFLAKE_DATA_CENTER_ID_KEY);
-
     private final StringRedisTemplate stringRedisTemplate;
     private final String instanceId;
 
     private DefaultRedisScript<Long> assignScript;
     private DefaultRedisScript<Long> renewScript;
     private DefaultRedisScript<Long> releaseScript;
-    private DefaultRedisScript<String> legacyScript;
 
     private volatile int assignedSlot = -1;
 
@@ -95,28 +85,32 @@ public class WorkAndDataCenterIdHandler implements DisposableBean {
                     new ClassPathResource("lua/snowflakeLeaseRelease.lua")));
             releaseScript.setResultType(Long.class);
 
-            legacyScript = new DefaultRedisScript<>();
-            legacyScript.setScriptSource(new ResourceScriptSource(
-                    new ClassPathResource("lua/workAndDataCenterId.lua")));
-            legacyScript.setResultType(String.class);
         } catch (Exception e) {
-            log.error("Failed to init snowflake redis scripts", e);
+            // 脚本加载失败以前只记日志 → assignScript 为 null → 静默走另一套分配算法。
+            // "脚本没加载成功"绝不能降级成"换一套 ID 分配"，直接失败。
+            throw new IllegalStateException("Failed to init snowflake redis scripts", e);
         }
     }
 
     /**
      * 获取 WorkId 与 DataCenterId。
      * <p>
-     * 优先采用租约机制分配 slot；若分配失败则回退至自增分配；
-     * 若 Redis 不可用则返回空对象由 SnowflakeIdGenerator 回退到 MAC+PID。
+     * <b>只走租约，失败即启动失败</b>。以前失败会回退到另一套 {@code snowflake_work_id} /
+     * {@code snowflake_data_center_id} 自增，那套完全不读 {@code snowflake:slots:lease}：
+     * 两个命名空间互不知情，实例 A 持 slot=5、实例 B 回退拿到 workId=5，
+     * 同毫秒同 sequence 就是重复 ID。宁可起不来，也不要带着可能碰撞的 workerId 发号。
      */
     public WorkDataCenterId getWorkAndDataCenterId() {
         WorkDataCenterId leaseResult = tryAssignLease();
         if (leaseResult != null && leaseResult.getWorkId() != null) {
             return leaseResult;
         }
-        log.warn("[snowflake-lease] Lease allocation unavailable, falling back to legacy auto-increment");
-        return getLegacyWorkAndDataCenterId();
+        if (assignScript == null) {
+            throw new IllegalStateException("[snowflake-lease] 租约脚本未加载，拒绝以可能碰撞的 workerId 启动 instanceId="
+                    + instanceId);
+        }
+        throw new IllegalStateException("[snowflake-lease] 无法获取 workerId 租约（Redis 不可用或槽位耗尽），"
+                + "拒绝启动以避免 ID 碰撞 instanceId=" + instanceId);
     }
 
     private WorkDataCenterId tryAssignLease() {
@@ -243,28 +237,6 @@ public class WorkAndDataCenterIdHandler implements DisposableBean {
 
     public String getInstanceId() {
         return instanceId;
-    }
-
-    private WorkDataCenterId getLegacyWorkAndDataCenterId() {
-        WorkDataCenterId workDataCenterId = new WorkDataCenterId();
-        if (legacyScript == null) {
-            return workDataCenterId;
-        }
-        try {
-            Object[] data = new String[2];
-            data[0] = String.valueOf(IdGeneratorConstant.MAX_WORKER_ID);
-            data[1] = String.valueOf(IdGeneratorConstant.MAX_DATA_CENTER_ID);
-            String result = stringRedisTemplate.execute(legacyScript, keys, data);
-            if (Objects.nonNull(result) && !result.isBlank()) {
-                WorkDataCenterId parsed = JSON.parseObject(result, WorkDataCenterId.class);
-                if (Objects.nonNull(parsed)) {
-                    workDataCenterId = parsed;
-                }
-            }
-        } catch (Exception e) {
-            log.error("getLegacyWorkAndDataCenterId error", e);
-        }
-        return workDataCenterId;
     }
 
     @Override

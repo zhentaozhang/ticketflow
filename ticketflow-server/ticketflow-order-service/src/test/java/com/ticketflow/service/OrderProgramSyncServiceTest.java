@@ -8,9 +8,12 @@ import com.ticketflow.service.domain.OrderProgramSyncRecord;
 import com.ticketflow.service.domain.ProgramSyncPayload;
 import com.ticketflow.dto.ProgramOperateDataDto;
 import com.ticketflow.dto.TicketCategoryCountDto;
+import com.ticketflow.entity.Order;
+import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.mapper.OrderProgramSyncMapper;
+import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.vo.SeatSellStatusVo;
@@ -35,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -55,11 +60,14 @@ class OrderProgramSyncServiceTest {
 
     private OrderProgramSyncService orderProgramSyncService;
     private OrderProgramSyncMapper orderProgramSyncMapper;
+    private OrderMapper orderMapper;
     private ProgramClient programClient;
     private RedisCache redisCache;
+    private OrderProgramCacheReverseService orderProgramCacheReverseService;
     private SimpleMeterRegistry meterRegistry;
 
     private static final Long ORDER_NUMBER = 1001L;
+    private static final Long USER_ID = 1L;
     private static final Long IDENTIFIER_ID = 99L;
     private static final Long PROGRAM_ID = 10L;
     private static final Long TICKET_CATEGORY_ID = 200L;
@@ -80,17 +88,21 @@ class OrderProgramSyncServiceTest {
     @BeforeEach
     void setUp() {
         orderProgramSyncMapper = mock(OrderProgramSyncMapper.class);
+        orderMapper = mock(OrderMapper.class);
         programClient = mock(ProgramClient.class);
         redisCache = mock(RedisCache.class);
+        orderProgramCacheReverseService = mock(OrderProgramCacheReverseService.class);
         meterRegistry = new SimpleMeterRegistry();
-        orderProgramSyncService = new OrderProgramSyncService(orderProgramSyncMapper, programClient, redisCache,
-                meterRegistry);
+        // 单测里没有事务管理器，用直通实现（有事务时执行、无事务时也执行）——
+        // outbox 单表之后每条收尾只有一条 UPDATE，不再需要事务模板。
+        orderProgramSyncService = new OrderProgramSyncService(orderProgramSyncMapper, orderMapper, programClient, redisCache,
+                orderProgramCacheReverseService, meterRegistry);
     }
 
     private ProgramSyncPayload buildPayload(Integer sellStatus) {
         Map<Long, List<Long>> seatMap = new HashMap<>();
         seatMap.put(TICKET_CATEGORY_ID, List.of(SEAT_ID));
-        return ProgramSyncPayload.of(PROGRAM_ID, ORDER_NUMBER, IDENTIFIER_ID, sellStatus,
+        return ProgramSyncPayload.of(PROGRAM_ID, ORDER_NUMBER, USER_ID, IDENTIFIER_ID, sellStatus,
                 ProgramOrderVersion.V2_VERSION.getValue(), seatMap);
     }
 
@@ -98,16 +110,21 @@ class OrderProgramSyncServiceTest {
      * 把 Redis 置成"已收敛"：LOCK 区没有该座位，目标区有该座位且状态正确。
      */
     private void stubRedisConverged(Integer sellStatus) {
-        when(redisCache.getForHash(any(RedisKeyBuild.class), anyString(), eq(SeatVo.class))).thenAnswer(invocation -> {
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class))).thenAnswer(invocation -> {
             RedisKeyBuild redisKeyBuild = invocation.getArgument(0);
-            String hashKey = invocation.getArgument(1);
-            if (redisKeyBuild.getRelKey().contains("lock_resolution_hash")) {
-                return null;
+            List<String> hashKeys = invocation.getArgument(1);
+            Map<String, SeatVo> result = new HashMap<>();
+            for (String hashKey : hashKeys) {
+                if (!redisKeyBuild.getRelKey().contains("lock_resolution_hash")) {
+                    SeatVo seatVo = new SeatVo();
+                    seatVo.setId(Long.valueOf(hashKey));
+                    seatVo.setSellStatus(sellStatus);
+                    result.put(hashKey, seatVo);
+                }
             }
-            SeatVo seatVo = new SeatVo();
-            seatVo.setId(Long.valueOf(hashKey));
-            seatVo.setSellStatus(sellStatus);
-            return seatVo;
+            return result;
         });
     }
 
@@ -115,8 +132,17 @@ class OrderProgramSyncServiceTest {
      * 把 Redis 置成"未收敛"：座位还留在 LOCK 区（Lua 的 HDEL 没生效）。
      */
     private void stubRedisNotConverged() {
-        when(redisCache.getForHash(any(RedisKeyBuild.class), anyString(), eq(SeatVo.class)))
-                .thenReturn(new SeatVo());
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
+                .thenAnswer(invocation -> {
+                    List<String> hashKeys = invocation.getArgument(1);
+                    Map<String, SeatVo> result = new HashMap<>();
+                    for (String hashKey : hashKeys) {
+                        result.put(hashKey, new SeatVo());
+                    }
+                    return result;
+                });
     }
 
     private OrderProgramSyncRecord buildRecord(int attempts, String payloadJson) {
@@ -161,6 +187,138 @@ class OrderProgramSyncServiceTest {
         verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
         assertEquals(1.0,
                 meterRegistry.counter("ticketflow_order_program_sync_total", "result", "not_converged").count());
+    }
+
+    /**
+     * owner 已被清掉（过期）但锁区还有座位：不能当成「被别人占了」。
+     * <p>
+     * owner hash 是节目级共享结构、自己也会过期；把它当成「别人占了」会让本单的锁座永久留在锁定区，
+     * 而 DB 又被标记已同步 —— 正是压测里「关单后锁座不收敛」的复现路径。这里必须继续重试。
+     */
+    @Test
+    void 锁区有座位但owner已过期时按未收敛继续重试() {
+        // owner 全空
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> new HashMap<>());
+        // 锁区仍有该座位（Lua 的 HDEL 没生效或缓存未重建）
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
+                .thenAnswer(invocation -> {
+                    RedisKeyBuild key = invocation.getArgument(0);
+                    List<String> hashKeys = invocation.getArgument(1);
+                    Map<String, SeatVo> result = new HashMap<>();
+                    if (key.getRelKey().contains("lock_resolution_hash")) {
+                        for (String hashKey : hashKeys) {
+                            result.put(hashKey, new SeatVo());
+                        }
+                    }
+                    return result;
+                });
+
+        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
+
+        verify(orderProgramSyncMapper, never()).markDone(any());
+        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+    }
+
+    /**
+     * owner 明确指向另一笔订单、锁区还有座位：取消后座位被别人买走，属正常结果。
+     * <p>
+     * 这种情况下反向同步永远不可能成功，必须直接收尾（markDone），不能按未收敛无限重试到死信。
+     */
+    @Test
+    void 锁区座位属于其它订单时按无需同步收尾() {
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> {
+                    List<String> hashKeys = invocation.getArgument(1);
+                    Map<String, String> result = new HashMap<>();
+                    for (String hashKey : hashKeys) {
+                        // 明确是另一笔订单
+                        result.put(hashKey, String.valueOf(ORDER_NUMBER + 7));
+                    }
+                    return result;
+                });
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
+                .thenAnswer(invocation -> {
+                    RedisKeyBuild key = invocation.getArgument(0);
+                    List<String> hashKeys = invocation.getArgument(1);
+                    Map<String, SeatVo> result = new HashMap<>();
+                    if (key.getRelKey().contains("lock_resolution_hash")) {
+                        for (String hashKey : hashKeys) {
+                            result.put(hashKey, new SeatVo());
+                        }
+                    }
+                    return result;
+                });
+
+        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
+
+        verify(orderProgramSyncMapper).markDone(ORDER_NUMBER);
+        verify(orderProgramSyncMapper, never()).markRetry(any(), any(), any(), any());
+        assertEquals(1.0,
+                meterRegistry.counter("ticketflow_order_program_sync_total", "result", "occupied").count());
+    }
+
+    @Test
+    void flushAfterCommit退款座位仍在已售区时按退款重放且不推数据库() {
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class))).thenAnswer(invocation -> {
+            RedisKeyBuild key = invocation.getArgument(0);
+            List<String> hashKeys = invocation.getArgument(1);
+            Map<String, SeatVo> result = new HashMap<>();
+            if (key.getRelKey().contains("seat_sold_resolution_hash")) {
+                for (String hashKey : hashKeys) {
+                    SeatVo soldSeat = new SeatVo();
+                    soldSeat.setId(SEAT_ID);
+                    soldSeat.setSellStatus(SellStatus.SOLD.getCode());
+                    result.put(hashKey, soldSeat);
+                }
+            }
+            return result;
+        });
+        ProgramSyncPayload payload = buildPayload(SellStatus.NO_SOLD.getCode());
+        payload.setOrderStatus(com.ticketflow.enums.OrderStatus.REFUND.getCode());
+
+        orderProgramSyncService.flushAfterCommit(payload);
+
+        verify(orderProgramCacheReverseService).syncProgramCache(
+                eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(com.ticketflow.enums.OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
+        verify(programClient, never()).operateProgramData(any());
+        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+    }
+
+    @Test
+    void flushAfterCommit旧退款payload通过订单状态识别退款() {
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
+                .thenAnswer(invocation -> new HashMap<>());
+        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
+                .thenAnswer(invocation -> {
+                    RedisKeyBuild key = invocation.getArgument(0);
+                    List<String> hashKeys = invocation.getArgument(1);
+                    Map<String, SeatVo> result = new HashMap<>();
+                    if (key.getRelKey().contains("seat_sold_resolution_hash")) {
+                        for (String hashKey : hashKeys) {
+                            SeatVo soldSeat = new SeatVo();
+                            soldSeat.setId(SEAT_ID);
+                            soldSeat.setSellStatus(SellStatus.SOLD.getCode());
+                            result.put(hashKey, soldSeat);
+                        }
+                    }
+                    return result;
+                });
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER);
+        order.setOrderStatus(OrderStatus.REFUND.getCode());
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        ProgramSyncPayload payload = buildPayload(SellStatus.NO_SOLD.getCode());
+        payload.setOrderStatus(null);
+
+        orderProgramSyncService.flushAfterCommit(payload);
+
+        verify(orderProgramCacheReverseService).syncProgramCache(
+                eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+                eq(OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
 
     @Test
@@ -306,12 +464,12 @@ class OrderProgramSyncServiceTest {
     }
 
     @Test
-    void buildProgramOperateDataDto使用订单标识作为节目服务幂等键() {
+    void buildProgramOperateDataDto使用真实订单号作为锁座归属键() {
         ProgramOperateDataDto dto = OrderProgramSyncService.buildProgramOperateDataDto(
                 buildPayload(SellStatus.SOLD.getCode()));
 
         assertEquals(PROGRAM_ID, dto.getProgramId());
-        assertEquals(IDENTIFIER_ID, dto.getOrderNumber());
+        assertEquals(ORDER_NUMBER, dto.getOrderNumber());
         assertEquals(SellStatus.SOLD.getCode(), dto.getSellStatus());
         assertEquals(ProgramOrderVersion.V2_VERSION.getValue(), dto.getOrderVersion());
         assertEquals(List.of(SEAT_ID), dto.getSeatIdList());

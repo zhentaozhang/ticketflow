@@ -16,7 +16,9 @@ import static com.ticketflow.constant.Constant.PREFIX_DISTINCTION_NAME;
  * 关键方法：
  * getPrefixDistinctionName() — 读取 prefix.distinction.name，
  * 用于 Feign 服务名和 Kafka Topic 的命名空间隔离
- * getBean()                  — 按类型/名称获取 Bean
+ * <p>
+ * 不提供 getBean：全仓没有调用方，而它是让"任意静态代码拿到任意 Bean"的后门，
+ * 与本类"不提供 public setter"的理由完全一致。需要 Bean 就用依赖注入。
  * <p>
  * 为什么不提供 public setter：持有者只允许容器自己写入（initialize 回调）。
  * 对外暴露 setter 等于允许任意代码在运行期把全局容器换掉，且这个字段是静态可变的，
@@ -57,11 +59,4 @@ public class SpringUtil implements ApplicationContextInitializer<ConfigurableApp
         return environment.getProperty(PREFIX_DISTINCTION_NAME, DEFAULT_PREFIX_DISTINCTION_NAME);
     }
 
-    public static <T> T getBean(Class<T> requiredType) {
-        return configurableApplicationContext.getBean(requiredType);
-    }
-
-    public static <T> T getBean(String name, Class<T> requiredType) {
-        return configurableApplicationContext.getBean(name, requiredType);
-    }
 }

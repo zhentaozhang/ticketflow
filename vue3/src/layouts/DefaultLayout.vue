@@ -58,57 +58,61 @@ onUnmounted(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--tf-bg);
+  background: var(--tf-paper);
 
   &__main {
     flex: 1;
-    /* 内容区自己撑满剩余高度：页面不再需要写 100vh，
-       否则在 Header 之外再加一屏会发生溢出滚动。 */
     min-height: 0;
   }
 }
 
-/* 全局悬浮 Dock */
 .global-dock {
   position: fixed;
   right: 24px;
-  bottom: 40px;
-  z-index: 999;
+  bottom: 36px;
+  z-index: var(--tf-z-dock);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .dock-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid var(--tf-border);
-  background: var(--tf-surface);
-  color: var(--tf-text-secondary);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--tf-radius-sm);
+  border: 1px solid var(--tf-line-strong);
+  background: var(--tf-paper-raised);
+  color: var(--tf-ink);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--tf-shadow-md);
-  transition: all 0.25s;
+  box-shadow: var(--tf-shadow-1);
+  transition: background-color var(--tf-dur-base) var(--tf-ease),
+    color var(--tf-dur-base) var(--tf-ease),
+    border-color var(--tf-dur-base) var(--tf-ease),
+    transform var(--tf-dur-base) var(--tf-ease);
 
   &:hover {
-    background: var(--tf-primary);
-    color: var(--tf-on-primary);
-    border-color: var(--tf-primary);
+    background: var(--tf-ink);
+    color: var(--tf-on-ink);
+    border-color: var(--tf-ink);
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(var(--brand-color-rgb), 0.3);
+  }
+
+  &:active {
+    transform: translateY(0);
   }
 }
 
 .dock-fade-enter-active,
 .dock-fade-leave-active {
-  transition: opacity 0.3s, transform 0.3s;
+  transition: opacity var(--tf-dur-slow) var(--tf-ease),
+    transform var(--tf-dur-slow) var(--tf-ease);
 }
 .dock-fade-enter-from,
 .dock-fade-leave-to {
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(12px);
 }
 </style>

@@ -83,42 +83,38 @@ async function loginOut(): Promise<void> {
 }
 
 .tf-header__avatar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  height: 34px;
   cursor: pointer;
-  padding: 5px 10px;
-  border-radius: var(--tf-radius-full);
-  border: 1px solid var(--tf-border);
+  padding: 0 10px 0 4px;
+  border-radius: var(--tf-radius-sm);
+  border: 1px solid var(--tf-line);
   background: transparent;
   font: inherit;
-  color: inherit;
-  transition: border-color var(--tf-duration) var(--tf-ease),
-    background-color var(--tf-duration) var(--tf-ease);
+  color: var(--tf-ink);
+  transition: border-color var(--tf-dur-fast) var(--tf-ease),
+    background-color var(--tf-dur-fast) var(--tf-ease);
 
   &:hover {
-    border-color: var(--tf-primary);
-    background: var(--tf-primary-light);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tf-primary);
-    outline-offset: 2px;
+    border-color: var(--tf-line-strong);
+    background: var(--tf-paper-sunken);
   }
 
   &-img {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--tf-radius-xs);
     object-fit: cover;
-    border: 1px solid var(--tf-border);
+    border: 1px solid var(--tf-line);
   }
 }
 
 .tf-header__username {
-  font-size: 14px;
+  font-size: var(--tf-text-caption);
   font-weight: 500;
-  color: var(--tf-text-primary);
+  color: var(--tf-ink);
   max-width: 80px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -128,35 +124,47 @@ async function loginOut(): Promise<void> {
 .tf-header__auth-btns {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tf-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 7px 20px;
-  border-radius: var(--tf-radius-full);
-  transition: all 0.2s;
+  font-size: var(--tf-text-caption);
+  font-weight: 500;
+  padding: 0 14px;
+  border-radius: var(--tf-radius-sm);
+  transition: background-color var(--tf-dur-fast) var(--tf-ease),
+    border-color var(--tf-dur-fast) var(--tf-ease),
+    color var(--tf-dur-fast) var(--tf-ease);
+
+  &:active {
+    transform: translateY(1px);
+  }
 
   &--login {
-    color: var(--tf-primary-text);
-    border: 1.5px solid var(--tf-primary);
+    color: var(--tf-ink-2);
+    border: 1px solid var(--tf-line);
     background: transparent;
 
     &:hover {
-      background: var(--tf-primary-light);
+      background: var(--tf-paper-sunken);
+      border-color: var(--tf-line-strong);
+      color: var(--tf-ink);
     }
   }
 
   &--register {
-    background: var(--tf-primary-strong);
-    color: var(--tf-on-primary);
-    border: 1.5px solid var(--tf-primary-strong);
+    background: var(--tf-ink);
+    color: var(--tf-on-ink);
+    border: 1px solid var(--tf-ink);
 
     &:hover {
-      background: var(--tf-primary-hover);
-      border-color: var(--tf-primary-hover);
+      opacity: 0.88;
+      color: var(--tf-on-ink);
     }
   }
 }
@@ -173,51 +181,66 @@ async function loginOut(): Promise<void> {
       align-items: center;
       gap: 8px;
       width: 100%;
-      padding: 9px 12px;
+      padding: 8px 10px;
       border: 0;
       border-radius: var(--tf-radius-sm);
       background: transparent;
       font: inherit;
-      font-size: 13px;
+      font-size: var(--tf-text-caption);
       text-align: left;
-      color: var(--tf-text-primary);
+      color: var(--tf-ink);
       text-decoration: none;
       cursor: pointer;
-      transition: background-color var(--tf-duration-fast) var(--tf-ease),
-        color var(--tf-duration-fast) var(--tf-ease);
+      transition: background-color var(--tf-dur-fast) var(--tf-ease),
+        color var(--tf-dur-fast) var(--tf-ease);
 
       &:hover {
-        background: var(--tf-primary-light);
-        color: var(--tf-primary-text);
+        background: var(--tf-paper-sunken);
+        color: var(--tf-ink);
+      }
+    }
+
+    .tf-user-menu__logout {
+      color: var(--tf-stamp-text);
+
+      &:hover {
+        background: var(--tf-stamp-soft);
+        color: var(--tf-stamp-text);
       }
     }
   }
 
   li:last-child {
-    border-top: 1px solid var(--tf-border);
+    border-top: 1px solid var(--tf-line);
     margin-top: 4px;
     padding-top: 4px;
   }
-
-  &__logout {
-    color: var(--tf-danger);
-
-    &:hover {
-      background: var(--tf-surface-sunken);
-      color: var(--tf-danger);
-    }
-  }
-}
-
-:deep(.tf-user-popover) {
-  padding: 6px !important;
 }
 
 @media (max-width: 767px) {
-  /* 只隐藏昵称；「登录」按钮必须保留 —— 原来连它一起隐藏，
-     未登录用户在手机上只能看到「注册」，没有登录入口。 */
   .tf-header__username {
     display: none;
+  }
+
+  .tf-header__auth-btns {
+    gap: 6px;
+  }
+
+  .tf-auth-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: var(--tf-text-micro);
+  }
+
+  .tf-header__avatar {
+    height: 32px;
+    padding: 0 6px 0 4px;
+    gap: 4px;
+
+    &-img {
+      width: 22px;
+      height: 22px;
+    }
   }
 }
 </style>

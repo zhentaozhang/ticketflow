@@ -1,36 +1,61 @@
 package com.ticketflow.enums;
 
 /**
- * 对账状态枚举。定义订单与支付系统的对账结果状态。
- * 取值: 未对账 → 对账完成(有问题/无问题) → 问题已处理
+ * 对账状态枚举。定义订单/流水与支付系统的对账结果状态。
+ * 取值: 未对账(1) → 对账完成无问题(2) / 对账完成有问题(4) → 问题已处理完毕(3)
+ * <p>
+ * <b>为什么「有问题」是 4 而不是 -1</b>：这一列落库到
+ * {@code d_order.reconciliation_status}、{@code d_order.pay_reconciliation_status}、
+ * {@code d_order_ticket_user_record.reconciliation_status} 以及 customize 的消息表，
+ * 其中多处带索引（如 {@code d_order_pay_reconcile_IDX}、{@code idx_order_ticket_user_record_order_reconcile}、
+ * {@code d_message_producer_record_retry_IDX}）。负数在 MySQL 索引范围扫描、跨语言序列化与
+ * 「取默认值/未赋值」的判断里都是坑：{@code -1} 与「字段缺失」在某些下游语言里无法区分。
+ * <p>
+ * <b>为什么是 4 不是 0</b>：{@code 0} 是 Java {@code Integer} 之外的 int 默认值语义来源，
+ * 而这一列在甘特图/报表里大量「按数值升序」展示。保留 1/2/3 的既有相对顺序，
+ * 把「有问题」追加到 4，可以做到：存量 1/2/3 的行**无需迁移**，只有 -1 的行需要改写。
+ * <p>
+ * 4 这个取值只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}、{@code ticketflow_customize.sql}），
+ * 当前库没有存量 -1 的行需要改写。
+ * 取值语义与顺序无关，判断一律走 {@link #getRc(Integer)} 或枚举常量，不要写数字。
  */
 public enum ReconciliationStatus {
     /**
      * 对账状态
      * */
     RECONCILIATION_NO(1, "未对账"),
-    RECONCILIATION_FAIL(-1,"对账完成有问题"),
-    RECONCILIATION_SUCCESS(2,"对账完成没有问题"),
-    RECONCILIATION_FINISH(3,"对账有问题处理完毕");
-    
-    private Integer code;
-    
-    private String msg = "";
-    
+    RECONCILIATION_SUCCESS(2, "对账完成没有问题"),
+    RECONCILIATION_FINISH(3, "对账有问题处理完毕"),
+    RECONCILIATION_FAIL(4, "对账完成有问题");
+
+    private final Integer code;
+
+    private final String msg;
+
     ReconciliationStatus(Integer code, String msg) {
         this.code = code;
         this.msg = msg;
     }
-    
+
     public Integer getCode() {
         return this.code;
     }
-    
+
     public String getMsg() {
         return this.msg == null ? "" : this.msg;
     }
-    
+
+    /**
+     * 是否为「需要人工关注」的对账结果（对账发现有差异，且尚未处理完毕）。
+     */
+    public boolean needsAttention() {
+        return this == RECONCILIATION_FAIL;
+    }
+
     public static String getMsg(Integer code) {
+        if (code == null) {
+            return "";
+        }
         for (ReconciliationStatus re : ReconciliationStatus.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re.msg;
@@ -38,8 +63,11 @@ public enum ReconciliationStatus {
         }
         return "";
     }
-    
+
     public static ReconciliationStatus getRc(Integer code) {
+        if (code == null) {
+            return null;
+        }
         for (ReconciliationStatus re : ReconciliationStatus.values()) {
             if (re.code.intValue() == code.intValue()) {
                 return re;

@@ -165,65 +165,58 @@ async function submit(): Promise<void> {
 </script>
 
 <style scoped lang="scss">
-/* 原 calc(100vh - 280px) 里的 280 是手估的 Header + Footer 高度，
-   实际随内容变化，页面要么留白过多要么被 Footer 压住。高度交给布局。 */
 .buy-ticket-user-page {
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 40px 20px 60px;
+  padding: 48px 20px 72px;
 }
 
 .buy-card {
-  width: min(480px, 100%);
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-md);
-  overflow: hidden;
+  width: min(500px, 100%);
 }
 
 .buy-card__header {
-  padding: 24px 28px 18px;
-  border-bottom: 1px solid var(--tf-border);
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--tf-line-strong);
+  margin-bottom: 24px;
 }
 
 .buy-card__title {
   margin: 0 0 6px;
-  font-size: 19px;
-  font-weight: 700;
-  color: var(--tf-text-primary);
+  font-family: var(--tf-font-display);
+  font-size: var(--tf-text-section);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--tf-ink);
 }
 
 .buy-card__tip {
-  font-size: 12px;
-  color: var(--tf-text-secondary);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
 }
 
 .buy-card__body {
-  padding: 24px 28px 28px;
+  padding: 0;
 }
 
 .agreement-tip {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--tf-text-secondary);
-  margin: 4px 0 20px;
+  font-size: var(--tf-text-micro);
+  color: var(--tf-ink-3);
+  margin: 8px 0 24px;
 
   .icon {
-    color: var(--tf-warning);
+    color: var(--tf-ink-2);
   }
 
   .link {
-    color: var(--tf-primary);
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
+    color: var(--tf-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
@@ -243,14 +236,6 @@ async function submit(): Promise<void> {
 @media (max-width: 767px) {
   .buy-ticket-user-page {
     padding: 24px 16px 40px;
-  }
-
-  .buy-card__header {
-    padding: 20px 20px 16px;
-  }
-
-  .buy-card__body {
-    padding: 20px;
   }
 }
 </style>

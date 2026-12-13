@@ -49,6 +49,26 @@ rules:
           complex:
             shardingColumns: order_number, user_id
             shardingAlgorithmName: table-order-complex
+      d_order_refund_apply:
+        actualDataNodes: ds_$->{0..1}.d_order_refund_apply_$->{0..7}
+        databaseStrategy:
+          complex:
+            shardingColumns: order_number, user_id
+            shardingAlgorithmName: database-order-complex
+        tableStrategy:
+          complex:
+            shardingColumns: order_number, user_id
+            shardingAlgorithmName: table-order-complex
+      d_ticket:
+        actualDataNodes: ds_$->{0..1}.d_ticket_$->{0..7}
+        databaseStrategy:
+          complex:
+            shardingColumns: order_number, user_id
+            shardingAlgorithmName: database-order-complex
+        tableStrategy:
+          complex:
+            shardingColumns: order_number, user_id
+            shardingAlgorithmName: table-order-complex
       d_order_program:
         actualDataNodes: ds_$->{0..1}.d_order_program_$->{0..1}
         databaseStrategy:
@@ -60,9 +80,19 @@ rules:
           complex:
             shardingColumns: order_number
             shardingAlgorithmName: table-order-complex-2t
+      d_order_program_sync:
+        actualDataNodes: ds_$->{0..1}.d_order_program_sync_$->{0..1}
+        databaseStrategy:
+          complex:
+            shardingColumns: order_number
+            shardingAlgorithmName: database-order-complex
+        tableStrategy:
+          complex:
+            shardingColumns: order_number
+            shardingAlgorithmName: table-order-complex-2t
     bindingTables:
-      - d_order, d_order_ticket_user, d_order_ticket_user_record
-      - d_order_program
+      - d_order, d_order_ticket_user, d_order_ticket_user_record, d_order_refund_apply, d_ticket
+      - d_order_program, d_order_program_sync
     broadcastTables:
       - undo_log
     shardingAlgorithms:

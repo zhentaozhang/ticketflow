@@ -9,21 +9,23 @@
         <el-skeleton v-if="loading" :rows="3" animated />
 
         <template v-else-if="orderDetailData">
-          <div class="order-summary">
-            <div class="order-summary__title">{{ orderDetailData.programTitle }}</div>
-            <div class="order-summary__price">￥{{ orderDetailData.orderPrice }}</div>
-            <div class="order-summary__no">订单编号：{{ orderNumber }}</div>
-          </div>
+          <TfTicketStub eyebrow="PAYMENT RECEIPT · 订单支付" :code="orderNumber">
+            <div class="order-summary__title tf-display">{{ orderDetailData.programTitle }}</div>
+            <template #footer>
+              <div class="order-summary__price-row">
+                <span class="tf-label">AMOUNT DUE</span>
+                <span class="order-summary__price tf-mono">¥{{ orderDetailData.orderPrice }}</span>
+              </div>
+            </template>
+          </TfTicketStub>
 
           <div class="channel-card">
             <img :src="pay" alt="Alipay" class="channel-card__logo" />
             <div class="channel-card__info">
               <div class="channel-card__name">支付宝安全支付</div>
-              <div class="channel-card__tip">支持支付宝 APP / 网页一键快捷支付</div>
+              <div class="channel-card__tip">支持支付宝 APP / 网页一键快捷支付 · 当前仅支持支付宝</div>
             </div>
           </div>
-          <!-- 渠道写死为支付宝，用标签说明而不是渲染一个可交互但无实际作用的控件 -->
-          <el-tag type="info" effect="plain" class="channel-tip">当前仅支持支付宝支付</el-tag>
 
           <el-button
             type="primary"
@@ -68,6 +70,7 @@ import type { OrderDetailVo } from '@/types/api'
 import { toast } from '@/utils/toast'
 import { ArrowLeft, Loading } from '@element-plus/icons-vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
+import TfTicketStub from '@/components/ui/TfTicketStub.vue'
 import { isSuccessResponse } from '@/utils/response'
 
 /** 支付后状态确认：3 秒一次，最多查 10 分钟（超过就认为用户已离开，不再打扰） */
@@ -246,83 +249,76 @@ function stopPayCheck(): void {
 
 <style scoped lang="scss">
 .pay-method-page {
-  background: var(--tf-bg);
+  background: var(--tf-paper);
   display: flex;
   justify-content: center;
-  align-items: center;
-  padding: 60px 20px;
+  align-items: flex-start;
+  padding: 56px 20px 80px;
   box-sizing: border-box;
 }
 
 .pay-card {
-  width: min(520px, 100%);
-  background: var(--tf-surface);
-  border-radius: var(--tf-radius-lg);
-  border: 1px solid var(--tf-border);
-  box-shadow: var(--tf-shadow-md);
-  overflow: hidden;
+  width: min(560px, 100%);
 
   &__header {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px 24px;
-    border-bottom: 1px solid var(--tf-border);
+    gap: 14px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--tf-line-strong);
+    margin-bottom: 28px;
   }
 
   &__title {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--tf-text-primary);
+    font-family: var(--tf-font-display);
+    font-size: var(--tf-text-section);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--tf-ink);
   }
 
   &__body {
-    padding: 32px;
     display: flex;
     flex-direction: column;
     gap: 24px;
   }
 }
 
-.order-summary {
-  background: var(--tf-bg);
-  padding: 20px;
-  border-radius: var(--tf-radius-md);
-  border: 1px solid var(--tf-border);
-  text-align: center;
+.order-summary__title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--tf-ink);
+  line-height: 1.35;
+}
 
-  &__title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--tf-text-primary);
-    margin-bottom: 8px;
-  }
+.order-summary__price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
 
-  &__price {
-    font-size: 32px;
-    font-weight: 700;
-    color: var(--tf-primary);
-  }
-
-  &__no {
-    margin-top: 8px;
-    font-size: 13px;
-    color: var(--tf-text-secondary);
-  }
+.order-summary__price {
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--tf-stamp-text);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .channel-card {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border: 2px solid var(--tf-primary);
-  border-radius: var(--tf-radius-md);
-  background: var(--tf-primary-light);
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--tf-line-strong);
+  border-left: 2px solid var(--tf-ink);
+  border-radius: var(--tf-radius-sm);
+  background: var(--tf-paper-sunken);
 
   &__logo {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     object-fit: contain;
   }
 
@@ -333,27 +329,23 @@ function stopPayCheck(): void {
   }
 
   &__name {
-    font-size: 15px;
+    font-size: var(--tf-text-body);
     font-weight: 600;
-    color: var(--tf-text-primary);
+    color: var(--tf-ink);
   }
 
   &__tip {
-    font-size: 12px;
-    color: var(--tf-text-secondary);
+    font-size: var(--tf-text-micro);
+    color: var(--tf-ink-3);
   }
-}
-
-.channel-tip {
-  align-self: flex-start;
 }
 
 .pay-submit-btn {
   width: 100%;
-  height: 48px;
-  font-size: 16px;
-  font-weight: 600;
-  border-radius: var(--tf-radius-full);
+  height: 44px;
+  font-size: var(--tf-text-body);
+  font-weight: 500;
+  border-radius: var(--tf-radius-sm);
 }
 
 .pay-check-tip {
@@ -361,7 +353,7 @@ function stopPayCheck(): void {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 13px;
-  color: var(--tf-text-secondary);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-3);
 }
 </style>

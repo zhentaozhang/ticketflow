@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -101,6 +102,12 @@ public interface RedisCache {
      * @param keys key集合
      */
     void del(Collection<RedisKeyBuild> keys);
+
+    /**
+     * 异步删除 key（Redis UNLINK）。用于座位三区等大 Hash，
+     * 避免 DEL 在大 key 上同步释放内存阻塞 Redis。
+     */
+    void unlink(Collection<RedisKeyBuild> keys);
 
     /**
      * 设置缓存
@@ -234,6 +241,22 @@ public interface RedisCache {
      */
     <T> List<T> multiGetForHash(RedisKeyBuild redisKeyBuild, List<String> hashKeys, Class<T> clazz);
 
+    /**
+     * 批量读取 Hash，保留每个 field 对应的 null 占位。
+     * <p>
+     * {@link #multiGetForHash(RedisKeyBuild, List, Class)} 会过滤 null，调用方无法判断
+     * “座位不存在”和“返回列表被截断”；需要逐座位判断锁定/目标区的场景必须用本方法。
+     *
+     * @param redisKeyBuild key
+     * @param hashKeys      需要读取的 field 列表
+     * @param clazz         值类型
+     * @param <T>           泛型
+     * @return field -> value；field 不存在时 value 为 null
+     */
+    <T> Map<String, T> multiGetForHashWithNulls(RedisKeyBuild redisKeyBuild,
+                                                 List<String> hashKeys,
+                                                 Class<T> clazz);
+
 
     /**
      * 谨慎使用！
@@ -279,6 +302,12 @@ public interface RedisCache {
     Long leftPushForList(RedisKeyBuild redisKeyBuild, Object value);
 
     /**
+     * List 从右边放入元素。配合 {@code range(0, n)} 使用可形成 FIFO 补偿队列，
+     * 避免高频写入时老记录长期排在队尾得不到处理。
+     */
+    Long rightPushForList(RedisKeyBuild redisKeyBuild, Object value);
+
+    /**
      * 获取列表指定范围内的元素
      *
      * @param redisKeyBuild 缓存key
@@ -310,6 +339,23 @@ public interface RedisCache {
     Long removeForList(RedisKeyBuild redisKeyBuild, Object value, long count);
 
     /**
+     * 给 key 设置过期时间。用于补偿队列等临时结构，避免长期积压后无限占用 Redis 内存。
+     */
+    void expire(RedisKeyBuild redisKeyBuild, long ttl, TimeUnit timeUnit);
+
+    /**
+     * 读取 key 的剩余存活时间（秒）。
+     * <p>
+     * 返回值语义与 Redis TTL 命令一致：{@code -2} key 不存在，{@code -1} 存在但没有过期时间。
+     * 用途：判断「这个 key 是不是刚创建」——派生 Hash 的写点需要"新建时补 TTL，已有 TTL 一律不延长"，
+     * 否则每次写入都会把整段 Hash 的寿命重置成固定值，长周期演出的数据会提前过期。
+     *
+     * @param redisKeyBuild key
+     * @return 剩余秒数；-1 表示无过期时间；-2 表示 key 不存在
+     */
+    long ttlSeconds(RedisKeyBuild redisKeyBuild);
+
+    /**
      * 执行 Lua 脚本。
      * <p>
      * 调用方只需要「跑这段脚本、拿返回值」，不需要底层 RedisTemplate：
@@ -323,6 +369,30 @@ public interface RedisCache {
      * @return 脚本返回值
      */
     <T> T executeScript(RedisScript<T> script, List<String> keys, Object... args);
+
+    /**
+     * 原子自增并返回自增后的值（INCRBY）。key 不存在时从 0 开始。
+     * <p>
+     * 用于「失败次数」这类纯计数：比 list/set 更省内存，也比先读后写安全。
+     *
+     * @param redisKeyBuild key
+     * @param delta         增量
+     * @return 自增后的值
+     */
+    Long increment(RedisKeyBuild redisKeyBuild, long delta);
+
+    /**
+     * 分批扫描 Hash 的 field/value（HSCAN 游标，不阻塞 Redis）。
+     * <p>
+     * {@link #getAllMapForHash} 会把整个 Hash 拉进内存：对 {@code PROGRAM_RECORD} 这种
+     * 「单节目一 Hash、一单一个 field」的结构，热点节目在售期间能长到几十万 field。
+     * 需要逐条判断（而不是整体聚合）的场景必须用本方法。
+     *
+     * @param redisKeyBuild hash key
+     * @param count         每次游标迭代的建议条数
+     * @param consumer      逐条消费回调；返回 {@code false} 时停止扫描
+     */
+    void scanHash(RedisKeyBuild redisKeyBuild, long count, BiPredicate<String, String> consumer);
 
     /**
      * 按通配模式 SCAN key（用 SCAN 游标而非 KEYS，避免阻塞 Redis）。

@@ -32,6 +32,10 @@ public class ProgramOrderCreateParamCheckHandler extends AbstractProgramCheckHan
     protected void execute(final ProgramOrderCreateDto programOrderCreateDto) {
         List<SeatDto> seatDtoList = programOrderCreateDto.getSeatDtoList();
         List<Long> ticketUserIdList = programOrderCreateDto.getTicketUserIdList();
+        // 购票人列表是后面所有分支的前提：先判空再 stream，避免 @Valid 之前就抛 NPE（那是 500 而不是业务码）
+        if (CollectionUtil.isEmpty(ticketUserIdList)) {
+            throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
+        }
         Map<Long, List<Long>> ticketUserIdMap = 
                 ticketUserIdList.stream().collect(Collectors.groupingBy(ticketUserId -> ticketUserId));
         for (List<Long> value : ticketUserIdMap.values()) {
@@ -69,6 +73,12 @@ public class ProgramOrderCreateParamCheckHandler extends AbstractProgramCheckHan
             }
             if (programOrderCreateDto.getTicketCount() <= 0) {
                 throw new TicketFlowFrameException(BaseCode.TICKET_COUNT_ERROR);
+            }
+            // 自动匹配（不选座）同样必须保证「购票人数量 >= 票数」：
+            // 以前只在选座分支比对 size，自动匹配分支完全没约束，导致下游按 index 取购票人时
+            // 抛 IndexOutOfBoundsException —— 库存已扣、用户拿到 500、且没有任何业务码可归因。
+            if (ticketUserIdList.size() < programOrderCreateDto.getTicketCount()) {
+                throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
             }
         }
     }
