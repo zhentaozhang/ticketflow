@@ -83,15 +83,28 @@ public interface OrderProgramSyncMapper {
                  @Param("error") String error);
 
     /**
-     * 清理已成功且超过保留期的 outbox 行。
+     * 查出已成功且超过保留期的 outbox 订单号（分片安全两步删除的第一步）。
+     * <p>
+     * ShardingSphere 5.3.2 不支持 {@code DELETE ... LIMIT} 改写，
+     * 改为先 {@code SELECT order_number ... LIMIT} 再按分片键 {@code DELETE ... WHERE order_number IN (...)}。
+     */
+    @Select("SELECT order_number FROM d_order_program_sync "
+            + "WHERE sync_status = 2 AND edit_time < #{before} "
+            + "LIMIT #{limit}")
+    List<Long> selectSyncedOrderNumbersBefore(@Param("before") Date before, @Param("limit") int limit);
+
+    /**
+     * 按分片键批量物理删除已成功且超过保留期的 outbox 行（两步删除的第二步）。
      * <p>
      * 只删 {@code sync_status=2}：待同步与死信都还需要人工/定时任务处理，不能动。
      * 用原生 {@code DELETE} 而不是 MyBatis-Plus 的 deleteByIds，避免全局逻辑删除把行继续留在表里。
      */
-    @Delete("DELETE FROM d_order_program_sync "
-            + "WHERE sync_status = 2 AND edit_time < #{before} "
-            + "LIMIT #{limit}")
-    int deleteSyncedBefore(@Param("before") Date before, @Param("limit") int limit);
+    @Delete("<script>"
+            + "DELETE FROM d_order_program_sync "
+            + "WHERE sync_status = 2 AND order_number IN "
+            + "<foreach collection='orderNumbers' item='it' open='(' separator=',' close=')'>#{it}</foreach>"
+            + "</script>")
+    int deleteSyncedByOrderNumbers(@Param("orderNumbers") List<Long> orderNumbers);
 
     /**
      * 差异扫描：终态订单（已支付/已取消）却没有 outbox 登记行的 V2 订单。
