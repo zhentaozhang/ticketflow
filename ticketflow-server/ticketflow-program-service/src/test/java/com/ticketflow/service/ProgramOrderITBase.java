@@ -107,6 +107,9 @@ abstract class ProgramOrderITBase {
     protected static void prepareSchema(MySQLContainer mysql) throws Exception {
         List<String> scripts = List.of(
                 "1_ticketflow_cloud_create_database.sql",
+                // 种子脚本开头的 d_area 落在 ticketflow_base_data，该库的表结构必须先于种子创建，
+                // 否则 seed 会在 CREATE 之前执行 INSERT IGNORE 而报 "table doesn't exist"。
+                "ticketflow_base_data.sql",
                 "ticketflow_program_0.sql",
                 "ticketflow_program_1.sql",
                 // 字典 + 演示节目（programId=4 / ticketCategoryId=6,7），仓库只带这一份最小种子

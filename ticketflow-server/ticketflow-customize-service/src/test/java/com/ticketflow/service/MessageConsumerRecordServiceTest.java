@@ -17,8 +17,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -75,11 +77,13 @@ class MessageConsumerRecordServiceTest {
     }
 
     @Test
-    @DisplayName("按 messageId 取唯一一行，不再靠排序猜")
-    void selectByMessageIdDoesNotOrder() {
+    @DisplayName("messageId 为 null 时直接返回，不查库")
+    void selectByMessageIdReturnsNullForNullId() {
+        // 先断言 null 入参：这是唯一能在纯单测里验证的分支（返回 null 的偶然性 vs 真的不查库）
+        assertNull(service.selectByMessageId(null), "null 入参直接返回，不要发查询");
+        verifyNoInteractions(messageConsumerRecordMapper);
+        // 命中 miss 时同样返回 null，不能 NPE
         when(messageConsumerRecordMapper.selectOne(any())).thenReturn(null);
-
-        assertEquals(null, service.selectByMessageId(100L));
-        assertEquals(null, service.selectByMessageId(null), "null 入参直接返回，不要发查询");
+        assertNull(service.selectByMessageId(100L));
     }
 }

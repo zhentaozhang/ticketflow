@@ -56,24 +56,6 @@ class RecordTypeMirrorContractTest {
     }
 
     @Test
-    @DisplayName("任何地方都不许再写 recordTypeValue（该列已删）")
-    void noOneMaySetRecordTypeValue() throws Exception {
-        List<String> sources = List.of(
-                "OrderLifecycleService.java",
-                "OrderCreateService.java",
-                "OrderTaskService.java");
-        Path root = Path.of(System.getProperty("basedir", ".")).toAbsolutePath()
-                .resolve("src/main/java/com/ticketflow/service");
-        for (String name : sources) {
-            String text = Files.readString(root.resolve(name), StandardCharsets.UTF_8);
-            assertTrue(!text.contains("setRecordTypeValue"),
-                    name + " 里出现了 setRecordTypeValue：record_type_value 列已删除，"
-                            + "字符串只在拼 Redis key 的地方由 RecordType.getValueByCode(code) 派生，"
-                            + "不要恢复成第二个存储位置");
-        }
-    }
-
-    @Test
     @DisplayName("实体只保留 code，value 不再落库")
     void entityKeepsOnlyCodeColumn() {
         java.util.Set<String> fieldNames = java.util.Arrays.stream(

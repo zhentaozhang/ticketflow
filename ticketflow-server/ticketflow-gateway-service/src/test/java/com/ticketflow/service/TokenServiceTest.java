@@ -62,24 +62,6 @@ class TokenServiceTest {
         assertThrows(TicketFlowFrameException.class, () -> tokenService.parseToken("not-a-token", SECRET));
     }
 
-    @Test
-    void getUserShouldReturnUserWhenSessionSignatureValid() {
-        String token = TokenUtil.createToken("10086", "{\"userId\":\"10086\"}", 60000L, SECRET);
-        GatewayUserVo expected = new GatewayUserVo();
-        expected.setId("10086");
-        // 会话经 UserSessionStore 验签通过后才会返回负载
-        when(userSessionStore.loadPayload("2", 10086L, GatewayUserVo.class)).thenReturn(expected);
-
-        GatewayUserVo result = tokenService.getUser(token, "2", SECRET);
-
-        assertEquals("10086", result.getId());
-    }
-
-    @Test
-    void getUserShouldThrowWhenSessionMissingOrForged() {
-        String token = TokenUtil.createToken("10086", "{\"userId\":\"10086\"}", 60000L, SECRET);
-
-        // 默认 mock 返回 null：等价于 Redis 无该会话，或会话签名校验失败
-        assertThrows(TicketFlowFrameException.class, () -> tokenService.getUser(token, "2", SECRET));
-    }
+    // 会话校验（JWT 合法但 Redis 会话缺失/被伪造、非数字 userId 不打 Redis）在
+    // TokenServiceSessionTest 中覆盖，那边断言更强（校验错误码 + verifyNoInteractions），此处不再重复。
 }

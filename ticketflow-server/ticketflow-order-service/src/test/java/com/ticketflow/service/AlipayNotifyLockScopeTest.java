@@ -1,13 +1,43 @@
 package com.ticketflow.service;
 
+import com.ticketflow.client.PayClient;
+import com.ticketflow.common.ApiResponse;
+import com.ticketflow.conf.OrderProperties;
+import com.ticketflow.dto.NotifyDto;
+import com.ticketflow.entity.Order;
+import com.ticketflow.enums.OrderStatus;
+import com.ticketflow.enums.PayChannel;
+import com.ticketflow.mapper.OrderMapper;
+import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.util.ServiceLockTool;
+import com.ticketflow.request.CustomizeRequestWrapper;
+import com.ticketflow.vo.NotifyVo;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RLock;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.math.BigDecimal;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_FAILURE_RESULT;
+import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_SUCCESS_RESULT;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 支付回调的锁边界：远程调用不得持有订单锁。
@@ -15,36 +45,121 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * payCheck 早就改成"锁外查渠道"，但 alipayNotify 的 CANCEL 分支一直漏着——
  * 它在订单锁里直接调 refundClosedOrder，而后者会一路调到 pay-service 和渠道。
  * 渠道一慢，这笔订单的支付回调、取消、其它实例的状态推进全部排队等这把锁。
- * </p>
+ * <p>
+ * 这里不看源码字符串，而是用「退款发生时订单锁是否已被持有」直接断言顺序：
+ * 只要谁把 refundClosedOrder 挪回锁内，断言就会失败，与代码怎么组织无关。
  */
+@ExtendWith(MockitoExtension.class)
 class AlipayNotifyLockScopeTest {
+
+    private static final Long ORDER_NUMBER = 2001L;
+
+    @Mock
+    private OrderMapper orderMapper;
+
+    @Mock
+    private OrderQueryService orderQueryService;
+
+    @Mock
+    private OrderLifecycleService orderLifecycleService;
+
+    @Mock
+    private OrderRefundService orderRefundService;
+
+    @Mock
+    private PayClient payClient;
+
+    @Mock
+    private OrderProperties orderProperties;
+
+    @Mock
+    private ServiceLockTool serviceLockTool;
+
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+    /** 订单锁当前是否被持有——用来在退款调用内部做断言。 */
+    private final AtomicBoolean lockHeld = new AtomicBoolean(false);
+
+    private RLock lock;
+
+    private OrderPaymentService orderPaymentService;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        orderPaymentService = new OrderPaymentService(orderMapper, orderQueryService, orderLifecycleService,
+                orderRefundService, payClient, orderProperties, serviceLockTool, meterRegistry);
+        lock = mock(RLock.class);
+        lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
+                .thenReturn(lock);
+        lenient().when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+            lockHeld.set(true);
+            return true;
+        });
+        lenient().when(lock.isHeldByCurrentThread()).thenReturn(true);
+        lenient().doAnswer(invocation -> {
+            lockHeld.set(false);
+            return null;
+        }).when(lock).unlock();
+    }
 
     @Test
     @DisplayName("alipayNotify 的 CANCEL 分支必须先释放锁再退款")
-    void cancelBranchReleasesLockBeforeRefund() throws Exception {
-        String source = read("OrderPaymentService.java");
+    void cancelBranchReleasesLockBeforeRefund() {
+        when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.CANCEL.getCode()));
+        when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(paidNotify()));
+        // 关键断言：渠道退款被调用时，订单锁必须已经释放
+        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString()))
+                .thenAnswer(invocation -> {
+                    assertFalse(lockHeld.get(), "渠道退款发生时订单锁仍被持有——锁内远程调用又回来了");
+                    return true;
+                });
 
-        // 必须从 alipayNotify 方法体内部开始找：文件里有 4 处 CANCEL.getCode()，
-        // indexOf 会命中 payCheck 里的那处，导致断言在错误的位置上比对。
-        int methodStart = source.indexOf("public String alipayNotify(");
-        assertTrue(methodStart > 0, "没找到 alipayNotify，测试需要同步更新");
-        int cancelBranch = source.indexOf("OrderStatus.CANCEL.getCode()", methodStart);
-        assertTrue(cancelBranch > methodStart, "alipayNotify 里没找到 CANCEL 分支");
+        String result = orderPaymentService.alipayNotify(alipayRequest());
 
-        int refundCall = source.indexOf("refundClosedOrder(", cancelBranch);
-        assertTrue(refundCall > 0, "CANCEL 分支里没找到 refundClosedOrder 调用");
-
-        // 在退款调用之前必须出现过解锁语句
-        String beforeRefund = source.substring(cancelBranch, refundCall);
-        assertTrue(beforeRefund.contains("lock.unlock()"),
-                "CANCEL 分支必须先解锁再调 refundClosedOrder："
-                        + "后者会走到渠道，持锁调远程会把整条订单链路的锁排队拖长");
+        assertEquals(ALIPAY_NOTIFY_SUCCESS_RESULT, result);
+        verify(orderRefundService).refundClosedOrder(
+                String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"), PayChannel.ALIPAY.getValue());
+        // 退款分支显式解锁后应把锁置空，finally 不能再重复解锁一次
+        verify(lock, times(1)).unlock();
     }
 
-    private String read(String fileName) throws Exception {
-        Path file = Path.of(System.getProperty("basedir", ".")).toAbsolutePath()
-                .resolve("src/main/java/com/ticketflow/service").resolve(fileName);
-        assertTrue(Files.isRegularFile(file), "找不到源码: " + file);
-        return Files.readString(file, StandardCharsets.UTF_8);
+    @Test
+    @DisplayName("alipayNotify 拿不到订单锁时返回 failure，交给支付宝重试而不是丢单")
+    void lockTimeoutReturnsFailureWithoutRefund() throws Exception {
+        when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(paidNotify()));
+        RLock unavailableLock = mock(RLock.class);
+        when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
+                .thenReturn(unavailableLock);
+        when(unavailableLock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
+
+        String result = orderPaymentService.alipayNotify(alipayRequest());
+
+        assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
+        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(), anyString());
+        verify(orderMapper, never()).selectOne(any());
+    }
+
+    private CustomizeRequestWrapper alipayRequest() {
+        CustomizeRequestWrapper request = mock(CustomizeRequestWrapper.class);
+        lenient().when(request.getRequestBody()).thenReturn("out_trade_no=" + ORDER_NUMBER);
+        return request;
+    }
+
+    private NotifyVo paidNotify() {
+        NotifyVo notifyVo = new NotifyVo();
+        notifyVo.setPayResult(ALIPAY_NOTIFY_SUCCESS_RESULT);
+        notifyVo.setOutTradeNo(String.valueOf(ORDER_NUMBER));
+        return notifyVo;
+    }
+
+    private Order order(Integer status) {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER);
+        order.setOrderStatus(status);
+        order.setUserId(1L);
+        order.setProgramId(10L);
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+        order.setOrderPrice(new BigDecimal("100.00"));
+        return order;
     }
 }

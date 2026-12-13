@@ -33,16 +33,28 @@ import java.util.stream.Stream;
 class ScheduledTaskStaggerTest {
 
     private static final Pattern CRON_PATTERN =
-            Pattern.compile("@Scheduled\\(\\s*cron\\s*=\\s*\"([^\"]+)\"\\s*\\)");
+            Pattern.compile("@Scheduled\\(\\s*cron\\s*=\\s*\"([^\"]+)\"[^)]*\\)");
+
+    /**
+     * 任意 {@code @Scheduled(...)} 注解（含参数列表），用于识别读不到 cron 字面量的写法。
+     * <p>
+     * 下面两条规约都是靠正则读源码实现的：一旦有人把 cron 写成常量引用
+     * （{@code cron = SchedulerConst.X}），秒位就读不到，错峰检查会静默失效。
+     * 这种情况必须直接报错，要求改成字面量。
+     */
+    private static final Pattern SCHEDULED_ANNOTATION_PATTERN =
+            Pattern.compile("@Scheduled\\s*\\(([^()]*)\\)", Pattern.DOTALL);
 
     @Test
     @DisplayName("所有 @Scheduled cron 的秒位互不相同，避免同瞬间一起扫库")
     void cronSecondsShouldBeStaggered() throws IOException {
         Map<String, List<String>> bySecond = new LinkedHashMap<>();
         List<String> scanned = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
 
-        for (Path source : scheduledSources()) {
-            String content = Files.readString(source, StandardCharsets.UTF_8);
+        for (Map.Entry<Path, String> entry : scheduledSources().entrySet()) {
+            Path source = entry.getKey();
+            String content = entry.getValue();
             Matcher matcher = CRON_PATTERN.matcher(content);
             while (matcher.find()) {
                 String[] fields = matcher.group(1).trim().split("\\s+");
@@ -52,8 +64,12 @@ class ScheduledTaskStaggerTest {
                         .add(moduleOf(source) + "/" + source.getFileName());
                 scanned.add(source.getFileName() + " -> " + matcher.group(1));
             }
+            collectUnresolvableCrons(content, source, unresolved);
         }
 
+        Assertions.assertTrue(unresolved.isEmpty(),
+                "以下 @Scheduled 的 cron 不是字面量，错峰检查读不到秒位：请改成字面量，"
+                        + "否则它会绕过本护栏：" + unresolved);
         Assertions.assertTrue(scanned.size() >= 8,
                 "只扫到 " + scanned.size() + " 个 cron 表达式，仓库结构可能变了：" + scanned);
 
@@ -86,25 +102,49 @@ class ScheduledTaskStaggerTest {
                 "以下模块依赖了默认的单线程调度池，一个慢任务会阻塞同服务其它定时任务：" + offenders);
     }
 
-    private List<Path> scheduledSources() throws IOException {
+    /** 全量源码 + 内容只扫一次：两个用例走的是同一批文件，重复 walk/重复读盘没有价值。 */
+    private static Map<Path, String> cachedSources;
+
+    private static Map<Path, String> scheduledSources() throws IOException {
+        if (cachedSources != null) {
+            return cachedSources;
+        }
         Path modules = repoRoot().resolve("ticketflow-server");
-        List<Path> sources = new ArrayList<>();
+        Map<Path, String> sources = new LinkedHashMap<>();
         try (Stream<Path> stream = Files.walk(modules, 12)) {
-            stream.filter(Files::isRegularFile)
+            List<Path> files = stream.filter(Files::isRegularFile)
                     .filter(path -> path.toString().endsWith(".java"))
                     .filter(path -> path.toString().contains("/src/main/java/"))
-                    .forEach(sources::add);
+                    .toList();
+            for (Path file : files) {
+                sources.put(file, Files.readString(file, StandardCharsets.UTF_8));
+            }
         }
         Assertions.assertFalse(sources.isEmpty(), "在 " + modules + " 下没有找到 Java 源码");
+        cachedSources = sources;
         return sources;
+    }
+
+    /**
+     * 登记"声明了 cron 但不是字面量"的注解：这类写法读不到秒位，会绕过错峰检查。
+     */
+    private void collectUnresolvableCrons(String content, Path source, List<String> unresolved) {
+        Matcher matcher = SCHEDULED_ANNOTATION_PATTERN.matcher(content);
+        while (matcher.find()) {
+            String arguments = matcher.group(1);
+            if (arguments.contains("cron") && !CRON_PATTERN.matcher(matcher.group()).find()) {
+                unresolved.add(moduleOf(source) + "/" + source.getFileName() + " → "
+                        + matcher.group().replaceAll("\\s+", " "));
+            }
+        }
     }
 
     private List<String> modulesWithCronTasks() throws IOException {
         List<String> modules = new ArrayList<>();
-        for (Path source : scheduledSources()) {
-            String content = Files.readString(source, StandardCharsets.UTF_8);
+        for (Map.Entry<Path, String> entry : scheduledSources().entrySet()) {
+            Path source = entry.getKey();
             String module = moduleOf(source);
-            if (CRON_PATTERN.matcher(content).find() && !modules.contains(module)) {
+            if (CRON_PATTERN.matcher(entry.getValue()).find() && !modules.contains(module)) {
                 modules.add(module);
             }
         }
@@ -128,12 +168,12 @@ class ScheduledTaskStaggerTest {
         return -1;
     }
 
-    private String moduleOf(Path source) {
+    private static String moduleOf(Path source) {
         Path relative = repoRoot().resolve("ticketflow-server").relativize(source);
         return relative.getName(0).toString();
     }
 
-    private Path repoRoot() {
+    private static Path repoRoot() {
         Path current = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         while (current != null) {
             if (Files.isDirectory(current.resolve("ticketflow-server"))) {

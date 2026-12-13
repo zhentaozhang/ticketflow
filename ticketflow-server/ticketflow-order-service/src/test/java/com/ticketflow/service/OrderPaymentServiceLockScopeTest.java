@@ -228,7 +228,8 @@ class OrderPaymentServiceLockScopeTest {
         OrderPayCheckVo vo = orderPaymentService.payCheck(payCheckDto());
 
         // 另一条流程正在改这笔订单：不重试、不报错，按数据库状态回显
-        assertTrue(vo.getOrderStatus() != null);
+        assertEquals(OrderStatus.NO_PAY.getCode(), vo.getOrderStatus(),
+                "拿不到锁时必须回显数据库里的真实状态，不能凭空构造一个状态");
         verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
     }
 
