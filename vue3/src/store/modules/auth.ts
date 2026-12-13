@@ -42,6 +42,9 @@ export const useAuthStore = defineStore('auth', {
         if (this.token) {
           await logoutApi({ code: CHANNEL_CODE, token: this.token })
         }
+      } catch {
+        // token 已过期/会话已被后端注销时，logout 接口会失败；
+        // 本地状态仍然必须清掉，否则「退出登录」会把用户卡在登录态。
       } finally {
         // 无论登出接口成功与否都要清干净本地状态，
         // 否则接口失败会让用户卡在「点了退出但还是登录态」的状态里。

@@ -12,7 +12,7 @@ public class ProgramTimeType {
     public static final int TODAY = 1;
     /** 明天 */
     public static final int TOMORROW = 2;
-    /** 本周 */
+    /** 一周内（从今天起 7 天，不是自然周） */
     public static final int WEEK = 3;
     /** 本月 */
     public static final int MONTH = 4;

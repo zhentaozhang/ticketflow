@@ -12,15 +12,20 @@ export interface LoginPayload {
   mobile?: string
   password: string
   code: string
+  /** 服务端下发的验证码凭据 id（登录接口必传，否则会被判成凭据不存在） */
+  captchaId: string
+  /** 滑块验证通过后的二次校验票据 */
+  captchaVerification?: string
 }
 
 /** 登录接口 */
 export function loginApi(params: LoginPayload) {
-  const { email, mobile, password, code } = params
   return request<LoginResultVo>({
     url: '/ticketflow/user/user/login',
     method: 'post',
-    data: { email, mobile, password, code }
+    // 直接透传整个 payload：登录入参每加一个字段（历史上是 captchaId/verification）
+    // 都曾在解构时被漏掉，TypeScript 不会报错，只有联调时才会发现。
+    data: params
   })
 }
 

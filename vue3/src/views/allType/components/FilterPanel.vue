@@ -141,7 +141,7 @@ const TIME_OPTIONS: FilterOption[] = [
   { name: '全部', id: 0 },
   { name: '今天', id: 1 },
   { name: '明天', id: 2 },
-  { name: '本周末', id: 3 },
+  { name: '一周内', id: 3 },
   { name: '一个月内', id: 4 },
   { name: '按日历', id: 5 },
 ]

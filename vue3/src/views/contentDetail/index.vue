@@ -78,6 +78,7 @@ import DetailHeroSkeleton from './components/DetailHeroSkeleton.vue'
 import { getProgramDetails } from '@/api/contentDetail'
 import { getProgramRecommendList } from '@/api/recommendlist'
 import { useAuth } from '@/composables/useAuth'
+import { toPositiveInt } from '@/utils/number'
 import {
   savePendingOrder,
   saveSeatContext,
@@ -210,23 +211,24 @@ async function getProgramDetailsList(id: number): Promise<void> {
      * 后端这些字段全是可选的，模板里只渲染「确实下发了内容」的项；
      * value 统一兜成空串，类型也就不用允许 undefined 了。
      */
+    const limit = toPositiveInt(detailList.value.perOrderLimitPurchaseCount, 0)
     ticketNeedInfo.value = [
-      { name: '限购规则', value: detailList.value.purchaseLimitRule ?? '' },
+      { name: '限购规则', value: limit > 0 ? `每笔订单限购 ${limit} 张` : '' },
       { name: '退票/换票规则', value: detailList.value.refundTicketRule ?? '' },
       { name: '入场规则', value: detailList.value.entryRule ?? '' },
       { name: '儿童购票', value: detailList.value.childPurchase ?? '' },
       { name: '发票说明', value: detailList.value.invoiceSpecification ?? '' },
-      { name: '实名购票规则', value: detailList.value.realNameRule ?? '' },
-      { name: '异常排查', value: detailList.value.abnormalTroubleshooting ?? '' },
-    ]
+      { name: '实名购票规则', value: detailList.value.realTicketPurchaseRule ?? '' },
+      { name: '异常排查', value: detailList.value.abnormalOrderDescription ?? '' },
+    ].filter((item) => item.value !== '')
     watchNeedInfo.value = [
       { name: '演出时长', value: detailList.value.performanceDuration ?? '' },
       { name: '入场时间', value: detailList.value.entryTime ?? '' },
       { name: '主要演员', value: detailList.value.mainActor ?? '' },
-      { name: '最低演出时长', value: detailList.value.minimumPerformanceDuration ?? '' },
-      { name: '禁止携带物品', value: detailList.value.prohibitedItems ?? '' },
-      { name: '寄存说明', value: detailList.value.depositDescription ?? '' },
-    ].filter((item) => item.value !== undefined && item.value !== null && item.value !== '')
+      { name: '最低演出时长', value: detailList.value.minPerformanceDuration ?? '' },
+      { name: '禁止携带物品', value: detailList.value.prohibitedItem ?? '' },
+      { name: '寄存说明', value: detailList.value.depositSpecification ?? '' },
+    ].filter((item) => item.value !== '')
   } catch {
     detailList.value = {}
     ticketCategoryVoList.value = []

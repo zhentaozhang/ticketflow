@@ -267,7 +267,8 @@ public class ProgramService {
                 programPageListDto.setEndDateTime(DateUtils.now(FORMAT_DATE));
                 break;
             case ProgramTimeType.TOMORROW:
-                programPageListDto.setStartDateTime(DateUtils.now(FORMAT_DATE));
+                // 明天只取明天一天：start=end=明天，不能把今天也算进来
+                programPageListDto.setStartDateTime(DateUtils.addDay(DateUtils.now(FORMAT_DATE), 1));
                 programPageListDto.setEndDateTime(DateUtils.addDay(DateUtils.now(FORMAT_DATE), 1));
                 break;
             case ProgramTimeType.WEEK:

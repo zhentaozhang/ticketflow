@@ -15,6 +15,28 @@ function pad2(value: number): string {
 }
 
 /**
+ * 解析后端时间。
+ *
+ * 后端常用 `yyyy-MM-dd HH:mm:ss`，这个格式不是 ECMAScript 标准格式：
+ * Chrome 能解析，Safari 会直接返回 Invalid Date（详情页/列表页时间全空）。
+ * 先把首个空格换成 T，得到 Safari 也能解析的本地时间格式。
+ */
+function parseDate(value: DateInput): Date | null {
+  if (value === undefined || value === '') return null
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value
+  }
+  if (typeof value === 'number') {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  const normalized = value.trim().replace(' ', 'T')
+  if (!normalized) return null
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
  * 转 yyyy-MM-dd
  *
  * 原签名是 `getCurrentDate(dateStr: string)`，但唯一调用方传的是
@@ -22,9 +44,8 @@ function pad2(value: number): string {
  * 这里把入参类型放宽到 DateInput，返回值语义不变。
  */
 export function getCurrentDate(value: DateInput): string {
-  if (value === undefined) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
+  const date = parseDate(value)
+  if (!date) return ''
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
@@ -35,9 +56,8 @@ export function getCurrentDate(value: DateInput): string {
  * 避免出现「2026.11.25   19:30」这种中间两个空格、星期是空的怪样子。
  */
 export function formatDateWithWeekday(value: DateInput, week?: string): string {
-  if (value === undefined || value === '') return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
+  const date = parseDate(value)
+  if (!date) return ''
   const weekday = week || WEEKDAY_LABELS[date.getDay()]
   return `${date.getFullYear()}.${pad2(date.getMonth() + 1)}.${pad2(date.getDate())}  ${weekday} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }

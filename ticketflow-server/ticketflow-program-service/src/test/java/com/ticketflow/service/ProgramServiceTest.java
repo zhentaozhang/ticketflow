@@ -483,10 +483,12 @@ class ProgramServiceTest {
         }
 
         @Test
-        void setQueryTime_明日_结束为明天() {
+        void setQueryTime_明日_起止均为明天() {
             ProgramPageListDto dto = pageListDto(ProgramTimeType.TOMORROW);
             programService.setQueryTime(dto);
-            assertEquals(DateUtils.addDay(dto.getStartDateTime(), 1), dto.getEndDateTime());
+            Date tomorrow = DateUtils.addDay(DateUtils.now(FORMAT_DATE), 1);
+            assertEquals(tomorrow, dto.getStartDateTime());
+            assertEquals(tomorrow, dto.getEndDateTime());
         }
 
         @Test

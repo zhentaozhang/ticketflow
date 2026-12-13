@@ -21,7 +21,8 @@ export interface ApiResponse<T = unknown> {
 export interface PageResult<T> {
   list: T[];
   totalSize: number;
-  pageNumber?: number;
+  /** 后端 PageVo 的响应字段是 pageNum（请求 DTO 才叫 pageNumber） */
+  pageNum?: number;
   pageSize?: number;
 }
 
@@ -103,22 +104,21 @@ export interface ProgramDetailVo {
   preSellInstruction?: string;
   ticketCategoryVoList?: TicketCategoryVo[];
 
-  /** 购票须知（7 项） */
-  purchaseLimitRule?: string;
+  /** 购票须知（字段名与后端 ProgramVo 保持一致） */
   refundTicketRule?: string;
   entryRule?: string;
   childPurchase?: string;
   invoiceSpecification?: string;
-  realNameRule?: string;
-  abnormalTroubleshooting?: string;
+  realTicketPurchaseRule?: string;
+  abnormalOrderDescription?: string;
 
   /** 观演须知（6 项） */
   performanceDuration?: string;
   entryTime?: string;
   mainActor?: string;
-  minimumPerformanceDuration?: string;
-  prohibitedItems?: string;
-  depositDescription?: string;
+  minPerformanceDuration?: string;
+  prohibitedItem?: string;
+  depositSpecification?: string;
 
   /** 服务保障标识：0/1/其他 各有不同文案，undefined 表示后端未配置 */
   permitRefund?: string | number;
