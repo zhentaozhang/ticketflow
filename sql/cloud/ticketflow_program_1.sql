@@ -75,7 +75,7 @@ DROP TABLE IF EXISTS `d_program_1`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `d_program_1` (
                                `id` bigint NOT NULL COMMENT '主键id',
-                               `program_group_id` bigint DEFAULT NULL COMMENT '节目分组id',
+                               `program_group_id` bigint NOT NULL COMMENT '节目分组id',
                                `prime` tinyint(1) NOT NULL DEFAULT '1' COMMENT '当属于同一个节目分组时 是否为主要节目 0:否 1:是',
                                `area_id` bigint NOT NULL COMMENT '所在区域id',
                                `program_category_id` bigint NOT NULL COMMENT '节目类型表id',
@@ -114,7 +114,7 @@ CREATE TABLE `d_program_1` (
                                `choose_seat_explain` varchar(512) DEFAULT NULL COMMENT '选座说明',
                                `electronic_delivery_ticket` tinyint(1) NOT NULL DEFAULT '1' COMMENT '电子票/快递票 0:都没有1:电子票 2:快递票',
                                `electronic_delivery_ticket_explain` varchar(512) DEFAULT NULL COMMENT '电子票说明',
-                               `electronic_invoice` tinyint(1) NOT NULL COMMENT '电子发票 1:是 0:不是',
+                               `electronic_invoice` tinyint(1) NOT NULL DEFAULT '1' COMMENT '电子发票 1:是 0:不是',
                                `electronic_invoice_explain` varchar(512) DEFAULT NULL COMMENT '电子发票说明',
                                `high_heat` tinyint(1) NOT NULL DEFAULT '0' COMMENT '高热度节目 0:否 1:是',
                                `program_status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '节目状态 1:上架 0:下架',

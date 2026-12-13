@@ -638,6 +638,7 @@ CREATE TABLE `d_order_program_sync_0` (
   KEY `idx_order_program_sync_due` (`sync_status`,`next_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='节目数据同步 outbox';
 
+DROP TABLE IF EXISTS `d_order_program_sync_1`;
 CREATE TABLE `d_order_program_sync_1` LIKE `d_order_program_sync_0`;
 
 DROP TABLE IF EXISTS `d_order_refund_apply_0`;
@@ -666,12 +667,19 @@ CREATE TABLE `d_order_refund_apply_0` (
   KEY `idx_refund_apply_confirm_due` (`apply_status`,`next_confirm_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退票申请单';
 
+DROP TABLE IF EXISTS `d_order_refund_apply_1`;
 CREATE TABLE `d_order_refund_apply_1` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_2`;
 CREATE TABLE `d_order_refund_apply_2` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_3`;
 CREATE TABLE `d_order_refund_apply_3` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_4`;
 CREATE TABLE `d_order_refund_apply_4` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_5`;
 CREATE TABLE `d_order_refund_apply_5` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_6`;
 CREATE TABLE `d_order_refund_apply_6` LIKE `d_order_refund_apply_0`;
+DROP TABLE IF EXISTS `d_order_refund_apply_7`;
 CREATE TABLE `d_order_refund_apply_7` LIKE `d_order_refund_apply_0`;
 
 DROP TABLE IF EXISTS `d_ticket_0`;
@@ -698,10 +706,17 @@ CREATE TABLE `d_ticket_0` (
   KEY `idx_ticket_order` (`order_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='电子票';
 
+DROP TABLE IF EXISTS `d_ticket_1`;
 CREATE TABLE `d_ticket_1` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_2`;
 CREATE TABLE `d_ticket_2` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_3`;
 CREATE TABLE `d_ticket_3` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_4`;
 CREATE TABLE `d_ticket_4` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_5`;
 CREATE TABLE `d_ticket_5` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_6`;
 CREATE TABLE `d_ticket_6` LIKE `d_ticket_0`;
+DROP TABLE IF EXISTS `d_ticket_7`;
 CREATE TABLE `d_ticket_7` LIKE `d_ticket_0`;

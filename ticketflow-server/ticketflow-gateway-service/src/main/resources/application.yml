@@ -53,7 +53,7 @@ rate:
     routes:
       enabled: true
       limits:
-        - prefix: /ticketflow/order/ticket/verify
+        - prefix: /ticketflow/order/order/ticket/verify
           qps: 200
           burst: 400
           key: route:order-ticket-verify
