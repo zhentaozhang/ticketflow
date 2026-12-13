@@ -58,6 +58,8 @@ REDIS_MAXMEMORY=1gb
 # ---- 应用安全（网关与各服务必须一致，否则内部调用 403 / 登录态校验失败）----
 INTERNAL_TOKEN=$(rand_hex 32)
 SESSION_SIGN_SECRET=$(rand_hex 32)
+# order-service 在 pro profile 下拒绝默认/短票面签名密钥，必须生成 >=32 位随机值
+TICKETFLOW_TICKET_HMAC_SECRET=$(rand_hex 32)
 
 # ---- Nacos 认证（默认关闭；开启前必须已有可用账号，否则注册中心直接不可用）----
 # 实测 nacos-server:v2.4.0 的 standalone(内嵌 derby) 不预置 nacos/nacos，
@@ -66,9 +68,10 @@ SESSION_SIGN_SECRET=$(rand_hex 32)
 NACOS_AUTH_ENABLE=false
 NACOS_AUTH_TOKEN=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
 NACOS_AUTH_IDENTITY_VALUE=$(rand_hex 24)
-# 服务端登录 Nacos 用的账号（开启认证后才生效）
-NACOS_USERNAME=nacos
-NACOS_PASSWORD=nacos
+# 服务端登录 Nacos 用的账号。认证关闭时必须留空：客户端只要拿到非空用户名就会尝试登录，
+# 而 standalone Nacos 没有预置 nacos/nacos，会导致所有服务注册失败。
+NACOS_USERNAME=
+NACOS_PASSWORD=
 
 # ---- 功能开关 ----
 # 接口文档（/v3/api-docs、/doc.html、/knife4j）默认关闭：这些路径在 InternalTokenFilter

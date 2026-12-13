@@ -48,9 +48,10 @@ x-app-env: &app-env
   KNIFE4J_PRODUCTION: "${KNIFE4J_PRODUCTION:-true}"
   # 以下地址指向 compose 服务名（覆盖各 application.yml 中的 127.0.0.1 默认值）
   NACOS_SERVER_ADDR: nacos:8848
-  # Nacos 开启认证后客户端必须登录；默认账号 nacos/nacos，首启后请改密并同步 docker/.env
-  NACOS_USERNAME: "${NACOS_USERNAME:-nacos}"
-  NACOS_PASSWORD: "${NACOS_PASSWORD:-nacos}"
+  # 默认认证关闭，凭据必须留空（standalone 内嵌 derby 不预置 nacos/nacos 账号）。
+  # 打开 NACOS_AUTH_ENABLE 后再通过 docker/.env 注入用户名/密码。
+  NACOS_USERNAME: "${NACOS_USERNAME:-}"
+  NACOS_PASSWORD: "${NACOS_PASSWORD:-}"
   NACOS_DISCOVERY_IP: ""                  # 空 -> entrypoint 自动取容器 IP 注册 Nacos
   REDIS_HOST: redis
   REDIS_PORT: "6379"
@@ -58,6 +59,9 @@ x-app-env: &app-env
   SPRING_DATA_REDIS_PASSWORD: "${REDIS_PASSWORD:-ticketflow}"
   # 登录会话 HMAC 签名密钥：网关与 user-service 必须一致，生产用强随机值覆盖
   SESSION_SIGN_SECRET: "${SESSION_SIGN_SECRET:-ticketflow-dev-session-secret}"
+  # 票面 HMAC 密钥：order-service 在 pro profile 下拒绝默认值/短密钥；
+  # 这里给本地开发一个 >=32 位的默认值，生产必须覆盖。
+  TICKETFLOW_TICKET_HMAC_SECRET: "${TICKETFLOW_TICKET_HMAC_SECRET:-ticketflow-dev-ticket-hmac-secret-2026}"
   # 内部接口令牌：保护 base-data 的 /channel/data/getSecretByCode(+add/approve)，
   # 网关 / user-service / base-data 必须一致；未配置时 base-data 拒绝所有内部调用
   INTERNAL_TOKEN: "${INTERNAL_TOKEN:-ticketflow-dev-internal-token}"
