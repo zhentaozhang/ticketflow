@@ -161,7 +161,9 @@
 			<dependency>
 				<groupId>commons-io</groupId>
 				<artifactId>commons-io</artifactId>
-				<version>2.14.0</version>
+				<!-- CVE-2024-47554 在 2.14.0 修复。不要低于 Testcontainers 依赖的版本：
+				     commons-compress 用 commons-io 打 tar 拷贝文件，降级会让容器启动脚本拷不进去。 -->
+				<version>2.20.0</version>
 			</dependency>
 			<dependency>
 				<groupId>at.yawk.lz4</groupId>
