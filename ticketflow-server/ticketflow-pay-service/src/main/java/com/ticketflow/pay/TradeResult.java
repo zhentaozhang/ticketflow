@@ -16,5 +16,8 @@ public class TradeResult {
     
     private String outTradeNo;
     
+    /** 渠道交易凭证号（支付宝 trade_no），对账与客服排查的唯一渠道侧标识。 */
+    private String tradeNumber;
+
     private BigDecimal totalAmount;
 }

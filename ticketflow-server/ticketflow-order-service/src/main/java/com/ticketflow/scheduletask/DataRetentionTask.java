@@ -85,6 +85,9 @@ public class DataRetentionTask {
     @Value("${ticketflow.retention.flow-days:30}")
     private int flowDays;
 
+    @Value("${ticketflow.retention.outbox-days:30}")
+    private int outboxDays;
+
     @Value("${ticketflow.retention.order-days:365}")
     private int orderDays;
 
@@ -112,6 +115,7 @@ public class DataRetentionTask {
         try {
             purgeOrderProgram();
             purgeTicketUserRecord();
+            purgeSyncedOutbox();
             archiveTerminalOrders();
         } catch (Exception e) {
             log.error("数据治理任务异常", e);
@@ -251,6 +255,32 @@ public class DataRetentionTask {
         log.info("数据治理[d_order] 已归档并逻辑删除（status=0，行仍在表内）{} 笔", batch.size());
         BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_LOGICAL_ONLY);
+    }
+
+    /**
+     * 已成功的 outbox 只是「推过什么」的审计线索，超过保留期后物理删除。
+     * 待同步与死信必须保留，否则会丢掉唯一可重放的 payload。
+     */
+    private void purgeSyncedOutbox() {
+        java.util.Date before = DateUtils.addDay(DateUtils.now(), -outboxDays);
+        if (dryRun) {
+            log.info("数据治理[d_order_program_sync] dryRun，保留最近 {} 天已同步记录", outboxDays);
+            BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_DRY_RUN);
+            return;
+        }
+        int deleted = 0;
+        int limit = Math.max(1, batchSize);
+        while (true) {
+            int rows = orderProgramSyncMapper.deleteSyncedBefore(before, limit);
+            deleted += rows;
+            if (rows < limit) {
+                break;
+            }
+        }
+        log.info("数据治理[d_order_program_sync] 已物理删除 {} 行已同步记录", deleted);
+        BusinessMetrics.increment(meterRegistry, Metrics.DATA_RETENTION_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_SUCCESS);
     }
 
     private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Order> terminalOrderQuery() {

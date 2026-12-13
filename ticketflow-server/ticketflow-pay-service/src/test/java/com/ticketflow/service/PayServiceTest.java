@@ -123,6 +123,7 @@ class PayServiceTest {
     private Map<String, String> notifyParams() {
         Map<String, String> params = new HashMap<>();
         params.put("out_trade_no", "20260804000000000001");
+        params.put("trade_no", "20260804000000009999");
         return params;
     }
 
@@ -161,12 +162,15 @@ class PayServiceTest {
         payDto.setPayBillType(1);
 
         assertEquals("code_url", payService.commonPay(payDto));
-        verify(payBillMapper).insert(any(PayBill.class));
+        ArgumentCaptor<PayBill> captor = ArgumentCaptor.forClass(PayBill.class);
+        verify(payBillMapper).insert(captor.capture());
+        assertNotNull(captor.getValue().getPayRequestTime());
+        assertNull(captor.getValue().getPayTime(), "发起支付不能伪装成已完成支付");
         verify(payBillMapper, never()).update(any(PayBill.class), any(LambdaUpdateWrapper.class));
     }
 
     @Test
-    void commonPay_重复调起_仅更新支付时间() {
+    void commonPay_重复调起_仅更新发起支付时间() {
         when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payBill(PayBillStatus.NO_PAY.getCode()));
         when(payStrategyHandler.pay(any(), any(), any(), any(), any()))
                 .thenReturn(new PayResult(true, "new_url"));
@@ -276,6 +280,7 @@ class PayServiceTest {
         verify(payBillMapper).update(payBillCaptor.capture(), any(LambdaUpdateWrapper.class));
         // 成功回调需记录支付成功时间（payTime 语义=支付完成时间，而非发起支付时间）
         assertNotNull(payBillCaptor.getValue().getPayTime());
+        assertEquals("20260804000000009999", payBillCaptor.getValue().getTradeNumber());
     }
 
     @Test

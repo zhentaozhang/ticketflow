@@ -108,6 +108,7 @@ ticketflow:
     dry-run: ${TICKETFLOW_RETENTION_DRY_RUN:true}
     reconcile-days: 7
     flow-days: 30
+    outbox-days: ${TICKETFLOW_RETENTION_OUTBOX_DAYS:30}
     order-days: 365
     batch-size: 200
     order-archive-enabled: ${TICKETFLOW_ORDER_ARCHIVE_ENABLED:false}

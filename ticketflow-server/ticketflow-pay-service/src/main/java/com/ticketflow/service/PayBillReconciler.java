@@ -30,14 +30,20 @@ public class PayBillReconciler {
      * @param expectedStatus  更新前的期望状态（CAS 条件）
      * @param targetStatus    渠道返回的目标状态
      * @param existingPayTime 本地已有支付时间；为空且目标为已支付时补当前时间
+     * @param tradeNumber     渠道交易凭证号；非空时落库，供对账与赔付查询
      * @return true 表示本次真正更新了账单
      */
     public boolean updateStatusIfMatch(String outOrderNo, Integer expectedStatus,
-                                       Integer targetStatus, Date existingPayTime) {
+                                       Integer targetStatus, Date existingPayTime, String tradeNumber) {
         PayBill updatePayBill = new PayBill();
         updatePayBill.setPayBillStatus(targetStatus);
+        if (tradeNumber != null && !tradeNumber.isBlank()) {
+            updatePayBill.setTradeNumber(tradeNumber);
+        }
         if (Objects.equals(targetStatus, PayBillStatus.PAY.getCode()) && Objects.isNull(existingPayTime)) {
             updatePayBill.setPayTime(DateUtils.now());
+        } else if (Objects.equals(targetStatus, PayBillStatus.CANCEL.getCode())) {
+            updatePayBill.setCloseTime(DateUtils.now());
         }
         int updated = payBillMapper.update(updatePayBill, Wrappers.lambdaUpdate(PayBill.class)
                 .eq(PayBill::getOutOrderNo, outOrderNo)

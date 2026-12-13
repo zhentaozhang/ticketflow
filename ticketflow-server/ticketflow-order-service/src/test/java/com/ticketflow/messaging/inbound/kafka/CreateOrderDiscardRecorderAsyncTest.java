@@ -1,6 +1,5 @@
 package com.ticketflow.messaging.inbound.kafka;
 
-import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.DiscardOrder;
 import com.ticketflow.domain.OrderCreateMq;
 import com.ticketflow.enums.DiscardOrderReason;
@@ -22,11 +21,8 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;

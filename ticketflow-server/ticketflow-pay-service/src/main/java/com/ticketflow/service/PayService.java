@@ -108,14 +108,14 @@ public class PayService {
                     newBill.setPayAmount(payDto.getPrice());
                     newBill.setPayBillType(payDto.getPayBillType());
                     newBill.setPayBillStatus(PayBillStatus.NO_PAY.getCode());
-                    newBill.setPayTime(DateUtils.now());
+                    newBill.setPayRequestTime(DateUtils.now());
                     payBillMapper.insert(newBill);
                 } else {
-                    // 重复调起支付：仅更新支付时间（非幂等重试，而是重新生成支付链接）
+                    // 重复调起支付：仅更新发起支付时间（非幂等重试，而是重新生成支付链接）
                     // 携带分片键 outOrderNo，收敛为精准单分片更新，避免广播
                     PayBill updatePayBill = new PayBill();
                     updatePayBill.setId(existBill.getId());
-                    updatePayBill.setPayTime(DateUtils.now());
+                    updatePayBill.setPayRequestTime(DateUtils.now());
                     LambdaUpdateWrapper<PayBill> updateWrapper = Wrappers.lambdaUpdate(PayBill.class)
                             .eq(PayBill::getOutOrderNo, payDto.getOrderNumber())
                             .eq(PayBill::getId, existBill.getId());
@@ -190,6 +190,10 @@ public class PayService {
         PayBill updatePayBill = new PayBill();
         updatePayBill.setPayBillStatus(PayBillStatus.PAY.getCode());
         updatePayBill.setPayTime(DateUtils.now());
+        String tradeNumber = params.get("trade_no");
+        if (tradeNumber != null && !tradeNumber.isBlank()) {
+            updatePayBill.setTradeNumber(tradeNumber);
+        }
         LambdaUpdateWrapper<PayBill> payBillLambdaUpdateWrapper =
                 Wrappers.lambdaUpdate(PayBill.class)
                         .eq(PayBill::getOutOrderNo, params.get("out_trade_no"))
@@ -258,7 +262,8 @@ public class PayService {
                     payBillStatus, payBill.getPayBillStatus(), JSON.toJSONString(tradeCheckDto));
             // CAS：只允许从「刚才读到的状态」流转过去，避免并发回调写入的 PAY 被渠道旧快照覆盖。
             boolean updated = payBillReconciler.updateStatusIfMatch(
-                    outTradeNo, payBill.getPayBillStatus(), payBillStatus, payBill.getPayTime());
+                    outTradeNo, payBill.getPayBillStatus(), payBillStatus, payBill.getPayTime(),
+                    tradeResult.getTradeNumber());
             if (!updated) {
                 log.warn("账单状态已被并发修改，放弃按渠道状态回写 outTradeNo : {} 期望原状态 : {}",
                         outTradeNo, payBill.getPayBillStatus());

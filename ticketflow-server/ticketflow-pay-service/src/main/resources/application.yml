@@ -32,3 +32,5 @@ alipay:
   gatewayUrl: https://openapi-sandbox.dl.alipaydev.com/gateway.do
   merchantPrivateKey: ${ALIPAY_MERCHANT_PRIVATE_KEY}
   alipayPublicKey: ${ALIPAY_PUBLIC_KEY}
+  connectTimeout: ${ALIPAY_CONNECT_TIMEOUT_MS:5000}
+  readTimeout: ${ALIPAY_READ_TIMEOUT_MS:15000}

@@ -156,6 +156,52 @@ class OrderPaymentServiceLockScopeTest {
     }
 
     @Test
+    @DisplayName("convergePaidOrder：未支付订单在锁内补成已支付")
+    void convergePaidOrderUpdatesNoPayInsideLock() {
+        when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.NO_PAY.getCode()));
+
+        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+
+        verify(orderLifecycleService).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
+    }
+
+    @Test
+    @DisplayName("convergePaidOrder：已是支付终态时直接成功，不重复写状态")
+    void convergePaidOrderIsIdempotentForPaidOrder() {
+        when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.PAY.getCode()));
+
+        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+
+        verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
+    }
+
+    @Test
+    @DisplayName("convergePaidOrder：已取消但渠道已收款时，在锁外发起退款")
+    void convergePaidOrderRefundsCancelledOrderOutsideLock() {
+        when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.CANCEL.getCode()));
+        when(orderRefundService.refundClosedOrder(anyString(), any(), anyString())).thenAnswer(invocation -> {
+            assertFalse(lockHeld.get(), "退款是远程调用，不能在订单锁内执行");
+            return true;
+        });
+
+        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+
+        verify(orderRefundService).refundClosedOrder(
+                String.valueOf(ORDER_NUMBER), new java.math.BigDecimal("100.00"), PayChannel.ALIPAY.getValue());
+    }
+
+    @Test
+    @DisplayName("convergePaidOrder：拿不到锁时返回失败，交给下轮任务重试")
+    void convergePaidOrderReturnsFalseWhenLockUnavailable() throws Exception {
+        RLock lock = mock(RLock.class);
+        when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class))).thenReturn(lock);
+        when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
+
+        assertFalse(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+        verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
+    }
+
+    @Test
     @DisplayName("payCheck：锁内重读发现已是目标状态时按数据库值回显，不重复 CAS")
     void rereadInsideLockAvoidsRedundantCas() {
         // 第一次读（锁外）是未支付，锁内重读已是已支付 —— 模拟渠道查询期间回调先落地
@@ -242,6 +288,7 @@ class OrderPaymentServiceLockScopeTest {
         order.setOrderStatus(status);
         order.setUserId(1L);
         order.setProgramId(10L);
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
         order.setOrderPrice(new java.math.BigDecimal("100.00"));
         return order;
     }

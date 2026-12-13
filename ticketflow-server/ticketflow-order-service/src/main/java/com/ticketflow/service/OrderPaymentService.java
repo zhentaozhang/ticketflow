@@ -227,6 +227,77 @@ public class OrderPaymentService {
     }
 
     /**
+     * 内部支付补偿：渠道确认已收款，但订单仍停在未支付时，主动把订单收敛到正确状态。
+     * <p>
+     * 这条入口不依赖前端轮询，也不校验请求归属，只给超时关单等内部任务调用。成功语义是
+     * 「这笔钱已经被订单侧认领」：已支付/退款中/已退单都算收敛；已取消则必须在锁外发起退款，
+     * 不能把一笔已收款的订单继续留在取消态。
+     * <p>
+     * 锁内只做重读 + 状态机迁移，渠道退款调用在释放锁之后执行。
+     *
+     * @return true 表示订单已经收敛或无需再处理；false 表示本轮失败，调用方应保留告警并下轮重试
+     */
+    public boolean convergePaidOrder(Long orderNumber) {
+        RLock lock = serviceLockTool.getLock(LockType.Reentrant, UPDATE_ORDER_STATUS_LOCK,
+                new String[]{String.valueOf(orderNumber)});
+        if (!tryLockOrderLock(lock, String.valueOf(orderNumber), ORDER_LOCK_WAIT_SECONDS)) {
+            return false;
+        }
+        boolean refundCancelledOrder = false;
+        BigDecimal refundAmount = null;
+        String refundChannel = null;
+        boolean converged;
+        try {
+            Order latest = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
+                    .eq(Order::getOrderNumber, orderNumber));
+            if (Objects.isNull(latest)) {
+                log.error("支付补偿：订单不存在 orderNumber : {}", orderNumber);
+                return false;
+            }
+            if (Objects.equals(latest.getOrderStatus(), OrderStatus.PAY.getCode())
+                    || Objects.equals(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode())
+                    || Objects.equals(latest.getOrderStatus(), OrderStatus.REFUND.getCode())) {
+                converged = true;
+            } else if (Objects.equals(latest.getOrderStatus(), OrderStatus.CANCEL.getCode())) {
+                PayChannel payChannel = PayChannel.getRc(latest.getPayOrderType());
+                if (Objects.isNull(payChannel)) {
+                    log.error("支付补偿：已取消订单缺少可退款的支付渠道 orderNumber : {}", orderNumber);
+                    return false;
+                }
+                refundCancelledOrder = true;
+                refundAmount = latest.getOrderPrice();
+                refundChannel = payChannel.getValue();
+                converged = true;
+            } else if (!Objects.equals(latest.getOrderStatus(), OrderStatus.NO_PAY.getCode())) {
+                log.error("支付补偿：订单状态无法按已收款收敛 orderNumber : {} status : {}",
+                        orderNumber, latest.getOrderStatus());
+                converged = false;
+            } else {
+                orderLifecycleService.updateOrderRelatedData(orderNumber, OrderStatus.PAY);
+                log.warn("支付补偿：渠道已确认收款，订单已从未支付补正为已支付 orderNumber : {}", orderNumber);
+                converged = true;
+            }
+        } catch (Exception e) {
+            if (isOrderStatusAlreadyChanged(e)) {
+                log.info("支付补偿：订单状态已被另一条流程变更 orderNumber : {}", orderNumber);
+                converged = true;
+            } else {
+                log.error("支付补偿：订单状态落库失败，保留告警等待下轮重试 orderNumber : {}", orderNumber, e);
+                converged = false;
+            }
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+        if (refundCancelledOrder) {
+            // 远程退款必须在释放订单锁之后执行。
+            return orderRefundService.refundClosedOrder(String.valueOf(orderNumber), refundAmount, refundChannel);
+        }
+        return converged;
+    }
+
+    /**
      * 已取消订单是否需要退款：渠道确认收款才退。
      */
     private boolean needRefundForClosedOrder(OrderPayCheckDto orderPayCheckDto, String channel) {

@@ -175,6 +175,8 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
                     tradeResult.setSuccess(true);
                     //订单编号
                     tradeResult.setOutTradeNo(alipayTradeQueryResponse.getString("out_trade_no"));
+                    // 渠道交易号：与商户订单号不同，是支付宝侧赔付/对账的凭证
+                    tradeResult.setTradeNumber(alipayTradeQueryResponse.getString("trade_no"));
                     //支付金额
                     tradeResult.setTotalAmount(new BigDecimal(alipayTradeQueryResponse.getString("total_amount")));
                     //账单状态，需将支付的状态转换为对应的支付服务中账单状态

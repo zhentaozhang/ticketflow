@@ -2,6 +2,7 @@ package com.ticketflow.mapper;
 
 import com.ticketflow.service.domain.OrderProgramSyncRecord;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -80,6 +81,17 @@ public interface OrderProgramSyncMapper {
     int markDead(@Param("orderNumber") Long orderNumber,
                  @Param("attempts") Integer attempts,
                  @Param("error") String error);
+
+    /**
+     * 清理已成功且超过保留期的 outbox 行。
+     * <p>
+     * 只删 {@code sync_status=2}：待同步与死信都还需要人工/定时任务处理，不能动。
+     * 用原生 {@code DELETE} 而不是 MyBatis-Plus 的 deleteByIds，避免全局逻辑删除把行继续留在表里。
+     */
+    @Delete("DELETE FROM d_order_program_sync "
+            + "WHERE sync_status = 2 AND edit_time < #{before} "
+            + "LIMIT #{limit}")
+    int deleteSyncedBefore(@Param("before") Date before, @Param("limit") int limit);
 
     /**
      * 差异扫描：终态订单（已支付/已取消）却没有 outbox 登记行的 V2 订单。

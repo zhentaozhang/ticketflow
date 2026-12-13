@@ -81,6 +81,13 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         return orderPaymentService.payCheck(orderPayCheckDto);
     }
 
+    /**
+     * 内部支付补偿入口：渠道已收款但订单未收敛时使用，不依赖前端轮询。
+     */
+    public boolean convergePaidOrder(Long orderNumber) {
+        return orderPaymentService.convergePaidOrder(orderNumber);
+    }
+
     public String alipayNotify(HttpServletRequest request) {
         return orderPaymentService.alipayNotify(request);
     }

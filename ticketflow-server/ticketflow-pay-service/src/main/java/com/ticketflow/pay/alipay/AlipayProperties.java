@@ -36,4 +36,14 @@ public class AlipayProperties {
      * 支付宝公钥,查看地址：<a href="https://openhome.alipay.com/platform/keyManage.htm"/> 对应APPID下的支付宝公钥
      * */
     private String alipayPublicKey;
+
+    /**
+     * 连接超时（毫秒）。SDK 默认值偏大，渠道抖动时会把支付线程拖住。
+     */
+    private int connectTimeout = 5_000;
+
+    /**
+     * 读取超时（毫秒）。必须显式设置，否则网络半开时一次查单可以挂很久。
+     */
+    private int readTimeout = 15_000;
 }
