@@ -1,5 +1,6 @@
 package com.ticketflow.trace;
 
+import com.alibaba.fastjson.annotation.JSONField;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -27,8 +28,10 @@ public class TraceMessageEnvelope implements Serializable {
     public static final String ENVELOPE_MAGIC = "__TF_TRACE_ENV__";
 
     /**
-     * 标记当前消息为信封对象
+     * 标记当前消息为信封对象（ordinal 最小，确保序列化后 magic 始终位于 JSON 首位，
+     * 供 {@link TraceContextUtil#unwrap(String)} 按前缀精确识别）
      */
+    @JSONField(ordinal = 1)
     private String magic = ENVELOPE_MAGIC;
 
     /**
@@ -37,13 +40,14 @@ public class TraceMessageEnvelope implements Serializable {
      * - tracestate: W3C 扩展
      * - trace_id / span_id: MDC 快速索引
      * - userId: 用户标识
-     * - userId: 用户标识
      */
+    @JSONField(ordinal = 2)
     private Map<String, String> headers = new HashMap<>();
 
     /**
      * 实际业务消息内容（JSON 字符串或普通文本）
      */
+    @JSONField(ordinal = 3)
     private String payload;
 
     public TraceMessageEnvelope(Map<String, String> headers, String payload) {

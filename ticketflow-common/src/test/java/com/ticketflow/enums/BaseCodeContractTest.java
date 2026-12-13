@@ -46,6 +46,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class BaseCodeContractTest {
 
+    /** 仓库文件清单缓存（含 node_modules/target 之外的普通文件），两条全仓扫描共用。 */
+    private static List<Path> REPO_FILES;
+
     /** 仓库根目录：从 target/test-classes 往上找到含 pom.xml 的一层。 */
     private static Path repoRoot() {
         Path current = Path.of("").toAbsolutePath();
@@ -212,30 +215,52 @@ class BaseCodeContractTest {
                 "Lua 里出现了 BaseCode 中不存在的码（改编号时漏改，只有真跑 Redis 才会炸）：" + unknown);
     }
 
+    /**
+     * 仓库文件清单：只 walk 一次，并跳过 node_modules/target 这类纯产物目录。
+     * <p>
+     * 下面两条扫描规则（异常必须带 code、旧码字面量不得回流）都要遍历全仓，
+     * 各走一遍 walk 只是重复 IO——本地 node_modules 有上万个条目，白白遍历。
+     */
+    private static List<Path> repoFiles() {
+        if (REPO_FILES != null) {
+            return REPO_FILES;
+        }
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(repoRoot())) {
+            stream.filter(Files::isRegularFile)
+                    .filter(path -> {
+                        String normalized = path.toString().replace('\\', '/');
+                        return !normalized.contains("/node_modules/") && !normalized.contains("/target/");
+                    })
+                    .forEach(files::add);
+        } catch (IOException e) {
+            fail("扫描仓库文件失败", e);
+        }
+        REPO_FILES = files;
+        return REPO_FILES;
+    }
+
     @Test
     @DisplayName("业务异常必须带 code：全仓不得存在 new TicketFlowFrameException(\"...\")")
     void businessExceptionsMustCarryCode() {
         Pattern pattern = Pattern.compile("new\\s+TicketFlowFrameException\\s*\\(\\s*\"");
         List<String> offenders = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(repoRoot())) {
-            files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.toString().contains("/target/"))
-                    .filter(path -> !path.getFileName().toString().equals("TicketFlowFrameException.java"))
-                    .forEach(path -> {
-                        String content;
-                        try {
-                            content = Files.readString(path, StandardCharsets.UTF_8);
-                        } catch (IOException e) {
-                            return;
-                        }
-                        Matcher matcher = pattern.matcher(content);
-                        while (matcher.find()) {
-                            String relative = repoRoot().relativize(path).toString();
-                            offenders.add(relative + " :: " + matcher.group().replaceAll("\\s+", " "));
-                        }
-                    });
-        } catch (IOException e) {
-            fail("扫描 Java 源码失败", e);
+        for (Path path : repoFiles()) {
+            if (!path.toString().endsWith(".java")
+                    || path.getFileName().toString().equals("TicketFlowFrameException.java")) {
+                continue;
+            }
+            String content;
+            try {
+                content = Files.readString(path, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                continue;
+            }
+            Matcher matcher = pattern.matcher(content);
+            while (matcher.find()) {
+                String relative = repoRoot().relativize(path).toString();
+                offenders.add(relative + " :: " + matcher.group().replaceAll("\\s+", " "));
+            }
         }
         assertTrue(offenders.isEmpty(),
                 "存在不带业务码的异常（前端会收到 code=null）：" + offenders
@@ -253,38 +278,34 @@ class BaseCodeContractTest {
                 "\\b(" + String.join("|", legacyCodes) + ")\\b");
         List<String> offenders = new ArrayList<>();
         List<String> extensions = List.of(".java", ".lua", ".ts", ".vue");
-        try (Stream<Path> files = Files.walk(repoRoot())) {
-            files.filter(path -> extensions.stream().anyMatch(path.toString()::endsWith))
-                    .filter(path -> !path.toString().contains("/target/"))
-                    .filter(path -> !path.toString().contains("/node_modules/"))
+        for (Path path : repoFiles()) {
+            if (extensions.stream().noneMatch(path.toString()::endsWith)
                     // 本文件自身就是旧码清单的定义处，跳过
-                    .filter(path -> !path.getFileName().toString().equals("BaseCodeContractTest.java"))
-                    .forEach(path -> {
-                        String content;
-                        try {
-                            content = Files.readString(path, StandardCharsets.UTF_8);
-                        } catch (IOException e) {
-                            return;
-                        }
-                        String[] lines = content.split("\\R");
-                        for (int i = 0; i < lines.length; i++) {
-                            String line = lines[i];
-                            // 注释里的历史说明允许保留旧码（例如"旧实现回 40010"），只查代码
-                            String trimmed = line.trim();
-                            if (trimmed.startsWith("//") || trimmed.startsWith("*")
-                                    || trimmed.startsWith("/*") || trimmed.startsWith("--")
-                                    || trimmed.startsWith("@DisplayName")) {
-                                continue;
-                            }
-                            Matcher matcher = literalPattern.matcher(line);
-                            if (matcher.find()) {
-                                offenders.add(repoRoot().relativize(path) + ":" + (i + 1)
-                                        + " → " + matcher.group());
-                            }
-                        }
-                    });
-        } catch (IOException e) {
-            fail("扫描源码失败", e);
+                    || path.getFileName().toString().equals("BaseCodeContractTest.java")) {
+                continue;
+            }
+            String content;
+            try {
+                content = Files.readString(path, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                continue;
+            }
+            String[] lines = content.split("\\R");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i];
+                // 注释里的历史说明允许保留旧码（例如"旧实现回 40010"），只查代码
+                String trimmed = line.trim();
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")
+                        || trimmed.startsWith("/*") || trimmed.startsWith("--")
+                        || trimmed.startsWith("@DisplayName")) {
+                    continue;
+                }
+                Matcher matcher = literalPattern.matcher(line);
+                if (matcher.find()) {
+                    offenders.add(repoRoot().relativize(path) + ":" + (i + 1)
+                            + " → " + matcher.group());
+                }
+            }
         }
         assertTrue(offenders.isEmpty(), "仍存在旧错误码字面量：" + offenders);
     }

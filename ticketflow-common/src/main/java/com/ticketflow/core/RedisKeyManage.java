@@ -89,6 +89,9 @@ public enum RedisKeyManage {
     USER_BLOOM_READY("d_mai_user_bloom_ready", "用户布隆过滤器全量加载完成标记",
             "启动时读它判断是否需要全量重灌；只写在本轮加载完整结束之后，中途失败则不存在", "k"),
 
+    PROGRAM_BLOOM_READY("d_mai_program_bloom_ready", "节目布隆过滤器全量加载完成标记",
+            "启动时读它判断是否需要全量重灌；只写在本轮加载完整结束之后，中途失败则不存在", "k"),
+
     CAPTCHA_CHECK("RUNNING:CAPTCHA:%s", "验证码坐标校验", "滑块校验通过后写入的一次性坐标凭据", "k"),
 
     CAPTCHA_SECOND("RUNNING:CAPTCHA:second-%s", "验证码二次校验凭据", "value=captchaId|token，绑定业务主体且一次性消费", "k");
