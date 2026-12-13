@@ -155,6 +155,9 @@ make logs SVC=program
 
 # 停止容器并保留数据卷
 make down
+
+# 项目未上线：删掉本地数据卷，按 sql/cloud 当前 DDL 重新初始化
+make db-reset
 ```
 
 只启动中间件时：
@@ -174,6 +177,12 @@ pnpm dev
 ```
 
 前端默认地址 `http://localhost:5173`，网关地址 `http://localhost:6085`。
+
+整套服务启动后可跑一次最小联调冒烟（需先以 `ALWAYS_VERIFY_CAPTCHA=0` 启动 user-service）：
+
+```bash
+make smoke
+```
 
 ### 外部部署
 

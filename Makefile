@@ -17,7 +17,7 @@ SVC ?= program
 ARGS ?= --help
 
 .DEFAULT_GOAL := help
-.PHONY: help pay-env up images down ps logs restart build test itest front-build lint checkstyle spotbugs deps tfctl scan ci sink alert-test clean
+.PHONY: help pay-env up images down ps logs restart db-reset build test itest smoke front-build checkstyle spotbugs deps tfctl scan ci sink alert-test clean
 
 help:
 	@echo "TicketFlow make 目标："
@@ -25,19 +25,20 @@ help:
 	@echo "  up             打包 + 构建镜像 + 启动整套系统"
 	@echo "  images         只打包 + 构建镜像，不启动容器"
 	@echo "  down / ps      停止 / 查看容器状态"
+	@echo "  db-reset       清空本地数据卷并用 sql/cloud 重新初始化（不可恢复）"
 	@echo "  logs           查看服务日志，例：make logs SVC=program"
 	@echo "  restart        重启某服务，例：make restart SVC=order"
 	@echo "  build          后端 Maven 打包（跳过测试）"
 	@echo "  test           后端单元测试"
 	@echo "  itest          集成测试（order / program，Testcontainers）"
+	@echo "  smoke          最小联调冒烟（需整套服务已启动，ALWAYS_VERIFY_CAPTCHA=0）"
 	@echo "  front-build    构建前端（vue3）"
-	@echo "  lint           静态门禁（Checkstyle，命中即失败）"
 	@echo "  checkstyle     Checkstyle 静态检查（强制门禁）"
 	@echo "  spotbugs       SpotBugs 缺陷扫描（Medium 阈值，强制门禁）"
 	@echo "  deps           打印依赖树（mvn dependency:tree）"
 	@echo "  tfctl          效能 CLI，例：make tfctl ARGS=diag"
 	@echo "  scan           镜像漏洞扫描（Trivy，HIGH/CRITICAL 卡口）"
-	@echo "  ci             本地等价 CI：test + checkstyle + spotbugs + itest"
+	@echo "  ci             本地等价 CI：verify（单测 + IT）+ checkstyle + spotbugs"
 	@echo "  sink           启动本地告警接收器（scripts/alert-sink.py :8089）"
 	@echo "  alert-test     向 Alertmanager 发送一条测试告警（验证告警闭环）"
 	@echo "  clean          清理 Maven target 与暂存 jar"
@@ -65,6 +66,13 @@ logs:
 restart:
 	$(COMPOSE) restart $(SVC)
 
+# 项目未上线，没有存量数据需要保留；这是唯一的“迁移”方式：删卷 + 用当前 DDL 重建。
+db-reset:
+	@echo "!! 将删除 docker compose 的全部数据卷（MySQL/Redis/Kafka），不可恢复"
+	$(COMPOSE) down -v --remove-orphans
+	$(COMPOSE) up -d mysql
+	@echo "MySQL 正在用 sql/cloud 初始化；用 '$(COMPOSE) logs -f mysql' 查看进度"
+
 build:
 	mvn -B -DskipTests -T 4 package
 
@@ -74,12 +82,11 @@ test:
 itest:
 	mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
 
+smoke:
+	bash scripts/smoke-core.sh
+
 front-build:
 	cd vue3 && pnpm install --frozen-lockfile && pnpm run build
-
-# 静态门禁：Checkstyle 直接扫源码，不需要先整仓编译。
-lint:
-	mvn -B checkstyle:check
 
 checkstyle:
 	mvn -B checkstyle:check
@@ -98,8 +105,7 @@ scan:
 	bash scripts/scan-images.sh
 
 ci:
-	mvn -B test checkstyle:check spotbugs:check
-	mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
+	mvn -B verify checkstyle:check spotbugs:check
 
 sink:
 	python3 -u scripts/alert-sink.py 8089

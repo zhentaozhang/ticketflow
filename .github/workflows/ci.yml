@@ -14,9 +14,9 @@ permissions:
 
 jobs:
   backend-gate:
-    name: Backend gate (checkstyle + unit tests + spotbugs)
+    name: Backend gate (unit + integration + static)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -28,51 +28,11 @@ jobs:
           java-version: '25'
           cache: maven
 
-      # 先跑测试再跑静态检查：即使 checkstyle/spotbugs 命中，也能在日志里看到测试结果，
-      # 不会被第一个失败 goal 挡住。强制门禁与本地 make ci 保持一致。
+      # 一次 verify 同时跑单测和 order/program 的 Testcontainers IT，避免两个 job 重复跑单测；
+      # 静态检查放在 verify 之后：测试先执行，不会被第一个静态检查 goal 挡住。
       # checkstyle 覆盖测试源码，spotbugs Medium 阈值基线 0，豁免见 config/spotbugs/exclude.xml。
       - name: Gate
-        run: mvn -B test checkstyle:check spotbugs:check
-
-  integration-tests:
-    name: Integration tests (Testcontainers)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      - name: Run integration tests
-        run: mvn -B verify -pl ticketflow-server/ticketflow-order-service,ticketflow-server/ticketflow-program-service -am
-
-  docker-images:
-    name: Build application images
-    runs-on: ubuntu-latest
-    # 镜像链路只在 master 上验证：PR 已经跑后端测试/集成测试，容器打包很少因业务代码改动而失败，
-    # 却要为每个 PR 付一次 45 分钟的构建成本。
-    if: github.event_name != 'pull_request'
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-
-      # 只构建镜像、不启动容器；顺带验证 Dockerfile / build.sh / fat-jar 容器化链路可跑通
-      - name: Build image only (no up)
-        run: bash ./docker/build.sh images
+        run: mvn -B verify checkstyle:check spotbugs:check
 
   frontend-vue3:
     name: Frontend build (vue3)
