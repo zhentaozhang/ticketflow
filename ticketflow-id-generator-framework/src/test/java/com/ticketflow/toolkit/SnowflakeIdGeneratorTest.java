@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SnowflakeIdGeneratorTest {
@@ -125,14 +125,19 @@ class SnowflakeIdGeneratorTest {
     }
 
     @Test
-    void constructor_emptyWorkDataCenterId_fallsBackToMacWithinRange() {
-        FixedClockSnowflakeIdGenerator generator = new FixedClockSnowflakeIdGenerator(new WorkDataCenterId());
-        assertNotNull(generator);
-        long id = generator.nextId();
-        long macWorkerId = (id >> 12) & 0x1F;
-        long macDatacenterId = (id >> 17) & 0x1F;
-        assertTrue(macWorkerId >= 0 && macWorkerId <= 31, "fallback workerId out of range: " + macWorkerId);
-        assertTrue(macDatacenterId >= 0 && macDatacenterId <= 31, "fallback datacenterId out of range: " + macDatacenterId);
+    void constructor_missingWorkDataCenterId_throwsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> new FixedClockSnowflakeIdGenerator(null));
+        assertThrows(IllegalArgumentException.class, () -> new FixedClockSnowflakeIdGenerator(new WorkDataCenterId()));
+    }
+
+    @Test
+    void nextId_clockMovesBackwardsBeyondTolerance_throwsClockBackwardsException() {
+        FixedClockSnowflakeIdGenerator generator = newFixedGenerator(WORKER_ID, DATA_CENTER_ID);
+        generator.nextId();
+        generator.currentMs -= 10L;
+
+        ClockBackwardsException ex = assertThrows(ClockBackwardsException.class, generator::nextId);
+        assertEquals(10L, ex.getOffsetMillis());
     }
 
     @Test
