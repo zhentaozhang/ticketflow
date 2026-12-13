@@ -135,11 +135,11 @@ class UnpaidOrderCancelTaskTest {
     }
 
     /**
-     * 回调丢失时渠道可能早已收款。若这里无条件关单，用户付了钱会被关单，
-     * 只能等对账退款——这是"付了钱拿不到票"的高频投诉来源。
+     * 回调丢失时渠道可能早已收款。这里既不能关单，也不能只记日志：
+     * 前端轮询是唯一会补状态的入口，用户付款后关浏览器就没人再调它。
      */
     @Test
-    void runCancelTask_channelPaid_skipsCancel() throws Exception {
+    void runCancelTask_channelPaid_convergesOrderWithoutCancelling() throws Exception {
         Order order = new Order();
         order.setOrderNumber(ORDER_NUMBER_1);
         order.setOrderStatus(OrderStatus.NO_PAY.getCode());
@@ -148,12 +148,50 @@ class UnpaidOrderCancelTaskTest {
         when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
         when(payClient.tradeCheck(any(TradeCheckDto.class)))
                 .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode())));
+        when(orderService.convergePaidOrder(ORDER_NUMBER_1)).thenReturn(true);
 
         task.runCancelTask();
 
-        // runCancelTask 走 ScheduledRoundRunner 异步执行，断言必须带超时等待
         verify(payClient, timeout(2000)).tradeCheck(any(TradeCheckDto.class));
+        verify(orderService, timeout(2000)).convergePaidOrder(ORDER_NUMBER_1);
         verify(orderService, never()).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_channelPaidButConvergeFails_keepsOrderForNextRound() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode())));
+        when(orderService.convergePaidOrder(ORDER_NUMBER_1)).thenReturn(false);
+
+        task.runCancelTask();
+
+        verify(orderService, timeout(2000)).convergePaidOrder(ORDER_NUMBER_1);
+        verify(orderService, never()).cancel(any(OrderCancelDto.class));
+    }
+
+    @Test
+    void runCancelTask_tradeCheckFailedButStatusPaid_cancelsInsteadOfConverging() throws Exception {
+        Order order = new Order();
+        order.setOrderNumber(ORDER_NUMBER_1);
+        order.setOrderStatus(OrderStatus.NO_PAY.getCode());
+        order.setPayOrderType(PayChannel.ALIPAY.getCode());
+
+        when(orderMapper.selectList(any(Wrapper.class))).thenReturn(List.of(order));
+        when(payClient.tradeCheck(any(TradeCheckDto.class)))
+                .thenReturn(ApiResponse.ok(payCheckVo(PayBillStatus.PAY.getCode(), false)));
+
+        task.runCancelTask();
+
+        // 先等本轮真的跑到渠道查询，再断言“没有补正”，否则异步 runner 还没跑完就能通过
+        verify(payClient, timeout(2000)).tradeCheck(any(TradeCheckDto.class));
+        verify(orderService, never()).convergePaidOrder(ORDER_NUMBER_1);
+        verify(orderService, timeout(2000)).cancel(any(OrderCancelDto.class));
     }
 
     @Test
@@ -191,7 +229,12 @@ class UnpaidOrderCancelTaskTest {
     }
 
     private TradeCheckVo payCheckVo(Integer payBillStatus) {
+        return payCheckVo(payBillStatus, true);
+    }
+
+    private TradeCheckVo payCheckVo(Integer payBillStatus, boolean success) {
         TradeCheckVo vo = new TradeCheckVo();
+        vo.setSuccess(success);
         vo.setPayBillStatus(payBillStatus);
         return vo;
     }

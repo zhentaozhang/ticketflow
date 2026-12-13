@@ -97,6 +97,14 @@ public final class Metrics {
     /** 单文档索引写入结果，tags：{@link #RESULT}（success/error）。 */
     public static final String ES_INDEX_WRITE_TOTAL = "ticketflow_es_index_write_total";
 
+    /**
+     * ES 索引失败补偿任务的结果，tags：{@link #RESULT}。
+     * <p>
+     * 写入失败的节目会进入 {@code ES_INDEX_RETRY}，本指标回答「补偿有没有真的在跑」。
+     * {@code error} 连续非零说明索引仍追不上，需要告警。
+     */
+    public static final String ES_INDEX_RETRY_TOTAL = "ticketflow_es_index_retry_total";
+
     /* ==================== 定时任务轮次（统一口径） ==================== */
 
     /**
@@ -339,7 +347,6 @@ public final class Metrics {
     public static final String RESULT_AMOUNT_MISMATCH = "amount_mismatch";
     /** 条件更新 0 行，已被回调/其它实例抢先 */
     public static final String RESULT_CONCURRENT = "concurrent";
-
     /* ==================== 延迟队列死信（order-service / program-service） ==================== */
 
     /**
@@ -375,9 +382,14 @@ public final class Metrics {
      * 它是延迟队列之外的第二轨：延迟队列消息丢了、消费异常了，未支付订单会永远停在 NO_PAY，
      * 座位与余票被僵尸占用且没有任何东西会去释放。这个任务的 {@code success} 非零
      * 就说明第一轨（延迟队列）漏了单，属于需要追查的信号。
-     * 取值：{@link #RESULT_SUCCESS} / {@link #RESULT_EMPTY} / {@link #RESULT_SKIPPED} / {@link #RESULT_ERROR}。
+     * 取值：{@link #RESULT_SUCCESS} / {@link #RESULT_EMPTY} / {@link #RESULT_SKIPPED} / {@link #RESULT_ERROR}
+     * / {@link #RESULT_PAID_CONVERGED} / {@link #RESULT_PAID_CONVERGE_FAILED}。
      */
     public static final String UNPAID_ORDER_CANCEL_TOTAL = "ticketflow_unpaid_order_cancel_total";
+    /** 渠道已收款且订单已补正为已支付/已进入退款 */
+    public static final String RESULT_PAID_CONVERGED = "paid_converged";
+    /** 渠道已收款但订单补正失败；下轮继续重试并触发告警 */
+    public static final String RESULT_PAID_CONVERGE_FAILED = "paid_converge_failed";
 
     /* ==================== 消息记录对账（customize-service，每分钟） ==================== */
 
