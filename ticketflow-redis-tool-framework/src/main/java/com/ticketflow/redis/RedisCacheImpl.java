@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -592,23 +593,28 @@ public class RedisCacheImpl implements RedisCache {
      * SCAN 扫描 key。不用 KEYS：KEYS 在大 key 空间下会阻塞整个 Redis。
      */
     @Override
-    public Map<String, String> scanHash(RedisKeyBuild redisKeyBuild, long count) {
+    public void scanHash(RedisKeyBuild redisKeyBuild, long count, BiPredicate<String, String> consumer) {
         CacheUtil.checkNotBlank(redisKeyBuild);
+        if (consumer == null) {
+            throw new IllegalArgumentException("scanHash consumer 不能为空");
+        }
         String key = redisKeyBuild.getRelKey();
-        Map<String, String> result = new LinkedHashMap<>(256);
         redisTemplate.execute((RedisCallback<Void>) connection -> {
             ScanOptions options = ScanOptions.scanOptions().count(Math.max(1L, count)).build();
             try (Cursor<Map.Entry<byte[], byte[]>> cursor = connection.hashCommands().hScan(
                     key.getBytes(StandardCharsets.UTF_8), options)) {
                 while (cursor.hasNext()) {
                     Map.Entry<byte[], byte[]> entry = cursor.next();
-                    result.put(new String(entry.getKey(), StandardCharsets.UTF_8),
+                    boolean keepGoing = consumer.test(
+                            new String(entry.getKey(), StandardCharsets.UTF_8),
                             new String(entry.getValue(), StandardCharsets.UTF_8));
+                    if (!keepGoing) {
+                        break;
+                    }
                 }
             }
             return null;
         });
-        return result;
     }
 
     public List<String> scan(String pattern, long count) {

@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -162,7 +164,7 @@ class ProgramRecordOrphanScannerTest {
 
         Map<String, String> records = new LinkedHashMap<>();
         records.put(IDENTIFIER_ID, legacy.toJSONString());
-        when(redisCache.scanHash(any(RedisKeyBuild.class), anyLong())).thenReturn(records);
+        givenRecordEntries(records);
 
         scanner.scanOnce();
 
@@ -216,7 +218,20 @@ class ProgramRecordOrphanScannerTest {
     private void givenRecords(String json) {
         Map<String, String> records = new LinkedHashMap<>();
         records.put(IDENTIFIER_ID, json);
-        when(redisCache.scanHash(any(RedisKeyBuild.class), anyLong())).thenReturn(records);
+        givenRecordEntries(records);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void givenRecordEntries(Map<String, String> records) {
+        doAnswer(invocation -> {
+            BiPredicate<String, String> consumer = invocation.getArgument(2);
+            for (Map.Entry<String, String> entry : records.entrySet()) {
+                if (!consumer.test(entry.getKey(), entry.getValue())) {
+                    break;
+                }
+            }
+            return null;
+        }).when(redisCache).scanHash(any(RedisKeyBuild.class), anyLong(), any());
     }
 
     private void givenOrderExists(boolean exists) {

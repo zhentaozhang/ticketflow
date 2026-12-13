@@ -32,14 +32,13 @@ import java.util.concurrent.TimeUnit;
 /**
  * 节目下单链路集成测试的公共基类。
  *
- * <p>承载三个 IT（{@code ProgramOrderFlowIT} / {@code ProgramOrderKafkaFailureIT} /
- * {@code ProgramOrderRpcFailureIT}）逐字相同的骨架：ShardingSphere 动态配置、建表脚本执行、
+ * <p>承载 {@code ProgramOrderFlowIT} 的骨架：ShardingSphere 动态配置、建表脚本执行、
  * 节目缓存预热、以及下单请求的构造 helper。
  *
  * <p>容器字段刻意**留在各子类**，不在本类声明：{@code TestcontainersExtension} 以
- * {@code declaringClass.fieldName} 作为 store key，若容器声明在基类，则三个子类共享同一批容器，
+ * {@code declaringClass.fieldName} 作为 store key，若容器声明在基类，则子类共享同一批容器，
  * 而各子类的 ExtensionContext 关闭时都会 {@code container.stop()} —— 先跑完的类会停掉后续类要用的容器。
- * 同时三个 IT 会改写 Redis 余票与座位状态，共享一套容器还会互相污染数据。
+ * 同时不同 IT 会改写 Redis 余票与座位状态，共享一套容器还会互相污染数据。
  *
  * <p>公共约定：种子节目 {@code programId=4} 基因路由落 {@code ds_0 / *_0} 表，
  * 普通票档 {@code ticketCategoryId=6}（199 元，remain=20，含 {@link #prepareSchema} 补充的 2 个座位）。

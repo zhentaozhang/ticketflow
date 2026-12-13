@@ -77,14 +77,14 @@ public class ProgramRecordOrphanScanner {
     private final MeterRegistry meterRegistry;
 
     @Value("${ticketflow.order.orphan-reclaim.enabled:false}")
-    private boolean enabled = false;
+    private volatile boolean enabled = false;
 
     /**
      * 只统计不回收。灰度第一阶段必须开它跑满一周，先看清「一天有多少条、年龄分布如何」，
      * 再决定是否真的动手——回收动作是不可逆的（座位被放回未售区就可能被别人买走）。
      */
     @Value("${ticketflow.order.orphan-reclaim.dry-run:true}")
-    private boolean dryRun = true;
+    private volatile boolean dryRun = true;
 
     /**
      * 判定为孤儿的年龄阈值（分钟）。
@@ -94,11 +94,11 @@ public class ProgramRecordOrphanScanner {
      * 又远小于「锁座 TTL = 演出时间」这种数量级，不会把正常在途订单误判成孤儿。
      */
     @Value("${ticketflow.order.orphan-reclaim.threshold-minutes:10}")
-    private long thresholdMinutes = 10L;
+    private volatile long thresholdMinutes = 10L;
 
     /** 单节目白名单（逗号分隔），空表示全部节目。灰度第二阶段用。 */
     @Value("${ticketflow.order.orphan-reclaim.program-whitelist:}")
-    private String programWhitelist = "";
+    private volatile String programWhitelist = "";
 
     // 轮次级指标用 ORPHAN_SCAN_ROUND_TOTAL，与单条裁决的 ORPHAN_RECLAIM_TOTAL 分开
     private final ScheduledRoundRunner runner = ScheduledRoundRunner.create(
@@ -172,12 +172,18 @@ public class ProgramRecordOrphanScanner {
      */
     private int scanProgram(Long programId, long now, long thresholdMillis) {
         RedisKeyBuild recordKey = RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId);
-        Map<String, String> records = redisCache.scanHash(recordKey, HSCAN_COUNT);
-        if (CollectionUtil.isEmpty(records)) {
-            return 0;
-        }
+        // 只把单轮上限内的候选读进内存；Feign/Redis 回滚放在游标关闭之后执行，
+        // 绝不能在 HSCAN 的 connection callback 里做远程调用。
+        List<Map.Entry<String, String>> records = new ArrayList<>(MAX_CANDIDATES_PER_ROUND);
+        redisCache.scanHash(recordKey, HSCAN_COUNT, (identifierId, recordJson) -> {
+            if (records.size() >= MAX_CANDIDATES_PER_ROUND) {
+                return false;
+            }
+            records.add(Map.entry(identifierId, recordJson));
+            return true;
+        });
         int processed = 0;
-        for (Map.Entry<String, String> entry : records.entrySet()) {
+        for (Map.Entry<String, String> entry : records) {
             OrphanLockCandidate candidate = OrphanLockCandidate.parse(programId, entry.getKey(), entry.getValue());
             if (candidate == null || !candidate.isReclaimable()) {
                 // 老流水（本次改动前写入，没有 orderNumber/userId）一律不动

@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -389,9 +390,9 @@ public interface RedisCache {
      *
      * @param redisKeyBuild hash key
      * @param count         每次游标迭代的建议条数
-     * @return field → value 的原始字符串映射（可能为空）
+     * @param consumer      逐条消费回调；返回 {@code false} 时停止扫描
      */
-    Map<String, String> scanHash(RedisKeyBuild redisKeyBuild, long count);
+    void scanHash(RedisKeyBuild redisKeyBuild, long count, BiPredicate<String, String> consumer);
 
     /**
      * 按通配模式 SCAN key（用 SCAN 游标而非 KEYS，避免阻塞 Redis）。

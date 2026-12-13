@@ -144,6 +144,8 @@ public class ProgramCacheInvalidationService {
                     RedisKeyManage.PROGRAM_SEAT_ROW_SEAT_IDS, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
                     RedisKeyManage.PROGRAM_SEAT_VERSION, programId, ticketCategoryId));
+            keys.add(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_EMPTY_PLACEHOLDER, programId, ticketCategoryId));
         }
         keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION, programId, "all"));
         // 大 Hash 用 UNLINK 异步释放，避免阻塞 Redis 主线程。

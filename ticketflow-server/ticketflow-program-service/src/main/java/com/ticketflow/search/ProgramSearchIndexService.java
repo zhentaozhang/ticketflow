@@ -51,21 +51,21 @@ public class ProgramSearchIndexService {
     /** 待补偿记录的保留时长：与日志窗口对齐，足够人工发现并处理。 */
     private static final long RETRY_RETAIN_HOURS = 24L;
 
-    public void indexProgram(Long programId) {
+    public boolean indexProgram(Long programId) {
         if (programId == null) {
-            return;
+            return true;
         }
         try {
             ProgramVo programVo = programService.getDetailFromDb(programId);
             if (!isOnSale(programVo)) {
-                deleteProgram(programId);
-                return;
+                return deleteProgram(programId);
             }
             Map<Long, TicketCategoryAggregate> priceMap = programService.selectTicketCategoryMap(List.of(programId));
             Map<String, Object> document = buildDocument(programVo, priceMap.get(programId));
             boolean ok = businessEsHandle.indexDocument(indexName(), String.valueOf(programId), document);
             if (ok) {
                 log.info("节目 ES 索引已刷新 programId : {}", programId);
+                clearPendingRetry(programId);
             } else {
                 // 写失败必须有出口：以前 ok == false 时没有任何分支，
                 // 管理端改了节目、DB 成功、ES 静默失败，搜索页就一直展示旧数据，
@@ -75,8 +75,13 @@ public class ProgramSearchIndexService {
                 BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
                         Metrics.RESULT, Metrics.RESULT_ERROR);
             }
+            return ok;
         } catch (Exception e) {
-            log.error("刷新节目 ES 索引失败，等待下次全量重建 programId : {}", programId, e);
+            log.error("刷新节目 ES 索引失败，已登记待补偿 programId : {}", programId, e);
+            markPendingRetry(programId);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
+            return false;
         }
     }
 
@@ -97,16 +102,41 @@ public class ProgramSearchIndexService {
     }
 
     /**
+     * 成功写入/删除后清掉补偿标记，避免同一节目被反复重试。
+     */
+    private void clearPendingRetry(Long programId) {
+        try {
+            redisCache.delForHash(RedisKeyBuild.createRedisKey(RedisKeyManage.ES_INDEX_RETRY),
+                    String.valueOf(programId));
+        } catch (Exception e) {
+            log.warn("清理 ES 索引待补偿标记失败 programId : {}", programId, e);
+        }
+    }
+
+    /**
      * 从 ES 索引中移除单个节目。节目不存在/已删除时调用。
      */
-    public void deleteProgram(Long programId) {
+    public boolean deleteProgram(Long programId) {
         if (programId == null) {
-            return;
+            return true;
         }
         try {
-            businessEsHandle.deleteDocument(indexName(), String.valueOf(programId));
+            boolean ok = businessEsHandle.deleteDocument(indexName(), String.valueOf(programId));
+            if (!ok) {
+                log.error("删除节目 ES 文档失败，已登记待补偿 programId : {}", programId);
+                markPendingRetry(programId);
+                BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_ERROR);
+                return false;
+            }
+            clearPendingRetry(programId);
+            return true;
         } catch (Exception e) {
-            log.error("删除节目 ES 文档失败 programId : {}", programId, e);
+            log.error("删除节目 ES 文档失败，已登记待补偿 programId : {}", programId, e);
+            markPendingRetry(programId);
+            BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ERROR);
+            return false;
         }
     }
 
