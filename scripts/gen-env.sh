@@ -84,7 +84,7 @@ ALWAYS_VERIFY_CAPTCHA=1
 
 # ---- 对外地址（上线必改）----
 # 支付渠道回调由支付宝/微信从公网发起，必须是外部可访问的地址。
-# 走 nginx 反代时写 https://域名/ticketflow（nginx 已把 /ticketflow/ 转到网关）；
+# 走 nginx 反代时写 https://你的域名（不要带 /ticketflow 后缀，compose 会自动拼接 /ticketflow/order/order/alipay/notify）；
 # 直连网关时写 http://公网IP:6085 —— 但生产不建议把 6085 暴露到公网。
 PUBLIC_BASE_URL=http://127.0.0.1:6085
 # 支付完成后浏览器跳转的前端地址（--with-web 部署时通常是 https://域名/order/paySuccess）

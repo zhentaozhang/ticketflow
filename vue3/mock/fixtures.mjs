@@ -126,21 +126,20 @@ export const PROGRAM_DETAIL = {
     { id: 12, price: 680, ticketCategoryName: '内场 680 元', introduce: '内场 680 元' },
     { id: 13, price: 1280, ticketCategoryName: 'VIP 1280 元', introduce: 'VIP 1280 元' },
   ],
-  // 购票须知 7 项
-  purchaseLimitRule: '每个账号限购 6 张',
+  // 购票须知（字段名对齐后端 ProgramVo）
   refundTicketRule: '条件退：演出前 7 天可退',
   entryRule: '凭电子票二维码入场',
   childPurchase: '1.2 米以下儿童谢绝入场',
   invoiceSpecification: '支持开具电子发票',
-  realNameRule: '一票一证，需实名购票',
-  abnormalTroubleshooting: '如遇异常请联系客服 400-000-0000',
-  // 观演须知 6 项
+  realTicketPurchaseRule: '一票一证，需实名购票',
+  abnormalOrderDescription: '如遇异常请联系客服 400-000-0000',
+  // 观演须知（6 项，字段名对齐后端 ProgramVo）
   performanceDuration: '约 120 分钟（含中场休息）',
   entryTime: '演出前 60 分钟开始入场',
   mainActor: '张三、李四',
-  minimumPerformanceDuration: '90 分钟',
-  prohibitedItems: '禁止携带专业摄影设备',
-  depositDescription: '无',
+  minPerformanceDuration: '90 分钟',
+  prohibitedItem: '禁止携带专业摄影设备',
+  depositSpecification: '无',
   // 服务保障 5 项
   // 全部是后端 ProgramVo 的 Integer 字段，必须给数字：给字符串会掩盖
   // 「value === '1' 恒为假」这类判码缺陷（前端曾因此永远显示不出预售/选座）
@@ -168,20 +167,29 @@ export const SEAT_MAP = {
   place: '国家大剧院 · 音乐厅',
   showTime: '2026-12-20 19:30:00',
   showWeekTime: '星期日',
-  priceList: [380, 680, 1280],
-  seatVoMap: {},
+  priceList: ['380.00', '680.00', '1280.00'],
+  seatVoMap: {
+    '380.00': [],
+    '680.00': [],
+    '1280.00': [],
+  },
 }
 for (let row = 1; row <= 8; row += 1) {
-  SEAT_MAP.seatVoMap[String(row)] = Array.from({ length: 14 }, (_, colIndex) => ({
-    id: `${row}-${colIndex + 1}`,
-    rowCode: row,
-    colCode: colIndex + 1,
-    price: row <= 3 ? 1280 : row <= 6 ? 680 : 380,
-    // 后端 SeatVo.sellStatus 是 Integer：1 未售卖 / 2 锁定 / 3 已售卖。
-    // 这里必须给数字，给字符串会掩盖「1 === '1' 恒假」这类判码缺陷。
-    sellStatus: (row + colIndex) % 7 === 0 ? 3 : 1,
-    ticketCategoryId: row <= 3 ? 13 : row <= 6 ? 12 : 11,
-  }))
+  const price = row <= 3 ? 1280 : row <= 6 ? 680 : 380
+  const priceKey = price.toFixed(2)
+  const ticketCategoryId = row <= 3 ? 13 : row <= 6 ? 12 : 11
+  for (let colIndex = 0; colIndex < 14; colIndex += 1) {
+    SEAT_MAP.seatVoMap[priceKey].push({
+      id: `${row}-${colIndex + 1}`,
+      rowCode: row,
+      colCode: colIndex + 1,
+      price,
+      // 后端 SeatVo.sellStatus 是 Integer：1 未售卖 / 2 锁定 / 3 已售卖。
+      // 这里必须给数字，给字符串会掩盖「1 === '1' 恒假」这类判码缺陷。
+      sellStatus: (row + colIndex) % 7 === 0 ? 3 : 1,
+      ticketCategoryId,
+    })
+  }
 }
 
 /** 订单列表：未支付 / 已支付 / 已取消三种状态各一条，用来验证按钮组合 */
@@ -308,3 +316,20 @@ export const OTHER_CITIES = CITIES.slice(4)
  */
 export const PAY_FORM_HTML =
   '<form id="alipay_submit" action="about:blank">mock alipay form</form>'
+
+/** 电子票列表（对应 /order/ticket/list） */
+export const ORDER_TICKETS = [
+  {
+    ticketNo: '800001000001',
+    orderNumber: 'TF20261220002',
+    programId: 1001,
+    seatInfo: '看台 380 元 · 7 排 3 座',
+    qrCode: 'TF-QR-800001000001-MOCK',
+    verifyStatus: 1,
+    verifyTime: null,
+    verifyBy: null,
+  },
+]
+
+/** 退票申请记录（对应 /order/refund/list） */
+export const REFUND_APPLIES = []

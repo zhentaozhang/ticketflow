@@ -21,7 +21,6 @@
  * 样式：服务徽标已由 ServiceBadges 组件自带 scoped 样式接管，
  * 写在父级只会是永远命中不到的死样式。
  */
-import { Lock } from '@element-plus/icons-vue'
 import ServiceBadges from '@/components/service-badges/index.vue'
 import RecommendList from '@/components/recommend-list/index.vue'
 import type { ProgramDetailVo, ProgramItem } from '@/types/api'

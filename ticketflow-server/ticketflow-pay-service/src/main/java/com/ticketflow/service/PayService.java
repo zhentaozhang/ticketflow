@@ -386,12 +386,13 @@ public class PayService {
             case REFUND_FAIL:
                 // 渠道明确失败 = 钱没退出去，允许重入：重置回受理态后用同一幂等键重新发起
                 log.warn("退款此前确认失败，按同一幂等键重新发起 outRefundNo : {}", outRefundNo);
-                if (!markRefundStatus(existRefund.getId(), existRefund.getRefundStatus(),
-                        RefundStatus.REFUND_ACCEPT)) {
+                if (!markRefundStatus(existRefund.getId(), existRefund.getOutOrderNo(),
+                        existRefund.getRefundStatus(), RefundStatus.REFUND_ACCEPT)) {
                     // 状态已被另一个写入方改掉（例如确认任务刚把它推到 2）：
                     // 此时再发一次渠道请求毫无意义，直接按当前状态返回，避免一次多余的资金写。
                     return outRefundNo;
                 }
+                existRefund.setRefundStatus(RefundStatus.REFUND_ACCEPT.getCode());
                 return callChannelRefund(existRefund, refundDto, payBill);
             default:
                 throw new TicketFlowFrameException(BaseCode.REFUND_ERROR);
@@ -448,7 +449,8 @@ public class PayService {
         }
         if (!refundResult.isSuccess()) {
             // 渠道明确拒绝/关闭：确认没退出去，落失败终态（可用同一幂等键重入）
-            markRefundStatus(refundBill.getId(), refundBill.getRefundStatus(), RefundStatus.REFUND_FAIL);
+            markRefundStatus(refundBill.getId(), refundBill.getOutOrderNo(),
+                    refundBill.getRefundStatus(), RefundStatus.REFUND_FAIL);
             log.error("退款渠道明确失败 outRefundNo : {} message : {}",
                     refundBill.getOutRefundNo(), refundResult.getMessage());
             BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_TOTAL,
@@ -487,11 +489,13 @@ public class PayService {
      *
      * @return true = 本次真正完成了状态推进；false = 状态已被并发改动
      */
-    private boolean markRefundStatus(Long refundBillId, Integer expectedStatus, RefundStatus refundStatus) {
+    private boolean markRefundStatus(Long refundBillId, String outOrderNo,
+                                     Integer expectedStatus, RefundStatus refundStatus) {
         RefundBill updateRefundBill = new RefundBill();
         updateRefundBill.setRefundStatus(refundStatus.getCode());
         int rows = refundBillMapper.update(updateRefundBill, Wrappers.lambdaUpdate(RefundBill.class)
                 .eq(RefundBill::getId, refundBillId)
+                .eq(RefundBill::getOutOrderNo, outOrderNo)
                 .eq(RefundBill::getRefundStatus, expectedStatus));
         if (rows <= 0) {
             log.warn("退款单状态已被并发改动，放弃本次推进 refundBillId : {} expected : {} target : {}",

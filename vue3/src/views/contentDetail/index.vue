@@ -34,6 +34,7 @@
             :detail-list="detailList"
             :detail-is-image-url="detailIsImageUrl"
             :detail-html="detailHtml"
+            :detail-text="detailText"
             :ticket-need-info="ticketNeedInfo"
             :watch-need-info="watchNeedInfo"
             :active-tab="activeTab"
@@ -119,13 +120,16 @@ const allPrice = computed<number>(() => Number(countPrice.value) * num.value)
 const activeTab = ref<number>(1)
 
 /**
- * 节目 id 必须响应式
+ * 节目 id 必须响应式且保持 string
  *
- * 必须用 computed 从 route.params 派生，不能在 setup 里取一次常数：
- * 从推荐位跳到另一个节目时组件被复用、参数变了但值不变，
- * 页面会一直显示上一个节目的数据，也不会重新请求。
+ * 后端主键为 64 位雪花 ID（超过 JS Number.MAX_SAFE_INTEGER），不能用 Number() 强转，
+ * 否则低位精度丢失会导致查不到节目。这里校验纯数字字符串后原样透传。
  */
-const programId = computed<number>(() => Number(route.params.id))
+const programId = computed<string>(() => {
+  const raw = Array.isArray(route.params.id) ? route.params.id[0] : route.params.id
+  const text = String(raw ?? '').trim()
+  return /^\d+$/.test(text) ? text : ''
+})
 
 /** 纯图片 URL：协议头 or 以图片扩展名结尾，且不含标签 */
 const IMAGE_URL_PATTERN = /^(https?:)?\/\/\S+\.(png|jpe?g|gif|webp|svg|bmp)(\?\S*)?$/i
@@ -155,6 +159,15 @@ const detailHtml = computed<string>(() => {
     ALLOWED_ATTR: ['src', 'alt', 'title', 'class', 'style', 'href', 'width', 'height', 'colspan', 'rowspan'],
     ALLOW_DATA_ATTR: false,
   })
+})
+
+/** 纯文本型 detail：非图片 URL 且不含 HTML 标签时直接按段落渲染 */
+const detailText = computed<string>(() => {
+  const raw = detailList.value.detail
+  if (typeof raw !== 'string') return ''
+  const text = raw.trim()
+  if (!text || text.includes('<') || detailIsImageUrl.value) return ''
+  return text
 })
 
 /**
@@ -192,7 +205,7 @@ function goBack(): void {
   }
 }
 
-async function getProgramDetailsList(id: number): Promise<void> {
+async function getProgramDetailsList(id: string): Promise<void> {
   loading.value = true
   try {
     const response = await getProgramDetails({ id })
@@ -240,7 +253,7 @@ async function getProgramDetailsList(id: number): Promise<void> {
   }
 }
 
-async function getRecommendList(id: number): Promise<void> {
+async function getRecommendList(id: string): Promise<void> {
   recommendLoading.value = true
   try {
     const response = await getProgramRecommendList({
@@ -257,7 +270,8 @@ async function getRecommendList(id: number): Promise<void> {
 }
 
 function handleChange(value: number): void {
-  num.value = Math.min(Math.max(Number(value) || 1, 1), 6)
+  const limit = toPositiveInt(detailList.value.perOrderLimitPurchaseCount, 6)
+  num.value = Math.min(Math.max(Number(value) || 1, 1), limit)
 }
 
 function ticketClick(item: TicketCategoryVo, index: number): void {

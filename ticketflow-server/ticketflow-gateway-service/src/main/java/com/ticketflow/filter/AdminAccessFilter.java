@@ -35,7 +35,7 @@ public class AdminAccessFilter implements WebFilter {
     /**
      * 需要管理员角色的下游路径前缀（已剥离 /ticketflow/{service}）。
      */
-    private static final List<String> ADMIN_PATH_PREFIXES = List.of(
+    static final List<String> ADMIN_PATH_PREFIXES = List.of(
             "/program/admin/",
             "/order/refund/audit"
     );

@@ -272,9 +272,13 @@ public class DataRetentionTask {
         int deleted = 0;
         int limit = Math.max(1, batchSize);
         while (true) {
-            int rows = orderProgramSyncMapper.deleteSyncedBefore(before, limit);
+            List<Long> orderNumbers = orderProgramSyncMapper.selectSyncedOrderNumbersBefore(before, limit);
+            if (orderNumbers == null || orderNumbers.isEmpty()) {
+                break;
+            }
+            int rows = orderProgramSyncMapper.deleteSyncedByOrderNumbers(orderNumbers);
             deleted += rows;
-            if (rows < limit) {
+            if (orderNumbers.size() < limit || rows <= 0) {
                 break;
             }
         }

@@ -78,11 +78,10 @@ import Verify from '@/components/verifition/Verify.vue'
 import { ref } from 'vue'
 import type { FormInstance } from 'element-plus/es/components/form/index'
 import { isCaptchaApi, registerApi } from '@/api/login'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { useRouter } from 'vue-router'
 import AuthLayout from '@/components/auth-layout/index.vue'
 import type { ShowcaseFeature } from '@/components/auth-showcase/index.vue'
-import { getErrorMessage } from '@/utils/error'
 import { isSuccessResponse } from '@/utils/response'
 import {
   PHONE_PATTERN,
@@ -169,16 +168,15 @@ async function submitRegister(): Promise<void> {
   try {
     const response = await registerApi(registerForm.value)
     if (!isSuccessResponse(response)) {
-      ElMessage.error(response?.message || '注册失败，请稍后重试')
       return
     }
-    ElMessage.success('注册成功，正在跳转登录页...')
+    toast.success('注册成功，正在跳转登录页...')
     setTimeout(() => {
       router.push({ name: 'Login' })
       reset()
     }, 600)
-  } catch (err) {
-    ElMessage.error(getErrorMessage(err, '网络异常，注册请求失败'))
+  } catch {
+    // 错误提示由请求层统一弹出
   } finally {
     loading.value = false
   }
@@ -193,7 +191,9 @@ async function submitRegister(): Promise<void> {
 async function prepareCaptcha(): Promise<{ verifyCaptcha: boolean } | null> {
   const response = await isCaptchaApi()
   if (!isSuccessResponse(response) || !response.data) {
-    ElMessage.error(response?.message || '获取验证码服务异常，请稍后重试')
+    if (!response?.message) {
+      toast.error('获取验证码服务异常，请稍后重试')
+    }
     return null
   }
   const { verifyCaptcha, captchaId } = response.data
@@ -204,7 +204,7 @@ async function prepareCaptcha(): Promise<{ verifyCaptcha: boolean } | null> {
 function handleAgreeLogin(): void {
   if (!checkBox.value) {
     chkStyle.value = { color: '#EF4444' }
-    ElMessage.warning('请勾选同意《TicketFlow服务协议》与《隐私政策》')
+    toast.warning('请勾选同意《TicketFlow服务协议》与《隐私政策》')
     return
   }
   chkStyle.value = { color: 'var(--tf-text-secondary)' }
@@ -222,8 +222,8 @@ function handleAgreeLogin(): void {
         return
       }
       await submitRegister()
-    } catch (err) {
-      ElMessage.error(getErrorMessage(err, '网络连接超时，请确认网关与后端微服务正常运行'))
+    } catch {
+      // 错误提示由请求层统一弹出
     } finally {
       loading.value = false
     }
@@ -286,8 +286,8 @@ async function handleValueFromChild(value: string): Promise<void> {
     const result = await prepareCaptcha()
     if (!result) return
     await submitRegister()
-  } catch (err) {
-    ElMessage.error(getErrorMessage(err, '网络异常'))
+  } catch {
+    // 错误提示由请求层统一弹出
   } finally {
     loading.value = false
   }

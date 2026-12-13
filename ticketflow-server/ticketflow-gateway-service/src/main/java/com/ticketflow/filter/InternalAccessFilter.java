@@ -46,7 +46,7 @@ public final class InternalAccessFilter implements WebFilter {
      * {@code /reconciliation/task} 会按节目扫描订单做对账，匿名反复调用等于把数据库当压测靶子。
      * 该前缀不属于登录用户接口，也不能依赖下游鉴权兜底，统一在网关封死。
      */
-    private static final List<String> INTERNAL_PATH_PREFIXES = List.of(
+    static final List<String> INTERNAL_PATH_PREFIXES = List.of(
             "/program/interior/",
             "/program/record/task/",
             "/channel/data/",

@@ -143,8 +143,7 @@ public final class TraceContextUtil {
             return new UnwrapResult(Collections.emptyMap(), null);
         }
 
-        if (rawMessage.startsWith("{\"magic\":\"" + TraceMessageEnvelope.ENVELOPE_MAGIC + "\"")
-                || rawMessage.contains("\"magic\":\"" + TraceMessageEnvelope.ENVELOPE_MAGIC + "\"")) {
+        if (rawMessage.startsWith("{\"magic\":\"" + TraceMessageEnvelope.ENVELOPE_MAGIC + "\"")) {
             try {
                 TraceMessageEnvelope envelope = JSON.parseObject(rawMessage, TraceMessageEnvelope.class);
                 if (envelope != null && TraceMessageEnvelope.ENVELOPE_MAGIC.equals(envelope.getMagic())) {

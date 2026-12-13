@@ -112,14 +112,20 @@ async function getIsValid(): Promise<void> {
     const phoneItem = accountLists.value.find((item) => item.nameInfo === '手机验证')
     if (phoneItem) {
       phoneItem.detailInfo = mobile ? `您验证的手机：${mobile}` : '尚未验证手机号'
+      phoneItem.nameInfoStyle = mobile ? 'name-info-yes' : 'name-info-no'
+      phoneItem.explainInfo = mobile ? '更换' : '立即绑定'
     }
     // UserVo.emailStatus / relAuthenticationStatus 都是 Integer（1已验证 0未验证），
     // 不要写 `=== '0'`：0 === '0' 为 false，未验证的用户反而显示成已认证（绿勾）。
     accountLists.value.forEach((item) => {
       if (item.nameInfo === '邮箱验证') {
-        item.nameInfoStyle = codeIsOn(emailStatus) ? 'name-info-yes' : 'name-info-no'
+        const bound = codeIsOn(emailStatus)
+        item.nameInfoStyle = bound ? 'name-info-yes' : 'name-info-no'
+        item.explainInfo = bound ? '更换' : '立即绑定'
       } else if (item.nameInfo === '实名认证') {
-        item.nameInfoStyle = codeIsOn(relAuthenticationStatus) ? 'name-info-yes' : 'name-info-no'
+        const verified = codeIsOn(relAuthenticationStatus)
+        item.nameInfoStyle = verified ? 'name-info-yes' : 'name-info-no'
+        item.explainInfo = verified ? '已认证' : '立即验证'
       }
     })
   } catch {

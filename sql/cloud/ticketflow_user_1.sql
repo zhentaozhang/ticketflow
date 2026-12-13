@@ -207,9 +207,7 @@ CREATE TABLE `d_user_mobile_1` (
 
 
 --
--- 唯一约束：手机号唯一（应用层布隆过滤器判重的兜底）
+-- 唯一约束：手机号唯一（应用层布隆过滤器判重的兜底；d_user_mobile_0/1 已在建表语句定义 uk_user_mobile_mobile）
 --
 ALTER TABLE `d_user_0` ADD UNIQUE KEY `uk_mobile` (`mobile`);
 ALTER TABLE `d_user_1` ADD UNIQUE KEY `uk_mobile` (`mobile`);
-ALTER TABLE `d_user_mobile_0` ADD UNIQUE KEY `uk_mobile` (`mobile`);
-ALTER TABLE `d_user_mobile_1` ADD UNIQUE KEY `uk_mobile` (`mobile`);

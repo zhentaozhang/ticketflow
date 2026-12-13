@@ -44,7 +44,7 @@ import { useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus/es/components/form/index'
 import { useAuthStore } from '@/store/modules/auth'
 import { getEditEmailApi } from '@/api/accountSettings'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import { EMAIL_PATTERN } from '@/utils/validators'
 import { isSuccessResponse } from '@/utils/response'
 import PageCard from '@/components/page-card/index.vue'
@@ -78,12 +78,10 @@ async function saveEmail(): Promise<void> {
   try {
     const response = await getEditEmailApi(editEmailForm.value)
     if (isSuccessResponse(response)) {
-      ElMessage.success('邮箱已更换，请使用新邮箱重新登录')
-      // 后端换绑成功后会注销会话，前端必须同步清掉登录态，否则回总览会立刻弹「登录已过期」
-      await userStore.logOut()
+      toast.success('邮箱已更换，请使用新邮箱重新登录')
+      // 后端换绑成功后已注销 Redis 会话，直接清本地状态并跳登录，避免再调 /logout 触发过期弹窗
+      userStore.clearSession()
       router.replace({ name: 'Login' })
-    } else {
-      ElMessage.error(response?.message || '保存失败，请稍后重试')
     }
   } catch {
     // 错误提示由请求层统一弹出

@@ -5,7 +5,9 @@
 #   make up                        打包 + 构建镜像 + 启动整套（等价 ./docker/build.sh）
 #   make images                    只打包 + 构建镜像，不启动
 #   make down / ps / logs          容器停止 / 状态 / 日志（logs 需 SVC=xxx）
-#   make build / test / itest      后端打包 / 单测 / 集成测试
+#   make test / itest              后端单测 / 集成测试
+#
+# 容器生命周期一律走 docker compose（本文件是唯一入口）；docker/build.sh 只管打包与建镜像。
 #
 # 注意：本地必须用 JDK 25（POM 里有 enforcer 卡版本）。多 JDK 机器：
 #   export JAVA_HOME=$(/usr/libexec/java_home -v 25)
@@ -17,26 +19,25 @@ SVC ?= program
 ARGS ?= --help
 
 .DEFAULT_GOAL := help
-.PHONY: help pay-env up images down ps logs restart db-reset build test itest smoke front-build checkstyle spotbugs deps tfctl scan ci sink alert-test clean
+.PHONY: help pay-env up images down ps logs restart db-reset test itest smoke front-build checkstyle spotbugs consistency tfctl scan ci sink alert-test clean
 
 help:
 	@echo "TicketFlow make 目标："
 	@echo "  pay-env        生成 docker/app/pay.env（不存在时，由 scripts/gen-pay-env.sh 生成自签密钥）"
 	@echo "  up             打包 + 构建镜像 + 启动整套系统"
-	@echo "  images         只打包 + 构建镜像，不启动容器"
+	@echo "  images         只打包 + 构建镜像，不启动容器（后端打包的唯一入口）"
 	@echo "  down / ps      停止 / 查看容器状态"
 	@echo "  db-reset       清空本地数据卷并用 sql/cloud 重新初始化（不可恢复）"
 	@echo "  logs           查看服务日志，例：make logs SVC=program"
 	@echo "  restart        重启某服务，例：make restart SVC=order"
-	@echo "  build          后端 Maven 打包（跳过测试）"
 	@echo "  test           后端单元测试"
 	@echo "  itest          集成测试（order / program，Testcontainers）"
 	@echo "  smoke          最小联调冒烟（需整套服务已启动，ALWAYS_VERIFY_CAPTCHA=0）"
 	@echo "  front-build    构建前端（vue3）"
 	@echo "  checkstyle     Checkstyle 静态检查（强制门禁）"
 	@echo "  spotbugs       SpotBugs 缺陷扫描（Medium 阈值，强制门禁）"
-	@echo "  deps           打印依赖树（mvn dependency:tree）"
-	@echo "  tfctl          效能 CLI，例：make tfctl ARGS=diag"
+	@echo "  consistency    只读一致性核对（d_seat 与 Redis 三区，例：make consistency ID=4）"
+	@echo "  tfctl          效能 CLI，例：make tfctl ARGS=diag（依赖冲突用 ARGS=deps）"
 	@echo "  scan           镜像漏洞扫描（Trivy，HIGH/CRITICAL 卡口）"
 	@echo "  ci             本地等价 CI：verify（单测 + IT）+ checkstyle + spotbugs"
 	@echo "  sink           启动本地告警接收器（scripts/alert-sink.py :8089）"
@@ -55,13 +56,13 @@ images: pay-env
 	./docker/build.sh images
 
 down:
-	./docker/build.sh down
+	$(COMPOSE) down
 
 ps:
-	./docker/build.sh ps
+	$(COMPOSE) ps
 
 logs:
-	./docker/build.sh logs $(SVC)
+	$(COMPOSE) logs -f --tail=200 $(SVC)
 
 restart:
 	$(COMPOSE) restart $(SVC)
@@ -72,9 +73,6 @@ db-reset:
 	$(COMPOSE) down -v --remove-orphans
 	$(COMPOSE) up -d mysql
 	@echo "MySQL 正在用 sql/cloud 初始化；用 '$(COMPOSE) logs -f mysql' 查看进度"
-
-build:
-	mvn -B -DskipTests -T 4 package
 
 test:
 	mvn -B test
@@ -95,8 +93,10 @@ checkstyle:
 spotbugs:
 	mvn -B -DskipTests compile spotbugs:check
 
-deps:
-	mvn -B dependency:tree
+# 只读核对：d_seat.sell_status/lock_order_number 与 Redis 三区是否一致。
+# 依赖整套服务已启动（脚本直连 MySQL/Redis），ID 传节目 id。
+consistency:
+	PROGRAM_ID=$(ID) bash scripts/consistency-check.sh
 
 tfctl:
 	python3 tools/tfctl/tfctl.py $(ARGS)

@@ -70,7 +70,7 @@ import AuthLayout from '@/components/auth-layout/index.vue'
 import Verify from '@/components/verifition/Verify.vue'
 import { isCaptchaApi } from '@/api/login'
 import { isSuccessResponse } from '@/utils/response'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { toast } from '@/utils/toast'
 import type { ShowcaseFeature } from '@/components/auth-showcase/index.vue'
 
 interface LoginForm {
@@ -206,7 +206,9 @@ function onShow(type: string): void {
 async function prepareCaptcha(): Promise<boolean | null> {
   const response = await isCaptchaApi()
   if (!isSuccessResponse(response) || !response.data) {
-    ElMessage.error(response?.message || '验证码服务异常，请稍后重试')
+    if (!response?.message) {
+      toast.error('验证码服务异常，请稍后重试')
+    }
     return null
   }
   const { verifyCaptcha, captchaId } = response.data

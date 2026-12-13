@@ -1,11 +1,7 @@
 package com.ticketflow.toolkit;
 
 import cn.hutool.core.date.SystemClock;
-import lombok.extern.slf4j.Slf4j;
 
-import java.lang.management.ManagementFactory;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -15,7 +11,6 @@ import java.util.concurrent.locks.LockSupport;
  * 雪花算法ID生成器。基于Twitter Snowflake算法的分布式唯一ID生成实现，
  * 由时间戳+workId+dataCenterId+序列号组成64位Long。
  */
-@Slf4j
 public class SnowflakeIdGenerator implements UidGenerator {
 
     private static final long BASIS_TIME = 1288834974657L;
@@ -43,49 +38,23 @@ public class SnowflakeIdGenerator implements UidGenerator {
 
     private long lastTimestamp = -1L;
 
-    private InetAddress inetAddress;
-
     public SnowflakeIdGenerator(WorkDataCenterId workDataCenterId) {
-        if (Objects.nonNull(workDataCenterId.getDataCenterId())) {
-            this.workerId = workDataCenterId.getWorkId();
-            this.datacenterId = workDataCenterId.getDataCenterId();
-        } else {
-            this.datacenterId = getDatacenterId(MAX_DATACENTER_ID);
-            workerId = getMaxWorkerId(datacenterId, MAX_WORKER_ID);
-            log.error("Redis work id allocation unavailable, fallback to MAC+PID: workId={}, datacenterId={}, collision risk across instances", workerId, datacenterId);
-        }
+        this(requireValid(workDataCenterId), true);
     }
 
-    protected long getMaxWorkerId(long datacenterId, long maxWorkerId) {
-        StringBuilder mpid = new StringBuilder();
-        mpid.append(datacenterId);
-        String name = ManagementFactory.getRuntimeMXBean().getName();
-        if (name != null && !name.trim().isEmpty()) {
-            mpid.append(name.split("@")[0]);
-        }
-        return (mpid.toString().hashCode() & 0xffff) % (maxWorkerId + 1);
+    private SnowflakeIdGenerator(WorkDataCenterId workDataCenterId, boolean validated) {
+        this.workerId = workDataCenterId.getWorkId();
+        this.datacenterId = workDataCenterId.getDataCenterId();
     }
 
-    protected long getDatacenterId(long maxDatacenterId) {
-        long id = 0L;
-        try {
-            if (null == this.inetAddress) {
-                this.inetAddress = InetAddress.getLocalHost();
-            }
-            NetworkInterface network = NetworkInterface.getByInetAddress(this.inetAddress);
-            if (null == network) {
-                id = 1L;
-            } else {
-                byte[] mac = network.getHardwareAddress();
-                if (null != mac) {
-                    id = ((0x000000FF & (long) mac[mac.length - 2]) | (0x0000FF00 & (((long) mac[mac.length - 1]) << 8))) >> 6;
-                    id = id % (maxDatacenterId + 1);
-                }
-            }
-        } catch (Exception e) {
-            log.warn(" getDatacenterId: " + e.getMessage());
+    private static WorkDataCenterId requireValid(WorkDataCenterId workDataCenterId) {
+        if (Objects.isNull(workDataCenterId)
+                || Objects.isNull(workDataCenterId.getDataCenterId())
+                || Objects.isNull(workDataCenterId.getWorkId())) {
+            throw new IllegalArgumentException(
+                    "workDataCenterId, dataCenterId and workId must not be null");
         }
-        return id;
+        return workDataCenterId;
     }
 
     private static final long GENE_SEQUENCE_MASK = (1L << 6) - 1;
@@ -111,10 +80,10 @@ public class SnowflakeIdGenerator implements UidGenerator {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(offset << 1));
                 timestamp = timeGen();
                 if (timestamp < lastTimestamp) {
-                    throw new RuntimeException(String.format("Clock moved backwards.  Refusing to generate id for %d milliseconds", offset));
+                    throw new ClockBackwardsException(offset);
                 }
             } else {
-                throw new RuntimeException(String.format("Clock moved backwards.  Refusing to generate id for %d milliseconds", offset));
+                throw new ClockBackwardsException(offset);
             }
         }
 

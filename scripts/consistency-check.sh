@@ -10,7 +10,7 @@ set -euo pipefail
 # Optional:
 #   MYSQL_HOST/PORT/USER/PASSWORD
 #   REDIS_HOST/PORT/PASSWORD/DB
-#   REDIS_PREFIX (default: local)
+#   REDIS_PREFIX (default: ticketflow)
 #   CHECK_TICKET_USER (default: 1; compare d_order_ticket_user.ticket_user_id with Redis flow)
 #   INCLUDE_FLOW_MISSING (default: 0; report rows whose Redis flow has already expired/archived)
 
@@ -27,7 +27,7 @@ REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
 REDIS_PORT="${REDIS_PORT:-6379}"
 REDIS_PASSWORD="${REDIS_PASSWORD:-}"
 REDIS_DB="${REDIS_DB:-0}"
-REDIS_PREFIX="${REDIS_PREFIX:-local}"
+REDIS_PREFIX="${REDIS_PREFIX:-ticketflow}"
 CHECK_TICKET_USER="${CHECK_TICKET_USER:-1}"
 INCLUDE_FLOW_MISSING="${INCLUDE_FLOW_MISSING:-0}"
 
@@ -69,10 +69,10 @@ FROM ticketflow_program_1.d_seat_1 WHERE program_id = ${PROGRAM_ID}
 echo "type,seatId,dbStatus,redisState,dbOwner,redisOwner,programId,ticketCategoryId"
 
 mysql "${mysql_args[@]}" -e "${sql}" | while IFS=$'\t' read -r program_id category_id seat_id sell_status db_owner; do
-  no_sold_key="${REDIS_PREFIX}-d_mai_program_${program_id}_seat_no_sold_resolution_hash_${category_id}"
-  lock_key="${REDIS_PREFIX}-d_mai_program_${program_id}_seat_lock_resolution_hash_${category_id}"
-  sold_key="${REDIS_PREFIX}-d_mai_program_${program_id}_seat_sold_resolution_hash_${category_id}"
-  owner_key="${REDIS_PREFIX}-d_mai_program_${program_id}_seat_lock_owner"
+  no_sold_key="${REDIS_PREFIX}-d_mai_program_{${program_id}}_seat_no_sold_resolution_hash_${category_id}"
+  lock_key="${REDIS_PREFIX}-d_mai_program_{${program_id}}_seat_lock_resolution_hash_${category_id}"
+  sold_key="${REDIS_PREFIX}-d_mai_program_{${program_id}}_seat_sold_resolution_hash_${category_id}"
+  owner_key="${REDIS_PREFIX}-d_mai_program_{${program_id}}_seat_lock_owner"
 
   in_no_sold="$(redis-cli "${redis_args[@]}" HEXISTS "${no_sold_key}" "${seat_id}")"
   in_lock="$(redis-cli "${redis_args[@]}" HEXISTS "${lock_key}" "${seat_id}")"
@@ -132,12 +132,7 @@ order_sql_parts=()
 for db in 0 1; do
   for shard in 0 1 2 3 4 5 6 7; do
     order_sql_parts+=(
-      "SELECT o.order_number, o.identifier_id, o.user_id, u.seat_id, "
-      "u.ticket_category_id, IFNULL(u.ticket_user_id, '') "
-      "FROM ticketflow_order_${db}.d_order_${shard} o "
-      "JOIN ticketflow_order_${db}.d_order_ticket_user_${shard} u "
-      "ON u.order_number = o.order_number "
-      "WHERE o.program_id = ${PROGRAM_ID}"
+      "SELECT o.order_number, o.identifier_id, o.user_id, u.seat_id, u.ticket_category_id, IFNULL(u.ticket_user_id, '') FROM ticketflow_order_${db}.d_order_${shard} o JOIN ticketflow_order_${db}.d_order_ticket_user_${shard} u ON u.order_number = o.order_number WHERE o.program_id = ${PROGRAM_ID}"
     )
   done
 done
@@ -158,7 +153,7 @@ while IFS=$'\t' read -r order_number identifier_id user_id seat_id category_id d
   for record_type in reduce changeStatus increase; do
     field="${record_type}_${identifier_id}_${user_id}"
     for record_key in \
-      "${REDIS_PREFIX}-d_mai_program_record_${PROGRAM_ID}" \
+      "${REDIS_PREFIX}-d_mai_program_record_{${PROGRAM_ID}}" \
       "${REDIS_PREFIX}-d_mai_program_record_finish_${PROGRAM_ID}"; do
       record_json="$(redis-cli "${redis_args[@]}" HGET "${record_key}" "${field}" || true)"
       if [[ -z "${record_json}" ]]; then

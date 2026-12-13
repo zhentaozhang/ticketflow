@@ -144,6 +144,7 @@ public class RefundCheckTask {
                     Metrics.RESULT, Metrics.RESULT_SUCCESS);
             return;
         }
+        alertIfStaleAccepted(refundBill, refundResult);
         if (refundResult.isUnknown()) {
             // 查询本身失败/返回不可判定：保持 0/1 态，下轮继续查。
             // 旧实现把这种情况当"渠道明确失败"置 3，等于一次查询抖动就把可能已退出去的钱记成失败。
@@ -164,17 +165,6 @@ public class RefundCheckTask {
         // 渠道明确失败/关闭/查不到：置终态并告警，避免无限重试。
         // 0 态单走到这里说明渠道侧没有这笔退款（钱没有退出去），置 3 后订单侧可用同一幂等键重入；
         // 若渠道其实已退款却查不到，属于渠道侧异常，指标与日志是唯一的人工入口
-        boolean accepted = Objects.equals(refundBill.getRefundStatus(), RefundStatus.REFUND_ACCEPT.getCode());
-        long pendingMinutes = Objects.isNull(refundBill.getCreateTime())
-                ? 0L : (DateUtils.now().getTime() - refundBill.getCreateTime().getTime()) / 60000L;
-        if (accepted && pendingMinutes >= ACCEPT_ALERT_MINUTES) {
-            // 钱可能已经退出去了、渠道却一直不给结果：这是必须叫人的信号，
-            // 以前只有一行 log.error（会被日志轮转掉），Prometheus 里也没有对应规则。
-            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
-                    Metrics.RESULT, Metrics.RESULT_STALE);
-            log.error("退款受理后 {} 分钟仍未确认，转人工核对 refundBillId : {} outRefundNo : {} message : {}",
-                    pendingMinutes, refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
-        }
         log.error("退款确认失败 refundBillId : {} outRefundNo : {} message : {}",
                 refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
         RefundBill updateRefundBill = new RefundBill();
@@ -186,6 +176,24 @@ public class RefundCheckTask {
                 .eq(RefundBill::getRefundStatus, refundBill.getRefundStatus()));
         BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_FAIL);
+    }
+
+    /**
+     * 0 态（受理待确认）退款单超过 {@link #ACCEPT_ALERT_MINUTES} 仍未收敛到成功时发陈旧告警。
+     * 放在 unknown / processing 早返回之前统一检查，避免长期抖动或卡在处理中时漏报。
+     */
+    private void alertIfStaleAccepted(RefundBill refundBill, RefundResult refundResult) {
+        boolean accepted = Objects.equals(refundBill.getRefundStatus(), RefundStatus.REFUND_ACCEPT.getCode());
+        long pendingMinutes = Objects.isNull(refundBill.getCreateTime())
+                ? 0L : (DateUtils.now().getTime() - refundBill.getCreateTime().getTime()) / 60000L;
+        if (accepted && pendingMinutes >= ACCEPT_ALERT_MINUTES) {
+            // 钱可能已经退出去了、渠道却一直不给结果：这是必须叫人的信号，
+            // 以前只有一行 log.error（会被日志轮转掉），Prometheus 里也没有对应规则。
+            BusinessMetrics.increment(meterRegistry, Metrics.PAY_REFUND_CHECK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_STALE);
+            log.error("退款受理后 {} 分钟仍未确认，转人工核对 refundBillId : {} outRefundNo : {} message : {}",
+                    pendingMinutes, refundBill.getId(), refundBill.getOutRefundNo(), refundResult.getMessage());
+        }
     }
 
     /**

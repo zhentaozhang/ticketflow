@@ -179,7 +179,9 @@ const hotCityDedup = computed<AreaItem[]>(() => {
   const seen = new Set<string>()
   return cityStore.hotCities.filter(item => {
     if (!item || !item.name) return false
-    const norm = normalizeCityName(item.name)
+    const trimmed = item.name.trim()
+    if (!trimmed || trimmed === '全国' || trimmed === '全部') return false
+    const norm = normalizeCityName(trimmed)
     if (seen.has(norm)) return false
     seen.add(norm)
     return true
@@ -191,10 +193,13 @@ const searchedCities = computed<AreaItem[]>(() => {
   if (!key) return []
   const lower = key.toLowerCase()
   const seen = new Set<string>()
-  const filtered = cityStore.otherCities.filter(item => {
+  const combined = [...cityStore.hotCities, ...cityStore.otherCities]
+  const filtered = combined.filter(item => {
     if (!item || !item.name) return false
-    if (!item.name.toLowerCase().includes(lower)) return false
-    const norm = normalizeCityName(item.name)
+    const trimmed = item.name.trim()
+    if (!trimmed || trimmed === '全国' || trimmed === '全部') return false
+    if (!trimmed.toLowerCase().includes(lower)) return false
+    const norm = normalizeCityName(trimmed)
     if (seen.has(norm)) return false
     seen.add(norm)
     return true

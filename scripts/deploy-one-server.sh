@@ -53,8 +53,8 @@ docker info >/dev/null 2>&1 || die "docker daemon 未运行"
 if [ "$BUILD" -eq 1 ]; then
   command -v mvn >/dev/null || die "未安装 maven（或使用 --no-build）"
 fi
-if [ "$WEB" -eq 1 ]; then
-  command -v node >/dev/null || die "未安装 node（构建前端需要，或用 --no-build 复用已有 front 产物）"
+if [ "$WEB" -eq 1 ] && [ "$BUILD" -eq 1 ]; then
+  command -v node >/dev/null || die "未安装 node（构建前端需要，或用 --no-build 复用已有镜像/产物）"
 fi
 [ -f docker/.env ] || die "缺少 docker/.env：请先执行 scripts/gen-env.sh（生成强随机密钥）"
 
@@ -67,8 +67,10 @@ fi
 if [ "$WEB" -eq 1 ]; then
   if [ "$BUILD" -eq 1 ]; then
     bash scripts/build-web.sh
+    docker compose -f docker/docker-compose.yml --profile web build web
+  else
+    log "跳过前端构建与 web 镜像构建（--no-build）"
   fi
-  docker compose -f docker/docker-compose.yml --profile web build web
 fi
 
 log "3/6 启动容器"

@@ -9,36 +9,9 @@ import { toast } from '@/utils/toast'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { CHANNEL_CODE } from '@/config/flags'
 import { isSuccessCode } from '@/utils/response'
+import { isSessionInvalidCode } from '@/utils/sessionError'
 
-/**
- * 会话失效判定
- *
- * 后端错误码是 `MMCCNN` 六位结构码：模块 2 位 + 类别 2 位 + 序号 2 位。
- * 类别位 `04` 表示「身份/会话问题」，因此可以**按位算**而不用硬编码具体码值——
- * 历史上这里写的是 `[10055, 516, 1001]` 三个字面量（分别来自 5xx / 4xx / 1xxx 三个段的旧编码），
- * 后端每加一种会话错误前端就要同步改一次，漏改就只弹普通业务报错、用户不知道该重新登录。
- *
- * 归属 `04` 的现有码（供参考，新增无需改本文件）：
- *   120401 TOKEN_EXPIRE          JWT 过期/无效
- *   120402 USER_NOT_LOGIN        requireUserId() 拿不到网关注入的身份
- *   100402 LOGIN_USER_NOT_EXIST  TokenService 查不到登录态
- *   200401 NAME_PASSWORD_ERROR   账号密码错误
- *   200402~200404                验证码相关
- */
-const AUTH_CATEGORY = 4
-
-/** 从码值取出类别位；非法码返回 -1（按普通业务错误处理） */
-function categoryOf(code: number | string | null | undefined): number {
-  if (code === null || code === undefined) return -1
-  const numeric = Number(code)
-  if (!Number.isFinite(numeric) || numeric === 0) return -1
-  return Math.floor(numeric / 100) % 100
-}
-
-/** 是否为会话失效（需要跳登录） */
-export function isSessionInvalidCode(code: number | string | null | undefined): boolean {
-  return categoryOf(code) === AUTH_CATEGORY
-}
+export { isSessionInvalidCode }
 
 axios.defaults.headers['Content-Type'] = 'application/json;charset=utf-8'
 
@@ -77,6 +50,8 @@ interface ApiEnvelope<T = unknown> {
   code?: number | string
   data?: T
   message?: string
+  reason?: string
+  category?: string
   /** 验证码接口用 repCode/repMsg，不走 ApiResponse 包装 */
   repCode?: string
   repMsg?: string
@@ -135,9 +110,8 @@ instance.interceptors.response.use(
     }
 
     const code = resData.code
-    // 未登录 / 会话失效：按错误码的类别位判断（04 = 身份问题），见文件头 isSessionInvalidCode。
-    // 不再枚举具体码值——后端新增一种会话类错误时前端无需同步修改。
-    if (isSessionInvalidCode(code)) {
+    // 未登录 / 会话失效：只精确匹配会话失效码与 reason，避免把密码/验证码/实名等业务错误误判为会话过期。
+    if (isSessionInvalidCode(code, resData.reason)) {
       if (!isRelogin.show) {
         isRelogin.show = true
         ElMessageBox.confirm(
@@ -145,16 +119,15 @@ instance.interceptors.response.use(
           '系统提示',
           { confirmButtonText: '重新登录', cancelButtonText: '取消', type: 'warning' },
         )
-          .then(() => {
-            isRelogin.show = false
-            return useAuthStore().logOut()
-          })
-          .then(() => {
-            // 用 router 跳转而不是 location.href：整页刷新会丢掉当前页面状态，
-            // 也让「取消后继续操作」这类分支完全没有回旋余地。
-            router.replace({ name: 'Login' })
+          .then(async () => {
+            // 会话已经失效，直接清理本地状态并跳登录，避免再调 /logout 触发第二次失效弹窗
+            useAuthStore().clearSession()
+            await router.replace({ name: 'Login' })
           })
           .catch(() => {
+            // 用户取消留在当前页
+          })
+          .finally(() => {
             isRelogin.show = false
           })
       }

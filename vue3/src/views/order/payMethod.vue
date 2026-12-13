@@ -27,14 +27,29 @@
             </div>
           </div>
 
+          <div v-if="!isPayable" class="pay-status-notice">
+            当前订单状态为「{{ getOrderStatus(orderDetailData.orderStatus) }}」，暂不支持支付
+          </div>
+
           <el-button
             type="primary"
             size="large"
             class="pay-submit-btn"
             :loading="paying"
+            :disabled="!isPayable"
             @click="continuePay"
           >
-            前往支付宝支付
+            {{ isPayable ? '前往支付宝支付' : `订单${getOrderStatus(orderDetailData.orderStatus)}` }}
+          </el-button>
+
+          <el-button
+            v-if="!isPayable"
+            plain
+            size="large"
+            class="pay-submit-btn"
+            @click="router.replace({ name: 'orderDetail', params: { orderNumber } })"
+          >
+            查看订单详情
           </el-button>
 
           <div v-if="payChecking" class="pay-check-tip">
@@ -72,12 +87,15 @@ import { ArrowLeft, Loading } from '@element-plus/icons-vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
 import TfTicketStub from '@/components/ui/TfTicketStub.vue'
 import { isSuccessResponse } from '@/utils/response'
+import { getOrderStatus, isPayableStatus } from '@/utils/orderStatus'
 
 /** 支付后状态确认：3 秒一次，最多查 10 分钟（超过就认为用户已离开，不再打扰） */
 const PAY_CHECK_INTERVAL_MS = 3000
 const PAY_CHECK_MAX_MS = 10 * 60 * 1000
 /** 支付成功对应的订单状态，与后端 OrderStatus.PAY 一致 */
 const ORDER_STATUS_PAID = 3
+/** 非待支付终止态（2 已取消 / 4 已退单 / 5 退款中），命中后立即停止轮询 */
+const ORDER_TERMINAL_UNPAYABLE_STATUSES = new Set([2, 4, 5])
 /** 支付宝渠道编码，与后端 PayChannel.ALIPAY.getCode() 一致 */
 const PAY_CHANNEL_ALIPAY = 1
 
@@ -97,6 +115,10 @@ const orderNumber = computed<string>(() => {
   if (typeof fromRoute === 'string' && fromRoute) return fromRoute
   return sessionStorage.getItem(PAYING_ORDER_KEY) || ''
 })
+
+const isPayable = computed<boolean>(() =>
+  orderDetailData.value ? isPayableStatus(orderDetailData.value.orderStatus) : false,
+)
 
 onMounted(() => {
   if (!orderNumber.value) {
@@ -133,6 +155,10 @@ async function continuePay(): Promise<void> {
   }
   if (!orderDetailData.value) {
     toast.error('订单信息加载失败，请刷新后重试')
+    return
+  }
+  if (!isPayable.value) {
+    toast.warning(`当前订单状态为「${getOrderStatus(orderDetailData.value.orderStatus)}」，无法支付`)
     return
   }
 
@@ -214,13 +240,23 @@ function scheduleNextPayCheck(): void {
         orderNumber: orderNumber.value,
         payChannelType: PAY_CHANNEL_ALIPAY,
       })
-      if (Number(response?.data?.orderStatus) === ORDER_STATUS_PAID) {
+      const status = Number(response?.data?.orderStatus)
+      if (status === ORDER_STATUS_PAID) {
         stopPayCheck()
         sessionStorage.removeItem(PAYING_ORDER_KEY)
         router.replace({
           name: 'PaySuccess',
           params: { orderNumber: orderNumber.value },
         })
+        return
+      }
+      if (ORDER_TERMINAL_UNPAYABLE_STATUSES.has(status)) {
+        stopPayCheck()
+        sessionStorage.removeItem(PAYING_ORDER_KEY)
+        if (orderDetailData.value) {
+          orderDetailData.value = { ...orderDetailData.value, orderStatus: status }
+        }
+        toast.warning(`订单状态已变更为「${getOrderStatus(status)}」，已停止查询支付结果`)
         return
       }
     } catch {
@@ -338,6 +374,15 @@ function stopPayCheck(): void {
     font-size: var(--tf-text-micro);
     color: var(--tf-ink-3);
   }
+}
+
+.pay-status-notice {
+  padding: 12px 16px;
+  border-radius: var(--tf-radius-sm);
+  background: var(--tf-paper-sunken);
+  border-left: 2px solid var(--tf-warning);
+  font-size: var(--tf-text-caption);
+  color: var(--tf-ink-2);
 }
 
 .pay-submit-btn {

@@ -179,4 +179,23 @@ class TraceContextUtilTest {
         assertTrue(result.getHeaders().isEmpty());
     }
 
+    @Test
+    void nestedObjectContainingMagicFieldIsNotUnwrappedWhileRealWrapIsUnwrapped() {
+        String nestedPayload = "{\"nested\":{\"magic\":\"" + TraceMessageEnvelope.ENVELOPE_MAGIC
+                + "\"},\"orderNumber\":1001}";
+
+        TraceContextUtil.UnwrapResult rawResult = TraceContextUtil.unwrap(nestedPayload);
+        assertEquals(nestedPayload, rawResult.getPayload(),
+                "嵌套字段含 magic 字面量的普通业务 JSON 不能被误解包为信封");
+        assertTrue(rawResult.getHeaders().isEmpty());
+
+        String wrapped = TraceContextUtil.wrap(nestedPayload);
+        assertNotNull(wrapped);
+        assertTrue(wrapped.startsWith("{\"magic\":\"" + TraceMessageEnvelope.ENVELOPE_MAGIC + "\""),
+                "wrap() 序列化结果必须以 magic 字段开头: " + wrapped);
+
+        TraceContextUtil.UnwrapResult unwrapped = TraceContextUtil.unwrap(wrapped);
+        assertEquals(nestedPayload, unwrapped.getPayload());
+    }
+
 }

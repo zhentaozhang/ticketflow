@@ -33,9 +33,14 @@ export function getProgramPageType(params: {
 export function getProgramSearch(params: {
   content: string
   areaId?: number | string | null
+  parentProgramCategoryId?: number | string | null
+  programCategoryId?: number | string | null
+  startDateTime?: string
+  endDateTime?: string
+  timeType?: number | string
+  type?: number | string
   pageNumber: number
   pageSize: number
-  timeType?: number | string
 }) {
   return request<PageResult<ProgramItem>>({
     url: '/ticketflow/program/program/search',

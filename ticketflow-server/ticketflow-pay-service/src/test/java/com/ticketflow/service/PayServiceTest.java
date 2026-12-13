@@ -586,6 +586,47 @@ class PayServiceTest {
     }
 
     @Test
+    void refund_此前已失败重入_内存态更新为受理后再交Reconciler且CAS带分片键() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), RefundBill.class);
+        RefundBillReconciler mockReconciler = mock(RefundBillReconciler.class);
+        ReflectionTestUtils.setField(payService, "refundBillReconciler", mockReconciler);
+
+        PayBill bill = payBill(PayBillStatus.PAY.getCode());
+        when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(bill);
+
+        RefundDto dto = refundDto();
+        dto.setRefundRequestId("closed-refund:20260804000000000001:50.00");
+        RefundBill existed = new RefundBill();
+        existed.setId(2000L);
+        existed.setOutOrderNo(bill.getOutOrderNo());
+        existed.setOutRefundNo(dto.getRefundRequestId());
+        existed.setRefundStatus(RefundStatus.REFUND_FAIL.getCode());
+        when(refundBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existed);
+        when(payStrategyHandler.refund(anyString(), any(), any(), anyString(), anyString()))
+                .thenReturn(new RefundResult(true, "refunded", "SUCCESS", RefundStatus.REFUND_SUCCESS.getCode()));
+
+        String outRefundNo = payService.refund(dto);
+
+        assertEquals(dto.getRefundRequestId(), outRefundNo);
+
+        // 1. markRefundStatus 的 CAS 更新必须带 out_order_no 分片键，避免分片广播
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<RefundBill>> wrapperCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(refundBillMapper).update(any(RefundBill.class), wrapperCaptor.capture());
+        String sqlSegment = wrapperCaptor.getValue().getSqlSegment();
+        assertTrue(sqlSegment.contains("out_order_no"), "markRefundStatus 必须带分片键 out_order_no: " + sqlSegment);
+
+        // 2. 传给 RefundBillReconciler 的 existRefund 内存态必须是 REFUND_ACCEPT(0)，
+        // 否则 Reconciler 里的 CAS（eq refund_status=existRefund.getRefundStatus()）会用旧值 REFUND_FAIL(3) 匹配 0 行
+        ArgumentCaptor<RefundBill> reconcilerBillCaptor = ArgumentCaptor.forClass(RefundBill.class);
+        verify(mockReconciler).applyResult(reconcilerBillCaptor.capture(),
+                org.mockito.ArgumentMatchers.eq(RefundStatus.REFUND_SUCCESS.getCode()),
+                org.mockito.ArgumentMatchers.eq(bill));
+        assertEquals(RefundStatus.REFUND_ACCEPT.getCode(), reconcilerBillCaptor.getValue().getRefundStatus());
+    }
+
+    @Test
     void refund_同幂等键重复_受理待确认_只查渠道不重发() {
         when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payBill(PayBillStatus.PAY.getCode()));
         RefundDto dto = refundDto();

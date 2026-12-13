@@ -15,15 +15,17 @@ export interface ApiResponse<T = unknown> {
   code: number | string;
   data: T;
   message?: string;
+  reason?: string;
+  category?: string;
 }
 
 /** 列表分页响应（program/page、program/search 等） */
 export interface PageResult<T> {
   list: T[];
-  totalSize: number;
+  totalSize: number | string;
   /** 后端 PageVo 的响应字段是 pageNum（请求 DTO 才叫 pageNumber） */
-  pageNum?: number;
-  pageSize?: number;
+  pageNum?: number | string;
+  pageSize?: number | string;
 }
 
 /* ────────────────────────── 基础数据 ────────────────────────── */
@@ -242,6 +244,34 @@ export interface OrderPayCheckVo {
   refundOrderTime?: string;
 }
 
+/** 电子票视图（对应后端 TicketVo） */
+export interface TicketVo {
+  ticketNo: string | number;
+  orderNumber: string | number;
+  programId?: string | number;
+  seatInfo?: string;
+  qrCode?: string;
+  /** 1 未核销 2 已核销 3 已作废 */
+  verifyStatus: number;
+  verifyTime?: string;
+  verifyBy?: string;
+}
+
+/** 退票申请单视图（对应后端 RefundApplyVo） */
+export interface RefundApplyVo {
+  applyNo: string | number;
+  orderNumber: string | number;
+  programId?: string | number;
+  refundAmount?: string | number;
+  /** 1 待审核 2 退款中 3 已退款 4 已拒绝 5 退款失败 */
+  applyStatus: number;
+  reason?: string;
+  auditRemark?: string;
+  auditTime?: string;
+  refundTime?: string;
+  createTime?: string;
+}
+
 /* ────────────────────────── 用户 ────────────────────────── */
 
 export interface LoginResultVo {
@@ -259,17 +289,17 @@ export interface UserInfoVo {
   idType?: string | number;
   mobile?: string;
   email?: string;
-  /** 实名认证状态：'0' 表示未认证 */
-  relAuthenticationStatus?: string;
-  /** 邮箱绑定状态：'0' 表示未绑定 */
-  emailStatus?: string;
+  /** 实名认证状态：0 未认证 / 1 已认证（后端 Integer） */
+  relAuthenticationStatus?: number | string;
+  /** 邮箱绑定状态：0 未绑定 / 1 已绑定（后端 Integer） */
+  emailStatus?: number | string;
 }
 
 /** 常用观演人 */
 export interface TicketUserVo {
   id: string | number;
   relName: string;
-  idType: string;
+  idType: number | string;
   idNumber: string;
   userId?: string | number;
 }

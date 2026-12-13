@@ -5,9 +5,9 @@
 # 用法：
 #   ./docker/build.sh            # 默认：打包 jar -> 构建镜像 -> 后台启动整套系统
 #   ./docker/build.sh images     # 只打包 + 构建镜像，不启动容器
-#   ./docker/build.sh down       # 停止容器（数据卷保留）
-#   ./docker/build.sh ps         # 查看容器状态
-#   ./docker/build.sh logs <svc> # 查看某服务日志（如 program）
+#
+# 容器生命周期（停止/状态/日志/重启）统一走 docker compose 或 `make down|ps|logs`，
+# 本脚本只负责「打包 + 建镜像 + 启动」，避免两处实现同一件事。
 #
 # 环境要求：Docker Desktop / docker compose、Java 25+、Maven 3.8+
 # =============================================================================
@@ -57,9 +57,6 @@ package_and_stage() {
 }
 
 case "${1:-up}" in
-  down)   $COMPOSE down; exit 0 ;;
-  ps)     $COMPOSE ps;   exit 0 ;;
-  logs)   shift; $COMPOSE logs -f --tail=200 "$@"; exit 0 ;;
   images)
     ensure_pay_env
     package_and_stage
@@ -69,7 +66,7 @@ case "${1:-up}" in
     exit 0
     ;;
   up) ;;
-  *) echo "用法: $0 [up|images|down|ps|logs <svc>]" >&2; exit 2 ;;
+  *) echo "用法: $0 [up|images]（容器生命周期请用 docker compose 或 make down/ps/logs）" >&2; exit 2 ;;
 esac
 
 ensure_pay_env
