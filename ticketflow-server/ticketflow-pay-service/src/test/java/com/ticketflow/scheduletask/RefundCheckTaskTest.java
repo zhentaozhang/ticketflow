@@ -6,12 +6,15 @@ import com.ticketflow.entity.PayBill;
 import com.ticketflow.entity.RefundBill;
 import com.ticketflow.enums.PayBillStatus;
 import com.ticketflow.enums.PayChannel;
+import com.ticketflow.enums.RefundStatus;
 import com.ticketflow.mapper.PayBillMapper;
 import com.ticketflow.mapper.RefundBillMapper;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.pay.PayStrategyContext;
 import com.ticketflow.pay.PayStrategyHandler;
 import com.ticketflow.service.RefundBillReconciler;
 import com.ticketflow.pay.RefundResult;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,7 +26,10 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
+import java.util.Date;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -206,5 +212,51 @@ class RefundCheckTaskTest {
         refundCheckTask.processPendingRefunds();
 
         verify(payStrategyHandler, never()).queryRefund(anyString(), anyString());
+    }
+
+    @Test
+    void 受理待确认超过24小时且渠道返回unknown_上报stale告警指标() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ReflectionTestUtils.setField(refundCheckTask, "meterRegistry", registry);
+
+        RefundBill staleAccepted = processingBill();
+        staleAccepted.setRefundStatus(RefundStatus.REFUND_ACCEPT.getCode());
+        staleAccepted.setCreateTime(new Date(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(25L)));
+
+        when(refundBillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(staleAccepted));
+        when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payBill());
+        when(payStrategyHandler.queryRefund(anyString(), anyString()))
+                .thenReturn(RefundResult.unknown(null, "network timeout"));
+
+        refundCheckTask.processPendingRefunds();
+
+        assertEquals(1.0,
+                registry.counter(Metrics.PAY_REFUND_CHECK_TOTAL, Metrics.RESULT, Metrics.RESULT_STALE).count());
+        assertEquals(1.0,
+                registry.counter(Metrics.PAY_REFUND_CHECK_TOTAL, Metrics.RESULT, Metrics.RESULT_UNKNOWN).count());
+        verify(refundBillMapper, never()).update(any(RefundBill.class), any(LambdaUpdateWrapper.class));
+    }
+
+    @Test
+    void 受理待确认超过24小时且渠道返回处理中_上报stale告警指标() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ReflectionTestUtils.setField(refundCheckTask, "meterRegistry", registry);
+
+        RefundBill staleAccepted = processingBill();
+        staleAccepted.setRefundStatus(RefundStatus.REFUND_ACCEPT.getCode());
+        staleAccepted.setCreateTime(new Date(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(25L)));
+
+        when(refundBillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(staleAccepted));
+        when(payBillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payBill());
+        when(payStrategyHandler.queryRefund(anyString(), anyString()))
+                .thenReturn(new RefundResult(true, "PROCESSING", "PROCESSING", RefundStatus.REFUND_PROCESSING.getCode()));
+
+        refundCheckTask.processPendingRefunds();
+
+        assertEquals(1.0,
+                registry.counter(Metrics.PAY_REFUND_CHECK_TOTAL, Metrics.RESULT, Metrics.RESULT_STALE).count());
+        assertEquals(1.0,
+                registry.counter(Metrics.PAY_REFUND_CHECK_TOTAL, Metrics.RESULT, Metrics.RESULT_PROCESSING).count());
+        verify(refundBillMapper, never()).update(any(RefundBill.class), any(LambdaUpdateWrapper.class));
     }
 }

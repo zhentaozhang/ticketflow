@@ -78,10 +78,11 @@ public class RefundBillReconciler {
         }
         PayBill updatePayBill = new PayBill();
         updatePayBill.setPayBillStatus(PayBillStatus.REFUND.getCode());
-        // 条件更新兜底并发：0 行说明账单状态已被其他流程更新，不覆盖
+        // 条件更新兜底并发：支持从 PAY 或 REFUNDING（异步退款在途态）推进到 REFUND；0 行说明已被其他流程更新
         payBillMapper.update(updatePayBill, Wrappers.lambdaUpdate(PayBill.class)
                 .eq(PayBill::getOutOrderNo, payBill.getOutOrderNo())
-                .eq(PayBill::getPayBillStatus, PayBillStatus.PAY.getCode()));
+                .in(PayBill::getPayBillStatus,
+                        PayBillStatus.PAY.getCode(), PayBillStatus.REFUNDING.getCode()));
         return true;
     }
     /**
