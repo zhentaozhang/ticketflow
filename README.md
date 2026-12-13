@@ -214,4 +214,6 @@ pnpm run typecheck
 pnpm run build
 ```
 
+集成测试会拉起 MySQL / Redis / Kafka 容器。先 `make down` 把整套服务停掉再跑：同机资源紧张时 Kafka 容器在默认 60 秒内起不完，表现为 `ContainerLaunchException`；CI runner 是干净环境，不受影响。
+
 CI 包含后端门禁（单测、Order/Program 的 Testcontainers 集成测试、Checkstyle 与 SpotBugs）以及前端类型检查、单测和构建；Docker 镜像构建、Trivy 扫描与推送由 CD（`.github/workflows/cd.yml`）执行。

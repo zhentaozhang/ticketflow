@@ -27,7 +27,10 @@ LABEL org.opencontainers.image.revision=${GIT_SHA} \
       org.opencontainers.image.source=${SOURCE_URL}
 
 # curl：供 compose healthcheck 使用；同时创建非 root 运行用户。
+# apt-get upgrade：基础镜像 eclipse-temurin:<ver>-jre-jammy 自带的 OS 包会落后于安全更新
+# （v0.9.0 的镜像扫描命中 glibc CVE-2026-136270），升级一次即可消掉这一档，不需要换基础镜像。
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 1000 app \
