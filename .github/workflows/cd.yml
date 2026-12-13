@@ -49,9 +49,10 @@ jobs:
 
       - name: Install Trivy
         # 固定版本：安装脚本跟着上游 main 分支漂移，会让同一次发布在不同日期得出不同结论。
+        # 版本号必须是真实存在的 tag（v0.58.0 不存在，脚本会静默 exit 1）。
         run: |
           curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-            | sh -s -- -b /usr/local/bin v0.58.0
+            | sh -s -- -b /usr/local/bin v0.77.0
 
       - name: Build images
         run: bash ./docker/build.sh images
