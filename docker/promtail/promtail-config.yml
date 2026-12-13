@@ -22,5 +22,5 @@ scrape_configs:
           - localhost
         labels:
           job: ticketflow-app
-          # 每个服务一个子目录：/var/log/ticketflow/<svc>/log.log
-          __path__: /var/log/ticketflow/*/*.log
+          # 每个服务一个子目录：只采 log.log（已含 INFO/WARN/ERROR），避免重复采集 log-error.log
+          __path__: /var/log/ticketflow/*/log.log

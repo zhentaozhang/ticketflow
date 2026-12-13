@@ -32,8 +32,8 @@ import urllib.request
 PROM_URL = os.environ.get("PROM_URL", "http://localhost:9090")
 KAFKA_CONTAINER = os.environ.get("KAFKA_CONTAINER", "ticketflow-kafka")
 KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "127.0.0.1:9092")
-ORDER_GROUP = os.environ.get("ORDER_GROUP", "order-service")
-CREATE_TOPIC = os.environ.get("CREATE_TOPIC", "create_order")
+ORDER_GROUP = os.environ.get("ORDER_GROUP", "create_order_data")
+CREATE_TOPIC = os.environ.get("CREATE_TOPIC", "ticketflow-create_order")
 
 
 def prom_query(expr, base=PROM_URL):

@@ -8,7 +8,7 @@
 #
 # 阈值从哪来（被问“这个阈值怎么定的”时按这三类回答，不要编）：
 #   ① 【推导】从配置算出来的，不是拍的：
-#        - OrderCreateDelayHigh 的 30 秒 = 消费端丢弃闸（MESSAGE_DELAY_TIME = 60s）的一半；
+#        - OrderCreateDelayHigh 的 10 秒 = 消费端丢弃闸（MESSAGE_DELAY_TIME = 20s）的一半；
 #   ② 【判据选择】阈值大小不重要、判据类型重要：
 #        - 正确性类（库存守恒、支付回调丢失）用“出现即告警”（increase > 0），因为不存在“轻微不一致”；
 #        - 有正常失败率的（建单失败、Lua 执行异常）才用“持续 + 次数”防抖动；
@@ -35,9 +35,10 @@ groups:
         for: 10m
         labels:
           severity: P0
+          task: reconciliation-task
         annotations:
           summary: "对账任务 20 分钟无任何执行结果"
-          description: "ticketflow_reconciliation_task_total 超过 20 分钟无数据：任务可能未调度或服务异常（每分钟一轮）"
+          description: "ticketflow_scheduled_round_total{task=\"reconciliation-task\"} 超过 20 分钟无数据：任务可能未调度或服务异常（每分钟一轮）"
 
       # ---- P1：单轮被跳过（上一轮还没跑完，任务单线程不排队） ----
       # 跳一轮本身不丢数据（下一轮扫同一个时间窗口），但连续跳过说明单轮对账耗时超过 1 分钟，补偿在积压
@@ -74,7 +75,7 @@ groups:
       # ---- P1：支付对账发现“渠道收了钱但本地订单已取消” ----
       # 出现就说明回调在丢：钱收了、单却被取消了。已经自动退款，但必须查回调链路。
       - alert: PaymentCallbackLost
-        expr: increase(ticketflow_payment_reconcile_total{result="refunded"}[30m]) > 0
+        expr: increase(ticketflow_payment_reconcile_total{result=~"refunded|backlog_refunded|refund_refunded"}[30m]) > 0
         for: 1m
         labels:
           severity: P1
@@ -82,9 +83,9 @@ groups:
           summary: "支付回调丢失：已自动退款 {{ $value }} 笔"
           description: "支付对账发现渠道已收款、本地订单已取消的订单，说明回调在丢。查渠道回调地址、验签日志与网络"
 
-      # ---- P1：支付对账本身处理不了（查渠道失败 / 退款失败） ----
+      # ---- P1：支付对账本身处理不了（查渠道失败 / 退款失败 / 未确认） ----
       - alert: PaymentReconcileFailed
-        expr: increase(ticketflow_payment_reconcile_total{result=~"refund_failed|check_failed"}[30m]) > 0
+        expr: increase(ticketflow_payment_reconcile_total{result=~"refund_failed|check_failed|backlog_refund_failed|backlog_check_failed|refund_refund_failed|refund_check_failed|unconfirmed|error"}[30m]) > 0
         for: 5m
         labels:
           severity: P1
@@ -284,7 +285,66 @@ groups:
           severity: P0
         annotations:
           summary: "退款受理超过 24 小时仍未确认 {{ $value }} 笔"
-          description: "渠道持续不给结论，钱可能已经退出去了。按 d_refund_bill.refund_status in (0,1) 与 create_time 定位并人工对账"
+          description: "渠道持续不给结论，钱可能已经退出去了。按 d_refund_bill.refund_status in (4,1) 与 create_time 定位并人工对账"
+
+      # ---- P0：主动查单发现渠道已收款但本地写失败 ----
+      - alert: OrderPayCheckWriteFailed
+        expr: increase(ticketflow_order_pay_check_total{result="fail"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: P0
+        annotations:
+          summary: "渠道已收款但本地支付状态更新失败 {{ $value }} 笔"
+          description: "order-service 查单确认已支付但本地状态收敛失败，需人工核对订单号"
+
+      # ---- P0：节目同步差异扫描发现终态订单未登记 outbox ----
+      - alert: OrderProgramSyncUnsynced
+        expr: increase(ticketflow_order_program_sync_total{result="unsynced"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P0
+        annotations:
+          summary: "发现终态订单未登记节目同步 outbox {{ $value }} 笔"
+          description: "说明存在绕过 outbox 的状态写路径，需人工核对节目库座位与余票"
+
+      # ---- P1：消息对账进入终态死信 ----
+      - alert: MessageReconcileDead
+        expr: increase(ticketflow_message_reconcile_total{result="dead"}[1h]) > 0
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "消息对账重试耗尽转人工 {{ $value }} 条"
+          description: "customize-service 异常消息达到重试上限，需人工排查并重投"
+
+      # ---- P1：退款确认查询持续异常或明确失败 ----
+      - alert: PayRefundCheckAbnormal
+        expr: increase(ticketflow_pay_refund_check_total{result=~"fail|unknown"}[30m]) > 0
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "退款确认出现失败或未知结果 {{ $value }} 笔"
+          description: "检查 pay-service RefundCheckTask 与渠道退款查询响应"
+
+      # ---- P1：下单后置回滚失败 / ES 索引补偿持续失败 ----
+      - alert: OrderRollbackError
+        expr: increase(ticketflow_order_rollback_total{result="error"}[15m]) > 0
+        for: 3m
+        labels:
+          severity: P1
+        annotations:
+          summary: "下单扣减回滚失败 {{ $value }} 次"
+          description: "program-service 扣减后置回滚异常，检查 DISCARD_ORDER 与 Redis 连接"
+
+      - alert: EsIndexRetryError
+        expr: increase(ticketflow_es_index_retry_total{result="error"}[30m]) > 0
+        for: 5m
+        labels:
+          severity: P1
+        annotations:
+          summary: "ES 索引补偿持续失败 {{ $value }} 次"
+          description: "program-service 索引补偿仍追不上，检查 Elasticsearch 可用性与文档字段"
 
       # ---- P0：账单金额与渠道不一致（对账依据不可信） ----
       - alert: PayBillAmountMismatch
@@ -316,21 +376,11 @@ groups:
           summary: "锁场景 {{ $labels.scene }} 持锁 P99 超过 1s"
           description: "锁内出现远程调用（Feign/Redis 批量/SQL 扫描），会把同订单的支付回调、取消、其它实例一起堵住"
 
-      # ---- P1：定时任务停摆（按任务名逐条，覆盖全部 ScheduledRoundRunner 任务） ----
+      # ---- P1：定时任务停摆（按任务名逐条，覆盖全部 ScheduledRoundRunner 任务；reconciliation-task 已在顶部按 P0/20m 覆盖） ----
       # 不能用 absent_over_time(ticketflow_scheduled_round_total[30m]) 一条搞定：
       # absent_over_time 只在 selector 整体无样本时返回 1，且返回的合成序列不带 task 标签——
       # 于是它既无法指出是哪个任务，也只有在「所有任务同时停摆」时才会响。
       # 这里按任务逐条写，每条只看自己的时间线。新增定时任务时记得同步加一条。
-      - alert: ScheduledTaskStalledReconciliation
-        expr: absent_over_time(ticketflow_scheduled_round_total{task="reconciliation-task"}[30m])
-        for: 15m
-        labels:
-          severity: P1
-          task: reconciliation-task
-        annotations:
-          summary: "对账任务 30 分钟没有任何轮次结果"
-          description: "任务可能未调度、单轮卡死或服务异常（调度间隔 1 分钟）"
-
       - alert: ScheduledTaskStalledOrderProgramSync
         expr: absent_over_time(ticketflow_scheduled_round_total{task="order-program-sync-task"}[30m])
         for: 15m
@@ -407,7 +457,7 @@ groups:
           task: refund-check-task
         annotations:
           summary: "退款确认任务 30 分钟没有任何轮次结果"
-          description: "退款确认停摆时「已受理未到账」的退款单会永远停在 0 态"
+          description: "退款确认停摆时「已受理未到账」的退款单会永远停在 4 态（REFUND_ACCEPT）"
 
       - alert: ScheduledTaskStalledMessageRecord
         expr: absent_over_time(ticketflow_scheduled_round_total{task="message-record-task"}[30m])

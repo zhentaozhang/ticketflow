@@ -7,9 +7,8 @@
 #   scripts/build-web.sh --no-install # 跳过依赖安装（node_modules 已在）
 #
 # 说明：
-#   - 打包命令优先 npm（仓库有 package-lock.json），没有 lock 时回退 pnpm。
-#   - 生产环境要求 vue3 的 .env 里 VITE_APP_BASE_API=/api，由 nginx 反代到网关；
-#     VITE_SIGN_FLAG 应为 false（签名私钥打包进 bundle 等于公开，不能当认证边界）。
+#   - 打包命令优先 pnpm（仓库有 pnpm-lock.yaml），没有 pnpm-lock.yaml 时回退 npm。
+#   - 生产环境要求 vue3 的 .env 里 VITE_APP_BASE_API=/api，由 nginx 反代到网关。
 #   - 导出目录 docker/nginx/dist 已 gitignore，只用于镜像构建。
 # =============================================================================
 set -euo pipefail
