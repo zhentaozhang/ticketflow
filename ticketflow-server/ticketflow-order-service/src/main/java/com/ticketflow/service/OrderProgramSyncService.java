@@ -71,7 +71,24 @@ public class OrderProgramSyncService {
     /**
      * 单轮最多处理多少条。每条都是一次 Feign 调用，必须限量。
      */
-    private static final int BATCH_SIZE = 50;
+    /**
+     * 单批条数。原值 50 + 每分钟 1 轮 = 最多 50 条/分钟，
+     * 而压测里取消高峰是每分钟上万条，outbox 会以三个数量级的差距堆积
+     * （长跑后实测 pending 40,081 行）。
+     */
+    private static final int BATCH_SIZE = 200;
+
+    /** 单轮最多占用时长：到点就让出调度线程，下一分钟继续，避免一次吃满。 */
+    private static final long DRAIN_BUDGET_MS = 5_000L;
+
+    /** 单轮最多翻几批，兜底防止死循环。 */
+    private static final int MAX_BATCHES_PER_RUN = 50;
+
+    /**
+     * 差异扫描的批大小。和上面的排空批量分开：
+     * 扫描只是「发现异常并上报」，不需要放大，保持原来的 50 条口径。
+     */
+    private static final int SCAN_BATCH_SIZE = 50;
 
     /**
      * 首次重试间隔（秒），之后按 2 的幂退避，封顶 10 分钟。
@@ -155,21 +172,37 @@ public class OrderProgramSyncService {
      * @return 本轮已收敛（含复核通过）的条数
      */
     public int syncDueOrders() {
-        List<OrderProgramSyncRecord> recordList =
-                orderProgramSyncMapper.selectDue(DateUtils.now(), BATCH_SIZE);
-        if (CollectionUtil.isEmpty(recordList)) {
-            return 0;
-        }
+        long deadline = System.currentTimeMillis() + DRAIN_BUDGET_MS;
         int settled = 0;
-        for (OrderProgramSyncRecord record : recordList) {
-            try {
-                if (syncOne(record)) {
-                    settled++;
+        for (int round = 0; round < MAX_BATCHES_PER_RUN; round++) {
+            if (System.currentTimeMillis() >= deadline) {
+                break;
+            }
+            List<OrderProgramSyncRecord> recordList =
+                    orderProgramSyncMapper.selectDue(DateUtils.now(), BATCH_SIZE);
+            if (CollectionUtil.isEmpty(recordList)) {
+                break;
+            }
+            int settledInRound = 0;
+            for (OrderProgramSyncRecord record : recordList) {
+                try {
+                    if (syncOne(record)) {
+                        settledInRound++;
+                    }
+                } catch (Exception e) {
+                    // 单条异常不影响后续；这条会留在 outbox 里等下一轮（next_time 未变，可能仍到期）
+                    log.error("节目数据同步单条处理异常 orderNumber : {}", record.getOrderNumber(), e);
+                    record(Metrics.RESULT_ERROR);
                 }
-            } catch (Exception e) {
-                // 单条异常不影响后续；这条会留在 outbox 里等下一轮（next_time 未变，可能仍到期）
-                log.error("节目数据同步单条处理异常 orderNumber : {}", record.getOrderNumber(), e);
-                record(Metrics.RESULT_ERROR);
+            }
+            settled += settledInRound;
+            // 这一批一条都没收敛：说明全在退避或持续失败，继续翻批只会空转
+            if (settledInRound == 0) {
+                break;
+            }
+            // 没取满说明到期队列已空
+            if (recordList.size() < BATCH_SIZE) {
+                break;
             }
         }
         return settled;
@@ -187,7 +220,7 @@ public class OrderProgramSyncService {
         Date now = DateUtils.now();
         Date from = DateUtils.addMinute(now, -UNSYNCED_SCAN_WINDOW_MINUTES);
         List<Long> orderNumberList = orderProgramSyncMapper.selectTerminalWithoutSync(
-                ProgramOrderVersion.V2_VERSION.getValue(), from, now, BATCH_SIZE);
+                ProgramOrderVersion.V2_VERSION.getValue(), from, now, SCAN_BATCH_SIZE);
         if (CollectionUtil.isEmpty(orderNumberList)) {
             return 0;
         }

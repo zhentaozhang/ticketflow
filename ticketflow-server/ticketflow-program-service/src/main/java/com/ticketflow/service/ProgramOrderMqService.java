@@ -17,6 +17,7 @@ import com.ticketflow.vo.ProgramVo;
 import com.ticketflow.vo.SeatVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -40,7 +41,19 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProgramOrderMqService {
 
-    private static final long KAFKA_SEND_AWAIT_MS = 500L;
+    /**
+     * 等 Kafka ack 的上限。
+     * <p>
+     * 这个值直接决定下单接口的延迟下限：压测实测 500ms 时，p95 被钉在 ~480ms，
+     * 且网关并发闸（200）算下来有效吞吐只有 ~416 rps。
+     * <p>
+     * 但压测实测：把它降到 100ms 并不会稳定提升吞吐（250 rps 的 p95 在 13~70ms 间摆动），
+     * 反而让「超时降级」的比例上升，把 PENDING 队列灌爆（一次 5 分钟压测写出 3.9 万条，
+     * 而对账每分钟只清 200 条）。所以默认值保持 500ms，只把它变成可配置项，
+     * 需要时按环境调——真正该修的是下面 max.block.ms 的 60 秒阻塞。
+     */
+    @Value("${ticketflow.order.kafka-ack-await-ms:500}")
+    private long kafkaSendAwaitMs;
     private static final String DEFAULT_PROGRAM_PICTURE =
             "https://ticketflow.com/pic/default.jpg";
 
@@ -145,7 +158,7 @@ public class ProgramOrderMqService {
             latch.countDown();
         });
         try {
-            if (!latch.await(KAFKA_SEND_AWAIT_MS, TimeUnit.MILLISECONDS)) {
+            if (!latch.await(kafkaSendAwaitMs, TimeUnit.MILLISECONDS)) {
                 degradedToPending.set(true);
                 log.warn("创建订单kafka发送消息等待超时 降级为已受理 orderNumber : {}",
                         orderCreateMq.getOrderNumber());

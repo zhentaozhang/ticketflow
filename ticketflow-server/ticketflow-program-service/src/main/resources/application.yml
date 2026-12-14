@@ -68,9 +68,22 @@ spring:
       compression-type: snappy
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # 缓冲区 32MB → 64MB：高并发下批处理与重试需要更多在途空间
+      buffer-memory: 67108864
       properties:
         enable.idempotence: true
+        # 默认 60s：缓冲区满时 send() 会在【请求线程】上阻塞 60 秒。
+        # 压测 10 分钟稳态实测 p90=49.5s / p95=60s 就是这个值造成的。
+        # 收到 2000ms：既能把 60s 的挂死压到秒级，又给首次 metadata 拉取留足时间
+        # （设 200ms 会让刚启动的 producer 直接 Send failed，ProgramOrderFlowIT 就是这么炸的）。
+        max.block.ms: 2000
     topic: create_order
+# 下单后等 Kafka ack 的上限（毫秒）。见 ProgramOrderMqService 注释。
+# 调小会让「超时降级」变多、把 PENDING 队列灌爆（对账每分钟只清 200 条），
+# 实测没有稳定收益，保持 500ms。
+ticketflow:
+  order:
+    kafka-ack-await-ms: 500
 
 bloom-filter:
   name: program-detail-bloom-filter-v2
