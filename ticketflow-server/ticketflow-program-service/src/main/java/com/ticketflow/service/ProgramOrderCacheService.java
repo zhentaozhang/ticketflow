@@ -71,6 +71,14 @@ public class ProgramOrderCacheService {
     @Value("${ticketflow.order.auto-match-retry-times:" + DEFAULT_AUTO_MATCH_RETRY_TIMES + "}")
     private int autoMatchRetryTimes = DEFAULT_AUTO_MATCH_RETRY_TIMES;
 
+    /**
+     * 按下单参数解析出本次涉及的票档。
+     * <p>
+     * 两种入参形态：带座位时按座位逐条取票档（同一票档多座位会重复出现，调用方无需去重），
+     * 不带座位则退回单一的 {@code ticketCategoryId}。任一 id 不在该场次的票档列表里都直接抛
+     * {@code TICKET_CATEGORY_NOT_EXIST}：票档从属于节目，查不到说明下单参数与场次不匹配，
+     * 不能悄悄忽略。列表转 Map 时依赖"同一节目下票档 id 唯一"，重复即数据配置错误，快速失败。
+     */
     public List<TicketCategoryVo> getTicketCategoryList(ProgramOrderCreateDto dto, Date showTime) {
         List<TicketCategoryVo> result = new ArrayList<>();
         List<TicketCategoryVo> ticketCategoryVoList =
@@ -108,6 +116,19 @@ public class ProgramOrderCacheService {
         return prepareProgramCacheForCreate(dto, false);
     }
 
+    /**
+     * 为一次下单准备缓存、构造 Lua 入参，返回本次下单的流水标识与订单号。
+     * <p>
+     * 两个阶段严格分开：
+     * <ol>
+     *   <li>准备（幂等）：补齐票档缓存、校验购票人数量、确保限购 key 已就绪；</li>
+     *   <li>扣减（原子）：座位、余票、流水、限购全部交给 Lua，Java 侧不再直接改这些数据。</li>
+     * </ol>
+     * 所有校验都放在 Lua 之前：失败时缓存与库存均未被修改，是代价最低的失败点。
+     * 自动配座分支还会在座位冲突时重建索引并有限重试，见下方循环说明。
+     *
+     * @param cacheReadyVerified true 表示调用方已确保票档缓存就绪，跳过就绪探测
+     */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto,
                                                                   boolean cacheReadyVerified) {
         ProgramShowTime showTime = programShowTimeService.getShowTime(dto.getProgramId());
@@ -150,6 +171,10 @@ public class ProgramOrderCacheService {
                 RedisKeyManage.ACCOUNT_ORDER_COUNT, dto.getUserId(), programId).getRelKey();
         Long orderNumber = uidGenerator.getOrderNumber(dto.getUserId());
 
+        // KEYS 必须与 programDataCreateOrderResolution.lua 头部的 KEYS[1..9] 顺序完全一致：
+        // [1] 座位模式（恒为 1）、[2] 未售座位哈希、[3] 锁定座位哈希、[4] 节目 id、[5] 流水哈希、
+        // [6] 流水标识（类型_identifierId_userId）、[7] 流水类型、[8] 限购 key、[9] 锁座归属哈希模板。
+        // 这是纯位置协议，顺序漂移会让扣减静默作用到别的 key 上，改动时必须两边同步。
         List<String> keys = new ArrayList<>();
         String[] data = new String[10];
         JSONArray remainNumberData = new JSONArray();
@@ -216,6 +241,9 @@ public class ProgramOrderCacheService {
         keys.add(accountOrderCountKey);
         keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
 
+        // data 下标与 ARGV 一一对应（data[i] → ARGV[i+1]）：0 票档数据、1 座位数据（两个分支各自赋值）、
+        // 2 购票人 id、3 限购数（0 表示不限购）、4 本次购买数、5 座位/余票 TTL、6 流水 TTL、
+        // 7 订单号、8 座位图版本号 key、9 用户 id。5/6 只在 Lua 新建 hash 时补设，已有 key 不会被续期。
         data[0] = JSON.toJSONString(remainNumberData);
         data[2] = JSON.toJSONString(ticketUserIdList.stream().map(String::valueOf).toList());
         data[3] = String.valueOf(perAccountLimit);
@@ -241,6 +269,8 @@ public class ProgramOrderCacheService {
             RLock indexLock = serviceLockTool.getLock(LockType.Reentrant,
                     PROGRAM_SEAT_INDEX_LOCK,
                     new String[]{String.valueOf(programId), String.valueOf(ticketCategoryId)});
+            // 索引锁只决定"谁可以回写索引"，不是下单前置条件：1 秒内拿不到也继续，
+            // 此时索引只读不写（回写处统一判断 indexModified && indexLocked），避免覆盖别人的更新。
             boolean indexLocked = serviceLockTool.tryLock(
                     indexLock, "PROGRAM_SEAT_INDEX_LOCK", 1, TimeUnit.SECONDS);
             try {
@@ -260,6 +290,9 @@ public class ProgramOrderCacheService {
                 result = null;
                 boolean indexModified = false;
                 boolean rebuiltFromNoSold = false;
+                // 自动配座是"读索引 → 挑座 → Lua 扣减"的乐观流程，座位可能在两步之间被别人锁走，
+                // 所以冲突时把冲突座位从本地索引移除后重试，共 autoMatchRetryTimes + 1 次。
+                // 索引只从 no-sold 哈希重建一次：再多也解决不了并发争抢，只会放大 Redis 读压力。
                 for (int attempt = 0; attempt <= autoMatchRetryTimes; attempt++) {
                     List<SeatVo> matchedSeats = autoMatchSeatService.matchAdjacentSeatsInRowMap(
                             localRowSeatMap, ticketCount);
@@ -344,6 +377,9 @@ public class ProgramOrderCacheService {
     }
 
     private void ensureTicketCategoryCache(Long programId, Long ticketCategoryId, Date showTime) {
+        // “就绪”按 key 粒度判断，不要求四个 key 同时存在：座位三区（未售/锁定/已售）
+        // 任一存在即认为座位缓存已建，余票 key 单独判断。
+        // 探测返回条数不足时按未就绪处理——宁可多建一次，也不让下单撞上空缓存。
         List<Boolean> existsList = redisCache.hasKeys(List.of(
                 RedisKeyBuild.createRedisKey(
                         RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, programId, ticketCategoryId),
@@ -399,6 +435,11 @@ public class ProgramOrderCacheService {
         return seat;
     }
 
+    /**
+     * 执行 Lua 扣减；若整段缓存缺失（CACHE_NOT_READY），重建一次后重试。
+     * <p>
+     * 只重试一次：重建后仍不就绪说明是配置或数据问题，继续重试只会把压力放大到下游。
+     */
     private ProgramCacheCreateOrderData operateWithRebuild(List<String> keys, String[] data,
                                                            Long programId,
                                                            List<TicketCategoryVo> ticketCategories,

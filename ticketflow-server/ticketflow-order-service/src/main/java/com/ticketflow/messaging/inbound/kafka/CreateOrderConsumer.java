@@ -125,7 +125,9 @@ public class CreateOrderConsumer {
         long delayTime = Math.max(0L, now - recordTimestamp);
 
         // 热路径只打关键字段：完整消息体是高并发下的日志放大源，需要时开 debug
-        log.info("消费到kafka的创建订单消息 订单号 : {} 延迟时间 : {} 毫秒", orderCreateMq.getOrderNumber(), delayTime);
+        // 热路径降级：250 单/秒时这行等于每秒 250 次同步写日志（json-file + promtail 双写），
+        // 在 2~4 核的容器里是实打实的 CPU 与锁竞争开销。排障时开 debug。
+        log.debug("消费到kafka的创建订单消息 订单号 : {} 延迟时间 : {} 毫秒", orderCreateMq.getOrderNumber(), delayTime);
         if (log.isDebugEnabled()) {
             log.debug("消费到kafka的创建订单消息 消息体 : {}", value);
         }

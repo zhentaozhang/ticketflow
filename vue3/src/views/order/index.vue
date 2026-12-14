@@ -267,6 +267,7 @@ const pollingIntervals = ORDER_POLLING_INTERVALS
 let pollingStep = 0
 
 const startPolling = (orderNumber: string, startTime: number) => {
+  orderNumberCache.value = ''
   pendingOrderNumber.value = orderNumber
   // 首档 300ms 已用于首次等待，下一档从 400ms 开始，避免 300ms 被连着用两次。
   pollingStep = 1

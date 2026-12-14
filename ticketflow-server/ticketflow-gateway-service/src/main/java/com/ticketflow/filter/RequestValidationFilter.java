@@ -254,10 +254,16 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
         }
 
         // 2. 部分公开接口额外尝试通过 token 提取 userId（若携带了 token）
+        // 公开接口仅把 userId 用作可选预热（如 /program/detail），不能因为本地残留的过期/已登出 token
+        // 把公开页面整个拦断；解析失败时降级为匿名请求，受保护接口仍由上面的 needCheckTokenResult 严格拦截。
         if (StringUtil.isEmpty(userId) && checkNeedUserId(url) && StringUtil.isNotEmpty(token) && StringUtil.isNotEmpty(code)) {
-            GetChannelDataVo channelDataVo = channelDataService.getChannelDataByCode(code);
-            GatewayUserVo userVo = tokenService.getUser(token, code, channelDataVo.getTokenSecret());
-            userId = userVo.getId();
+            try {
+                GetChannelDataVo channelDataVo = channelDataService.getChannelDataByCode(code);
+                GatewayUserVo userVo = tokenService.getUser(token, code, channelDataVo.getTokenSecret());
+                userId = userVo.getId();
+            } catch (RuntimeException ex) {
+                log.debug("公开接口可选身份解析失败，降级为匿名访问 url={} reason={}", url, ex.getMessage());
+            }
         }
         // 返回需要注入到下游请求头中的参数
         Map<String, String> map = new HashMap<>(4);

@@ -185,6 +185,29 @@ class RequestValidationFilterTest {
     }
 
     @Test
+    void userIdPathWithExpiredTokenShouldDegradeToAnonymous() {
+        property.setUserIdPaths(new String[]{"/**/program/detail"});
+        stubChannelData();
+        when(tokenService.getUser("expired-token", "2", SECRET))
+                .thenThrow(new com.ticketflow.exception.TicketFlowFrameException(
+                        com.ticketflow.enums.BaseCode.LOGIN_USER_NOT_EXIST));
+
+        Map<String, Object> body = new HashMap<>();
+        body.put(CODE, "2");
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("token", "expired-token");
+        ServerWebExchange exchange = mockExchange("/ticketflow/program/program/detail", headers);
+        RequestTemporaryWrapper wrapper = new RequestTemporaryWrapper();
+
+        String result = filter.execute(wrapper, JSON.toJSONString(body), exchange);
+
+        assertEquals(JSON.toJSONString(body), result);
+        assertNull(wrapper.getMap().get(USER_ID));
+        assertEquals("2", wrapper.getMap().get(CODE));
+    }
+
+    @Test
     void nonJsonBodyWithoutSignatureShouldStillPassThrough() {
         ServerWebExchange exchange = mockExchange("/program/list", new HttpHeaders());
         RequestTemporaryWrapper wrapper = new RequestTemporaryWrapper();

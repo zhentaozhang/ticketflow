@@ -58,6 +58,8 @@ public class UserBloomFilterInitData implements StartupTask {
                     bloomFilterHandler.count());
             return;
         }
+        // 异步加载：启动阶段不读整张用户表，避免拖长就绪时间。
+        // 只有整轮跑完才 markReady；中途进程退出则不会留下标记，下次启动整轮重灌（重复 add 幂等）。
         BusinessThreadPool.execute(() -> {
             try {
                 // 键集分页逐批加载，避免一次性把整张用户表（含全部字段）读进内存

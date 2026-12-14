@@ -23,6 +23,9 @@ const bizFail = new Counter('biz_fail');
 const createLatency = new Trend('order_create_ms', true);
 
 export const options = {
+  // setup() 要并发登录 300 个用户，登录走 BCrypt 是纯 CPU 活：
+  // 默认 60s 在慢机器上会直接 "setup() execution timed out"，整轮数据为空。
+  setupTimeout: '240s',
   scenarios: {
     capacity: {
       executor: 'constant-arrival-rate',

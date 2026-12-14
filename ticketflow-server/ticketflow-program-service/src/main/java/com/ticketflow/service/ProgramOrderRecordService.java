@@ -41,6 +41,12 @@ public class ProgramOrderRecordService {
     private final ProgramRecordTaskMapper programRecordTaskMapper;
     private final ConcurrentLinkedQueue<ProgramRecordTask> pending = new ConcurrentLinkedQueue<>();
 
+    /**
+     * 记录一次"该节目需要被对账"的触发。
+     * <p>
+     * 只入内存队列，不在这里落库：下单热路径不能多一次 DB 往返。
+     * 攒满一批立即异步刷一次，不足一批的由 {@link #flush()} 的定时任务兜底。
+     */
     public void submit(Long programId) {
         pending.add(build(programId));
         if (pending.size() >= BATCH_SIZE) {
@@ -52,6 +58,10 @@ public class ProgramOrderRecordService {
         programRecordTaskMapper.insert(build(programId));
     }
 
+    /**
+     * 批量落库。由定时任务（100ms）与队列阈值两条路径触发，可能与定时线程并发执行，
+     * 因此每轮只 poll 自己这一批、按节目分组写入，不依赖调用方串行。
+     */
     @Scheduled(fixedDelay = 100)
     public void flush() {
         List<ProgramRecordTask> batch = new ArrayList<>(BATCH_SIZE);

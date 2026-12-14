@@ -40,8 +40,23 @@ redis_pwd() {
 redis_clean() {
   local pwd
   pwd="$(redis_pwd)"
-  docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning --scan --pattern '*100000*' 2>/dev/null \
-    | xargs -r -n 50 docker exec -i ticketflow-redis redis-cli -a "$pwd" --no-auth-warning del >/dev/null 2>&1 || true
+  # 两类键必须都清：
+  #   1) 压测节目相关（节目详情/座位三区/库存/限购计数）——键名里带 programId
+  #   2) 下单幂等键 ticketflow-d_mai_order_request_{观演人id}_... —— 键名里【不带】programId，
+  #      只按 *100000* 清会留下每单一个键，上一轮 10 分钟就能堆近百万个，
+  #      最终把 Redis 顶到 maxmemory（noeviction）→ 之后所有座位锁写入直接报错。
+  docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning EVAL \
+    "local ks=redis.call('keys','*100000*'); for i=1,#ks do redis.call('del',ks[i]) end; return #ks" 0 2>/dev/null || true
+  docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning EVAL \
+    "local ks=redis.call('keys','ticketflow-d_mai_order_request_*'); for i=1,#ks do redis.call('del',ks[i]) end; return #ks" 0 2>/dev/null || true
+  # 清理后必须确认没有顶到上限，否则这一轮的所有数据都不可信
+  local used limit
+  used=$(docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning INFO memory 2>/dev/null | tr -d '\r' | awk -F: '/^used_memory:/{print $2}')
+  limit=$(docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning INFO memory 2>/dev/null | tr -d '\r' | awk -F: '/^maxmemory:/{print $2}')
+  if [ -n "$used" ] && [ -n "$limit" ] && [ "$limit" -gt 0 ]; then
+    echo "[reset] Redis 清理后 used=$((used/1024/1024))MB / max=$((limit/1024/1024))MB"
+    [ "$used" -gt $((limit * 8 / 10)) ] && echo "[reset][warn] Redis 已用超过 80%，存在写被拒（noeviction）风险"
+  fi
 }
 
 sql_file() {
@@ -66,7 +81,7 @@ warmup() {
         | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["token"])' 2>/dev/null)
   [ -n "$tok" ] || { echo "[warmup][warn] 登录失败，跳过预热"; return 1; }
 
-  local expect="${EXPECTED_SEATS:-220000}"
+  local expect="${EXPECTED_SEATS:-280000}"
   prev=-1
   for try in $(seq 1 90); do
     # 每 3 秒重打一次，触发缓存重建（detail 失败就继续试）
@@ -81,7 +96,26 @@ warmup() {
         hlen 'ticketflow-d_mai_program_{100000}_seat_no_sold_resolution_hash_100002' 2>/dev/null)
     n=${n:-0}
     if [ "$n" = "$expect" ] && [ "$n" = "$prev" ]; then
-      echo ">> 缓存就绪，未售区 $n"
+      # 网关的渠道数据缓存必须预热：RequestValidationFilter 每个请求都要读
+      # ticketflow-channel_data_0001，缺失时会走 SingleFlight + Feign 回源，
+      # 高并发下整个网关被串行化（实测 250 rps 掉到 ~80 qps、请求挂到 60s 超时）。
+      local ck="ticketflow-channel_data_0001"
+      local has
+      has=$(docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning EXISTS "$ck" 2>/dev/null)
+      if [ "${has:-0}" = "0" ]; then
+        curl -s -o /dev/null -X POST "$B/ticketflow/program/program/detail" \
+          -H 'Content-Type: application/json' -H "token: $tok" -d '{"id":100000}'
+        has=$(docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning EXISTS "$ck" 2>/dev/null)
+      fi
+      # 用户服务回填渠道数据用的是 5 分钟 TTL（为密钥轮换），而网关每个请求都要读这个 key：
+      # 10 分钟压测必然跨过一次过期，过期瞬间网关靠 SingleFlight + Feign 回源，
+      # 高并发下会被串行化（实测请求挂到 60s、受理掉到 31%）。
+      # 压测期把它延到 1 小时，只影响本轮测试，不改生产 TTL。
+      if [ "${has:-0}" = "1" ]; then
+        docker exec ticketflow-redis redis-cli -a "$pwd" --no-auth-warning EXPIRE "$ck" 3600 >/dev/null 2>&1
+      fi
+      echo ">> 缓存就绪，未售区 $n（网关渠道缓存 channel_data=${has:-0}，TTL 已延到 1h）"
+      [ "${has:-0}" = "0" ] && echo "[warmup][warn] 渠道数据缓存仍为空，本轮网关会串行化回源"
       return 0
     fi
     prev="$n"
@@ -93,6 +127,44 @@ warmup() {
 
 # 重启 program：清 Redis 后它的 Caffeine 本地缓存仍持有 ProgramVo，
 # 于是 detail 直接命中本地缓存、不会再重建 Redis 座位区，导致状态不一致。
+# 清空 create_order 的消费积压：轮与轮之间必须从"空队列"开始。
+# 原来的 reset 只清 DB/Redis，上一轮没消化的消息会继续被消费（且绝大多数已超过丢弃闸），
+# 新一轮的消费端 CPU 全耗在回滚上一轮上——实测让 300 rps 的落地率掉到 6%。
+kafka_purge() {
+  local group="createOrderKafkaListener"
+  local k=/opt/bitnami/kafka/bin
+  local topic
+  topic=$(docker exec ticketflow-kafka "$k/kafka-topics.sh" --bootstrap-server 127.0.0.1:9092 --list 2>/dev/null \
+    | grep -m1 'create_order')
+  [ -n "$topic" ] || { echo "[reset][warn] 找不到 create_order topic，跳过积压清理"; return 0; }
+  local lag
+  lag=$(docker exec ticketflow-kafka "$k/kafka-consumer-groups.sh" --bootstrap-server 127.0.0.1:9092 \
+    --describe --group "$group" 2>/dev/null \
+    | awk 'NR>1 && $6 ~ /^[0-9]+$/ {s+=$6} END {print s+0}')
+  echo ">> Kafka 积压清理前 lag=${lag:-0}"
+  [ "${lag:-0}" -eq 0 ] && return 0
+  # 消费组必须 inactive 才能改位点：先停 order 容器
+  docker stop docker-order-1 >/dev/null 2>&1
+  # 组必须真正 inactive 才能改位点：会话超时默认 45s，等不到会静默不生效（实测 lag 仍为 6.5 万）
+  local st=""
+  for _ in $(seq 1 30); do
+    st=$(docker exec ticketflow-kafka "$k/kafka-consumer-groups.sh" --bootstrap-server 127.0.0.1:9092 \
+      --describe --group "$group" --state 2>/dev/null | awk -v g="$group" '$1==g{print $4}')
+    [ "$st" = "Empty" ] && break
+    sleep 3
+  done
+  docker exec ticketflow-kafka "$k/kafka-consumer-groups.sh" --bootstrap-server 127.0.0.1:9092 \
+    --group "$group" --reset-offsets --to-latest --topic "$topic" --execute >/dev/null 2>&1 || true
+  docker start docker-order-1 >/dev/null 2>&1
+  local h=""
+  for _ in $(seq 1 40); do
+    h=$(docker inspect --format '{{.State.Health.Status}}' docker-order-1 2>/dev/null)
+    [ "$h" = "healthy" ] && break
+    sleep 3
+  done
+  echo ">> Kafka 积压已清，order 已重启（health=${h}）"
+}
+
 restart_program() {
   docker compose -f docker/docker-compose.yml restart program >/dev/null 2>&1 || true
   local h=""
@@ -125,6 +197,7 @@ case "$cmd" in
     sql_file scripts/loadtest/sql/reset.sql
     echo ">> 清理该节目的 Redis 缓存（座位三区/库存/详情）..."
     redis_clean
+    kafka_purge
     restart_program
     warmup || exit 1
     ;;

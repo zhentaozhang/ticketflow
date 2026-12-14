@@ -134,6 +134,7 @@ public class DelayConsumerQueue extends DelayBaseQueue{
     }
     
     public synchronized void listenStart(){
+        // runFlag 保证每个 topic 只启动一个 take 循环；重复调用直接返回，避免同一队列被两个线程抢消息。
         if (!runFlag.get()) {
             runFlag.set(true);
             listenStartThreadPool.execute(() -> {

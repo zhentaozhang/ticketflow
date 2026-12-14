@@ -1,0 +1,32 @@
+# =============================================================================
+# 压测专用覆盖档（只影响本机压测，不进生产默认）
+#
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.loadtest.yml up -d mysql
+#
+# 为什么需要：默认配置下 MySQL 每次事务提交要 fsync 两次（redo + binlog）。
+# 压测里一单要写 8~9 条 SQL，250 单/秒 ≈ 4000+ 次 fsync/秒，笔记本单盘直接成为瓶颈，
+# 表现为「前 90 秒能全部落地，10 分钟后大面积超时丢弃」。
+#
+# 代价（必须知道）：崩溃时可能丢最后约 1 秒已提交事务。
+# 生产要保持默认（flush=1 / sync_binlog=1，零丢失），所以单独放这个覆盖档。
+# 还原：只用 docker/docker-compose.yml 重新 up 即可。
+# =============================================================================
+services:
+  mysql:
+    command:
+      - --innodb-flush-log-at-trx-commit=2
+      - --sync-binlog=0
+      # 压测不需要 PITR / 从库：关掉 binlog 直接少一条写放大路径（每单 8~9 条 SQL）。
+      # doublewrite 保持开启——它防的是断电撕裂页，关掉会让"零超卖"的核对结果失去意义。
+      - --skip-log-bin
+
+  # 压测档放大「未支付自动取消」窗口：默认每单 2 分钟后就生成一条取消任务，
+  # 250 rps 时取消流水线与建单抢同一批 DB 连接（池超时全部来自取消消费者），
+  # 测到的是「建单 + 取消」混合能力，而不是建单能力。生产保持 2 分钟不覆盖。
+  # 两个服务必须同值，否则延迟队列与兜底扫表的窗口会错位。
+  program:
+    environment:
+      TICKETFLOW_ORDER_CANCEL_DELAY_MINUTES: "30"
+  order:
+    environment:
+      TICKETFLOW_ORDER_CANCEL_DELAY_MINUTES: "30"

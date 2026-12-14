@@ -34,6 +34,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PAYING_ORDER_KEY } from '@/utils/orderContext'
 import { payCheckApi } from '@/api/order'
+import { resolvePaySuccessOrderNumber } from '@/utils/orderStatus'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,21 +42,24 @@ const PAY_CHANNEL_ALIPAY = 1
 const ORDER_STATUS_PAID = 3
 
 /**
- * 订单号来自路由参数。
+ * 订单号优先级：路由 params → 支付宝同步回流 query.out_trade_no → sessionStorage 兜底。
  *
- * 订单号优先取路由参数：history.state 刷新即丢，localStorage 会把订单号
- * 长期留在本地、并在多个标签页之间互相覆盖。路由参数既能在支付宝回流时
- * 带上，也能被用户刷新/收藏。
+ * 后端 ORDER_PAY_RETURN_URL 默认指向 `/order/paySuccess`（不带路径段），
+ * 支付宝回跳会把订单号附在 `?out_trade_no=...` 上；同时在仅靠 sessionStorage 兜底时
+ * 把订单号写回路由参数，避免用户刷新当前页后变成「未找到订单」。
  */
-const routeOrderNumber = route.params.orderNumber
-const initialOrderNumber =
-  typeof routeOrderNumber === 'string' && routeOrderNumber
-    ? routeOrderNumber
-    : sessionStorage.getItem(PAYING_ORDER_KEY) || ''
+const initialOrderNumber = resolvePaySuccessOrderNumber(
+  route.params.orderNumber,
+  route.query.out_trade_no,
+  sessionStorage.getItem(PAYING_ORDER_KEY),
+)
 const orderNumber = ref<string>(initialOrderNumber)
 
 /** 支付已完成，清掉支付中的临时标记（必须在抄走订单号之后） */
 sessionStorage.removeItem(PAYING_ORDER_KEY)
+if (orderNumber.value && !route.params.orderNumber && !route.query.out_trade_no) {
+  void router.replace({ name: 'PaySuccess', params: { orderNumber: orderNumber.value } })
+}
 
 type PayStatus = 'checking' | 'paid' | 'unknown' | 'missing'
 const status = ref<PayStatus>(orderNumber.value ? 'checking' : 'missing')

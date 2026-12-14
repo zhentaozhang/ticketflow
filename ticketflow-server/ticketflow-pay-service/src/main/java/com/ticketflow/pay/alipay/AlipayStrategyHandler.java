@@ -152,6 +152,13 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         return true;
     }
     
+    /**
+     * 查询渠道交易状态。
+     *
+     * @return 不向调用方抛异常：网络/系统异常统一返回 {@code success=false}（未知），由调用方决定是否重试；
+     *         {@code ACQ.TRADE_NOT_EXIST} 是明确的「未支付」而非失败，此时 success=true、
+     *         金额为 null，调用方需跳过金额比对
+     */
     @Override
     public TradeResult queryTrade(String outTradeNo) {
         String successCode = "10000";
@@ -239,6 +246,13 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         }
     }
 
+    /**
+     * 按退款单号查询退款结果。
+     *
+     * @return 只有明确失败（REFUND_FAIL/REFUND_CLOSED 或渠道侧交易不存在）才返回失败态，
+     *         查询无结论时返回 unknown，调用方必须保持退款单原状态、下轮再查；
+     *         渠道调用本身异常时抛 {@link TicketFlowFrameException}（与 refund 一致），本轮按失败处理
+     */
     @Override
     public RefundResult queryRefund(String outTradeNo, String outRefundNo) {
         AlipayTradeFastpayRefundQueryRequest request = new AlipayTradeFastpayRefundQueryRequest();

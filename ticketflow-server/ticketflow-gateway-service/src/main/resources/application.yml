@@ -40,7 +40,10 @@ spring:
 # 副本扩容时必须依赖下面的 Redis 令牌桶，否则保护阈值会跟着副本数一起放大。
 rate:
   switch: true
-  permits: 200
+  # 200 是按 p95≈20ms 校准的：250 rps × 1.4s 就有 350 在途，200 会直接把 15% 的请求拒掉。
+  # 压测实测 21,634 次 TicketFlowFrameException 全部来自这里。放宽到 600 后仍保留保护语义，
+  # 真正该压下去的是下游延迟（DB 座位锁），不是把闸门开到无限。
+  permits: 600
   # Redis 令牌桶：全局稳态 QPS 与突发上限不随副本数放大（修掉 Semaphore 的缺陷）。
   # 与 Semaphore 同时生效；Redis 故障时本层 fail-open，由 Semaphore 兜底。qps/burst 按压测校准。
   distributed:

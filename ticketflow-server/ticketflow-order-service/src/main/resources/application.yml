@@ -2,8 +2,8 @@ server:
   port: 8081
   tomcat:
     threads:
-      max: 500                    # 最大工作线程数(订单服务负载更高)
-      min-spare: 80               # 最小空闲线程数
+      max: 300                    # 500→300：外层连接池 150，线程再多只是把排队搬到线程栈上
+      min-spare: 60               # 最小空闲线程数
     max-connections: 10000        # 最大连接数
     accept-count: 300             # 等待队列长度
     connection-timeout: 30000     # 连接超时时间(30秒)
@@ -30,10 +30,23 @@ spring:
   datasource:
     driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
     url: jdbc:shardingsphere:classpath:shardingsphere-order-pro.yaml
-    # 连接池在 shardingsphere-order-*.yaml 的 dataSources 下配置；
-    # 此处不配 hikari.*：它对 ShardingSphereDriver 不生效，写了也是误配。
+    # 连接池是两层，别混：
+    #   外层 = 这里（Spring 在 ShardingSphereDriver 外再建一个 Hikari，池化的是
+    #          ShardingSphereConnection）。不配就是 Hikari 默认 10 条，
+    #          96 个消费线程会在这里排队——背压控制器也是盯着这个池的 active/awaiting。
+    #   内层 = shardingsphere-order-*.yaml 的 dataSources（真实物理连接）。
+    hikari:
+      maximum-pool-size: ${TICKETFLOW_ORDER_DB_POOL_MAX:150}
+      minimum-idle: ${TICKETFLOW_ORDER_DB_POOL_MIN:30}
+      connection-timeout: 3000      # 池耗尽时 3s 快速失败，而不是默认 30s 把线程全挂住
+      validation-timeout: 2000
+      # 必须小于 MySQL 的 wait_timeout（server.cnf 里是 600s），否则连接会被服务端单方面掐断，
+      # Hikari 仍然认为它可用，借用时才报 Communications link failure。
+      max-lifetime: 540000
+      keepalive-time: 60000
   data:
     redis:
+      timeout: 2000
       lettuce:
         pool:
           max-active: 600               # 最大活跃连接数(订单服务负载高)
@@ -43,7 +56,8 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
     consumer:
-      group-id: create_order_data
+      # 不配 group-id：@KafkaListener(id=createOrderKafkaListener) 在 idIsGroup 默认 true 下
+      # 已经决定了真实消费组。这里再写一个别的名字，就是"配置里是 A、运行时是 B"。
       # 关自动提交：一批处理成功后再提交 offset（见 listener.ack-mode）；
       # 消费失败由 DefaultErrorHandler 退避重试，穷尽后写 DISCARD_ORDER 交对账
       enable-auto-commit: false
@@ -52,12 +66,17 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       topic: create_order
-      concurrency: 48
+      # 并发跟 CPU 配额走（order 4 核），不是跟分区数走：96 线程在 2 核上只会互相打断。
+      # 64 线程足以覆盖 250 rps × 246ms ≈ 61 的在途需求。
+      concurrency: ${KAFKA_CONSUMER_CONCURRENCY:64}
       # 重投放大 = 一批的大小。ack-mode: batch 下，一批里有一条毒消息，
       # 整批都会随退避重试一起重投；默认 500 时实测单轮丢弃 800+ 条、延迟取消死信 3800+。
       # 压到 10：单条毒消息的重投放大从 ≤49 降到 ≤9，代价是每批多一次 poll（可忽略）。
       # 调小之前先看压测结论（loadtest/k6/capacity.js 的落库率与 p95）。
       max-poll-records: 10
+      properties:
+        # 协作式再均衡：96 分区 × 多消费者重启时不再全量停摆（默认 Range 是 eager 策略）
+        partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
     listener:
       # 一批消费记录全部处理成功后才提交 offset（至少一次语义），配合错误处理器实现退避重试
       ack-mode: batch
@@ -94,6 +113,10 @@ delay:
     isolation-region-count: 8          # 隔离区域数量：与生产方 program-service 必须一致，不能单独改
 
 ticketflow:
+  # 下单消息的丢弃闸使用代码默认值 20s（CreateOrderConsumer.MESSAGE_DELAY_TIME）。
+  # 压测实测过放宽到 60s：它不提升消费吞吐，只是把"能丢的单"从 20 秒的量放大到 60 秒的量，
+  # 单次事故的丢单规模反而变大。真正的解法是消费吞吐，不是闸门宽度。
+
   # 兜底定时任务单轮批量上限。积压时可调大 cancel-task，但每笔关单都要走锁与库存回补；
   # payment-reconcile-task 逐单查渠道，调大前先确认渠道查询配额。
   cancel-task:

@@ -135,6 +135,7 @@ import {
   getOrderStatusTagType,
   canCancelStatus,
   isPayableStatus,
+  getNextPageProbeParams,
 } from '@/utils/orderStatus'
 import { onImageError } from '@/utils/image'
 import { useAuth } from '@/composables/useAuth'
@@ -193,7 +194,8 @@ async function getOrderList(): Promise<void> {
     hasNextPage.value = orderList.value.length === PAGE_SIZE
     if (hasNextPage.value) {
       try {
-        const next = await getOrderListApi(buildListParams(page.value + 1, 1))
+        const probe = getNextPageProbeParams(page.value, PAGE_SIZE)
+        const next = await getOrderListApi(buildListParams(probe.page, probe.size))
         hasNextPage.value = Array.isArray(next?.data) && next.data.length > 0
       } catch {
         // 探测失败保留 true，用户点下一页会得到真实结果

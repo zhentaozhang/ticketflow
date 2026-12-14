@@ -282,6 +282,9 @@ public class ProgramEs {
             if (Objects.nonNull(programSearchDto.getParentProgramCategoryId())) {
                 must.add(termQuery(ProgramDocumentParamName.PARENT_PROGRAM_CATEGORY_ID, programSearchDto.getParentProgramCategoryId()));
             }
+            if (Objects.nonNull(programSearchDto.getProgramCategoryId())) {
+                must.add(termQuery(ProgramDocumentParamName.PROGRAM_CATEGORY_ID, programSearchDto.getProgramCategoryId()));
+            }
 
             // 4. 时间范围筛选：range，gte 包含下边界
             if (Objects.nonNull(programSearchDto.getStartDateTime()) && Objects.nonNull(programSearchDto.getEndDateTime())) {

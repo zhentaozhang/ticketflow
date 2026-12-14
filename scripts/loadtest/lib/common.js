@@ -22,7 +22,7 @@ export const BASE = __ENV.BASE_URL || 'http://localhost:6085';
 export const PROGRAM_ID = 100000;
 export const CATEGORY_ID = 100002;   // 大库存票档：30 万
 export const SEAT_ID_BASE = 1000230001; // 扩容座位起始 id
-export const SEAT_TOTAL = 220000;       // 座位总数（原 20,100 + 扩容 200,000）
+export const SEAT_TOTAL = 260000;       // 座位总数（扩容 260,000：20 万 + 为 400 rps×10m 追加 6 万）
 export const SEAT_PRICE = 100.00;
 
 // 用户池：实测库内 300 个，id / mobile / 观演人 id 三者同步步进 4

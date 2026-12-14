@@ -101,7 +101,7 @@ x-app-deploy: &app-deploy
   deploy:
     resources:
       limits:
-        cpus: "2.0"
+        cpus: "0.25"
         memory: 1280m
       reservations:
         memory: 384m
@@ -152,7 +152,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1536m
+          memory: 1792m
     container_name: ticketflow-redis
     ports:
       # 只绑回环：Redis 已有 requirepass，再收口到本机
@@ -192,12 +192,12 @@ services:
       timeout: 3s
       retries: 5
 
-  # Kafka 3.6 KRaft 单节点（bitnami）
+  # Kafka 3.6 KRaft 单节点（bitnamilegacy：Bitnami 归档免费旧 tag 的官方命名空间）
   # 双监听器：INTERNAL(kafka:9092) 供 compose 网络内应用使用；
   #          EXTERNAL(localhost:19092) 供宿主机命令行工具使用。
   kafka:
     <<: *infra-common
-    image: bitnami/kafka:3.6
+    image: bitnamilegacy/kafka:3.6
     # JVM 512m 堆 + page cache 余量；单机 KRaft 不需要更多
     deploy:
       resources:
@@ -222,7 +222,7 @@ services:
       KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
       KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: "1"
       KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: "1"
-      KAFKA_CFG_NUM_PARTITIONS: "48"
+      KAFKA_CFG_NUM_PARTITIONS: "96"
       KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
       ALLOW_PLAINTEXT_LISTENER: "yes"
       KAFKA_KRAFT_CLUSTER_ID: abcDEFghijKLmnopQRStuv
@@ -396,6 +396,14 @@ services:
       <<: *app-env
       OTEL_SERVICE_NAME: gateway
       JAVA_OPTS: "-Xms192m -Xmx384m -XX:MaxMetaspaceSize=256m"
+    # CPU 配额：唯一对外入口，事件循环模型，250 rps 只占 0.08 核。
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1280m
+        reservations:
+          memory: 384m
     volumes:
       - ../logs/container:/app/logs
       - ./otel:/otel:ro
@@ -425,6 +433,14 @@ services:
       <<: *app-env
       OTEL_SERVICE_NAME: user
       JAVA_OPTS: "-Xms192m -Xmx384m -XX:MaxMetaspaceSize=256m"
+    # CPU 配额：登录走 BCrypt（纯 CPU），压测 setup 要并发登录 300 个用户，0.25 核会让 setup 超时。
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1280m
+        reservations:
+          memory: 384m
     volumes:
       - ../logs/container:/app/logs
       - ./otel:/otel:ro
@@ -453,6 +469,14 @@ services:
       <<: *app-env
       OTEL_SERVICE_NAME: base-data
       JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
+    # CPU 配额：登录/节目详情会查地区数据，给半核避免成为 setup 瓶颈。
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 1280m
+        reservations:
+          memory: 384m
     volumes:
       - ../logs/container:/app/logs
       - ./otel:/otel:ro
@@ -510,7 +534,20 @@ services:
       <<: *app-env
       OTEL_SERVICE_NAME: program
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=300m"
+      # 每单会投 2~3 个异步任务（限购计数预热、延迟取消投递）。4 核默认只有 20 线程/600 队列，
+      # 250 rps 实测队列打满、10 分钟拒绝 4504 次。
+      TICKETFLOW_BUSINESS_POOL_CORE: "20"
+      TICKETFLOW_BUSINESS_POOL_MAX: "60"
+      TICKETFLOW_BUSINESS_POOL_QUEUE: "2000"
       ES_ADDR: elasticsearch:9200
+    # CPU 配额：同时承受下单 API 与消费端回锁 Feign，2 核会把排队翻译成 p95。
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 1536m
+        reservations:
+          memory: 384m
     volumes:
       - ../logs/container:/app/logs
       - ./otel:/otel:ro
@@ -541,10 +578,27 @@ services:
       OTEL_SERVICE_NAME: order
       # pro profile 把回调地址换成环境变量注入（local 里是 ngrok 占位地址，真实服务器上回调必丢）
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=300m"
+      TICKETFLOW_BUSINESS_POOL_CORE: "20"
+      TICKETFLOW_BUSINESS_POOL_MAX: "60"
+      TICKETFLOW_BUSINESS_POOL_QUEUE: "2000"
+      # Spring Boot 会在 ShardingSphere 驱动外层再建一个 Hikari（默认 10 条），
+      # 分片 YAML 里的 maximumPoolSize 管不到它 —— 这才是消费端真正抢的连接池。
+      # 背压暂停会让容器暂停超过 max.poll.interval.ms 被踢出消费组，导致 rebalance 风暴、
+      # 队列完全不动（实测 lag 卡在 87k 十几分钟）。连接池修好后这个阀门先去力更明显，
+      # 压测期关闭，靠连接池上限兜底。
+      TICKETFLOW_BACKPRESSURE_ENABLED: "false"
       # 支付渠道回调必须能被公网访问：上线时把 PUBLIC_BASE_URL 设成 https://你的域名
       ORDER_PAY_NOTIFY_URL: "${PUBLIC_BASE_URL:-http://127.0.0.1:6085}/ticketflow/order/order/alipay/notify"
       # 支付完成后的前端跳转地址（默认指向 web 容器的 8080）
       ORDER_PAY_RETURN_URL: "${PUBLIC_WEB_URL:-http://127.0.0.1:8080}/order/paySuccess"
+    # CPU 配额：落库吞吐的瓶颈侧（64 消费线程 + Tomcat + GC），2 核必被节流。
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 1536m
+        reservations:
+          memory: 384m
     volumes:
       - ../logs/container:/app/logs
       - ./otel:/otel:ro

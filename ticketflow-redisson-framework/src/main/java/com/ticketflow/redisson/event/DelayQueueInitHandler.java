@@ -41,6 +41,8 @@ public class DelayQueueInitHandler implements ApplicationListener<ApplicationSta
             return;
         }
         Integer isolationRegionCount = delayQueueBasePart.getDelayQueueProperties().getIsolationRegionCount();
+        // 每个 topic 按隔离区数量建 N 个消费者队列（topic-i），分区数与命名必须和生产端
+        // DelayQueueProduceCombine 完全一致；少建一个分区，落到该分区的消息就永远没人消费。
         for (ConsumerTask consumerTask : consumerTaskMap.values()) {
             for(int i = 0; i < isolationRegionCount; i++) {
                 DelayConsumerQueue delayConsumerQueue = new DelayConsumerQueue(delayQueueBasePart, consumerTask,

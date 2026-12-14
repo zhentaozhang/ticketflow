@@ -59,7 +59,14 @@ public class SnowflakeIdGenerator implements UidGenerator {
 
     private static final long GENE_SEQUENCE_MASK = (1L << 6) - 1;
 
-    //在这里处理了时钟回拨
+    /**
+     * 标准雪花路径的基准值（12 位序列，4096/ms）。
+     * <p>
+     * 回拨 ≤5ms 时短暂等待后重取时间，仍落后才抛 {@link ClockBackwardsException}；
+     * 超过 5ms 直接抛出——调用方不得吞掉异常继续发号，否则同一毫秒的序列会重复。
+     *
+     * @return 已处理回拨后的当前毫秒时间戳
+     */
     public long getBase() {
         return getBase(SEQUENCE_MASK);
     }

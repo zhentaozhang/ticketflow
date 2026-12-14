@@ -37,6 +37,8 @@ public class GatewayDefaultExceptionHandler implements ErrorWebExceptionHandler 
     public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
         ServerHttpResponse response = exchange.getResponse();
         if (response.isCommitted()) {
+            // 响应头已发出（流式响应中途失败等），这里既改不了状态码也写不了 body，
+            // 只能上抛让容器关闭连接，避免再写一段 JSON 污染响应。
             return Mono.error(ex);
         }
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
@@ -68,6 +70,8 @@ public class GatewayDefaultExceptionHandler implements ErrorWebExceptionHandler 
         } else {
             log.error("网关捕获未处理异常, path={}: ", exchange.getRequest().getPath().value(), ex);
             finalResponse = ApiResponse.error(BaseCode.SYSTEM_ERROR);
+            // Error（OOM/StackOverflow）不能伪装成业务失败：body 仍返回统一结构，
+            // 但 HTTP 状态保持 500，让网关/监控能把它和正常业务拒绝区分开。
             businessExceptionFlag = (ex instanceof Exception);
         }
 

@@ -137,4 +137,26 @@ class ProgramEsTest {
         assertEquals(0L, ((Number) gte).longValue());
         assertEquals(4102444800000L, ((Number) lte).longValue());
     }
+
+    @Test
+    void search_includesProgramCategoryIdFilter() throws Exception {
+        ProgramSearchDto dto = new ProgramSearchDto();
+        dto.setContent("演唱会");
+        dto.setParentProgramCategoryId(1L);
+        dto.setProgramCategoryId(13L);
+        dto.setTimeType(0);
+        dto.setType(1);
+        dto.setPageNumber(1);
+        dto.setPageSize(10);
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        programEs.search(dto);
+        verify(businessEsHandle).executeQuery(anyString(),
+                ArgumentMatchers.<ProgramListVo>anyList(), ArgumentMatchers.<PageVo<ProgramListVo>>any(),
+                eq(ProgramListVo.class), captor.capture(), ArgumentMatchers.<String>anyList());
+
+        String dsl = captor.getValue();
+        assertTrue(dsl.contains("\"programCategoryId\":13"), "搜索 DSL 应包含二级分类 programCategoryId 条件");
+        assertTrue(dsl.contains("\"parentProgramCategoryId\":1"), "搜索 DSL 应保留一级分类 parentProgramCategoryId 条件");
+    }
 }

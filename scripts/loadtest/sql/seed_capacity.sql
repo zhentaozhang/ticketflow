@@ -1,5 +1,5 @@
 -- =============================================================================
--- 压测容量种子：把 program 100000 的座位池扩到 22 万，票档库存提到 30 万
+-- 压测容量种子：把 program 100000 的座位池扩到 26 万（k6 索引空间），票档库存提到 30 万
 --
 -- 为什么需要它：
 --   压测节目原本只有 20,100 个座位（票档 100001=100、100002=20,000）。
@@ -43,3 +43,26 @@ SELECT 1000230000 + n,
     ON DUPLICATE KEY UPDATE sell_status = 1;
 
 SELECT COUNT(*) AS seats_after_seed FROM d_seat_0 WHERE program_id = 100000;
+
+-- 3) 追加第二批 6 万座位：id 1000430001..1000490000（行 2001..2600）
+--    用途：400 rps × 10 分钟需要 24 万单，原来的 20 万座会在第 8 分钟耗尽。
+--    仍然是每行 100 座，与 lib/common.js 的 seatOf() 同一映射。
+INSERT INTO d_seat_0 (id, program_id, ticket_category_id, row_code, col_code,
+                      seat_type, price, sell_status, create_time, edit_time, status)
+WITH RECURSIVE seq(n) AS (
+    SELECT 200001
+    UNION ALL
+    SELECT n + 1 FROM seq WHERE n < 260000
+)
+SELECT 1000230000 + n,
+       100000,
+       100002,
+       FLOOR((n - 1) / 100) + 1,
+       MOD(n - 1, 100) + 1,
+       1,
+       100.00,
+       1,
+       NOW(),
+       NOW(),
+       1
+FROM seq;

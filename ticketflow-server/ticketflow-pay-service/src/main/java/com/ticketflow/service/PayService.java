@@ -127,6 +127,16 @@ public class PayService {
         return pay.getBody();
     }
 
+    /**
+     * 处理支付渠道异步回调，返回渠道要求的应答串（success/failure，大小写敏感）。
+     * <p>
+     * 顺序不可调整：先验签（不通过不查库）→ 查本地账单 → 按状态短路（已支付/已取消/已退款/退款中
+     * 一律回 success，避免渠道持续重推；退款中尤其不能当成未支付，否则会把在退的钱改回已收）
+     * → 金额比对 → 条件更新。
+     * <p>
+     * 条件更新命中 0 行说明另一条回调已经先流转，这里回 failure 让渠道重试，而不假定成功；
+     * 重复回调本身由上面的状态短路吸收。
+     */
     @Transactional(rollbackFor = Exception.class)
     public NotifyVo notify(NotifyDto notifyDto) {
         NotifyVo notifyVo = new NotifyVo();
@@ -209,6 +219,12 @@ public class PayService {
         return notifyVo;
     }
 
+    /**
+     * 主动查单：以渠道状态为准矫正本地账单，供「我已支付」与定时对账使用。
+     * <p>
+     * 刻意不加 {@code @Transactional}：方法里有一次公网 HTTP 调用，包进事务会长期占用数据库连接。
+     * 唯一的写操作是按原状态 CAS 回写，已由 {@code updateStatusIfMatch} 保证并发安全。
+     */
     @ServiceLock(name = TRADE_CHECK, keys = {"#tradeCheckDto.outTradeNo"})
     public TradeCheckVo tradeCheck(TradeCheckDto tradeCheckDto) {
         TradeCheckVo tradeCheckVo = new TradeCheckVo();

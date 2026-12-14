@@ -11,7 +11,7 @@ server:
     # 线程数只决定并行度，连接数决定能接住多少排队请求：连接放大、线程适度放大，
     # 让尖峰排队而不是被 reset。
     threads:
-      max: 400                    # 800→200→400
+      max: 300                    # 800→200→400→300：外层池 100，线程再多只增加切换开销
       min-spare: 50
     max-connections: 6000         # 12000→2000→6000
     accept-count: 1000            # 500→100→1000
@@ -41,10 +41,20 @@ spring:
   datasource:
     driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
     url: jdbc:shardingsphere:classpath:shardingsphere-program-pro.yaml
-    # 连接池在 shardingsphere-program-*.yaml 的 dataSources 下配置；
-    # hikari.* 对 ShardingSphereDriver 不生效，配在这里会被静默忽略。
+    # 连接池两层：
+    #   外层 = 这里（Spring 在 ShardingSphereDriver 外再建一个 Hikari）。不配 = 默认 10 条，
+    #          96 个 Feign 回锁同时打进来会全堵在这里。实测 env 生效、注释里"不生效"是错的。
+    #   内层 = shardingsphere-program-*.yaml 的 dataSources（真实物理连接）。
+    hikari:
+      maximum-pool-size: ${TICKETFLOW_PROGRAM_DB_POOL_MAX:100}
+      minimum-idle: ${TICKETFLOW_PROGRAM_DB_POOL_MIN:20}
+      connection-timeout: 3000
+      validation-timeout: 2000
+      max-lifetime: 540000        # < MySQL wait_timeout 600s，避免连接被服务端掐断
+      keepalive-time: 60000
   data:
     redis:
+      timeout: 2000
       lettuce:
         pool:
           max-active: 500               # 最大活跃连接数

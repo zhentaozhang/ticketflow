@@ -27,6 +27,12 @@ public final class CustomizeRequestWrapper extends HttpServletRequestWrapper {
         this.requestBody = body != null ? body : "";
     }
 
+    /**
+     * 每次调用都返回一个指向同一份缓存内容的新流，因此下游可以重复读取请求体。
+     * <p>
+     * 不支持异步读取：容器以同步方式消费 body，{@code setReadListener} 直接抛异常，
+     * 避免静默忽略异步回调导致请求看起来"没读完"。
+     */
     @Override
     public ServletInputStream getInputStream() {
         final ByteArrayInputStream byteArrayInputStream =

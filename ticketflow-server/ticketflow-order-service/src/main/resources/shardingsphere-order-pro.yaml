@@ -9,16 +9,16 @@ dataSources:
     jdbcUrl: "jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/ticketflow_order_0?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
     username: "${MYSQL_USER:root}"
     password: "${MYSQL_PASSWORD:root}"
-    maximumPoolSize: 50
-    minimumIdle: 5
+    maximumPoolSize: 80
+    minimumIdle: 10
   ds_1:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
     driverClassName: com.mysql.cj.jdbc.Driver
     jdbcUrl: "jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/ticketflow_order_1?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
     username: "${MYSQL_USER:root}"
     password: "${MYSQL_PASSWORD:root}"
-    maximumPoolSize: 50
-    minimumIdle: 5
+    maximumPoolSize: 80
+    minimumIdle: 10
 
 rules:
   - !SHARDING

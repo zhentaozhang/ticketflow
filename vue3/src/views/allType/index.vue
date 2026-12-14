@@ -248,15 +248,21 @@ async function loadChildrenList(parentId: number | string | undefined): Promise<
  */
 async function getList(): Promise<void> {
   listLoading.value = true
+  // 按日历（timeType=5）但未选完起止日期时，后端 setQueryTime 会抛 START_DATE_TIME_NOT_EXIST；
+  // 此时按「全部（0）」下发，避免在未选日期时切城市/分类/排序触发参数报错。
+  const effectiveTimeType =
+    timeType.value === 5 && (!pageParams.value.startDateTime || !pageParams.value.endDateTime)
+      ? 0
+      : timeType.value
   const params = {
     areaId: cityStore.selectedAreaId,
-    endDateTime: pageParams.value.endDateTime,
-    startDateTime: pageParams.value.startDateTime,
+    endDateTime: effectiveTimeType === 5 ? pageParams.value.endDateTime : undefined,
+    startDateTime: effectiveTimeType === 5 ? pageParams.value.startDateTime : undefined,
     pageNumber: queryParams.value.pageNum,
     pageSize: queryParams.value.pageSize,
     parentProgramCategoryId: pageParams.value.parentProgramCategoryId,
     programCategoryId: pageParams.value.programCategoryId,
-    timeType: timeType.value,
+    timeType: effectiveTimeType,
     type: pageParams.value.type,
   }
 
@@ -384,8 +390,15 @@ watch(dateRange, (selection) => {
     reloadFirstPage()
     return
   }
+  const hadRange = Boolean(pageParams.value.startDateTime || pageParams.value.endDateTime)
   pageParams.value.startDateTime = undefined
   pageParams.value.endDateTime = undefined
+  if (hadRange && timeType.value === 5) {
+    activeTimeIndex.value = 0
+    timeType.value = 0
+    showDate.value = false
+    reloadFirstPage()
+  }
 })
 
 // ─── 生命周期与响应式联动 ────────────────────────────────────────────────────

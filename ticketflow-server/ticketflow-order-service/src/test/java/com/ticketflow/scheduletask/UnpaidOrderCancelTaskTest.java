@@ -19,7 +19,6 @@ import com.ticketflow.redisson.util.ServiceLockTool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RLock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Collections;
 import java.util.List;
@@ -108,7 +107,7 @@ class UnpaidOrderCancelTaskTest {
                 .toMinutes(ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME)
                 + ProgramOrderConstant.ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES);
 
-        assertEquals(expectedWindow, ReflectionTestUtils.getField(task, "TIMEOUT_MINUTES"),
+        assertEquals(expectedWindow, task.timeoutMinutes(),
                 "兜底窗口必须由 ProgramOrderConstant 派生，不得硬编码为第二套超时口径");
         assertTrue(expectedWindow > ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME,
                 "兜底窗口必须晚于延迟队列的正常关单时长，否则会与延迟队列重复关单");

@@ -39,6 +39,9 @@ public class TraceContextHandle implements AutoCloseable {
 
     @Override
     public void close() {
+        // OTel Scope 关闭失败不能连带跳过上下文还原：MDC/ThreadLocal 若留在复用线程上，
+        // 下一个请求就会读到上一个请求的身份。null 快照表示进入作用域前本来就没有上下文，
+        // 此时必须清除而不是跳过，否则旧值会继续粘在线程上。
         try {
             if (otelScope != null) {
                 otelScope.close();

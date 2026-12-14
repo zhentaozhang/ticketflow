@@ -31,6 +31,13 @@ public final class TokenUtil {
     private TokenUtil() {
     }
 
+    /**
+     * 签发 HS256 JWT。
+     * <p>
+     * {@code ttlMillis < 0} 时不写 {@code exp}（永不过期），否则按秒写入过期时间。
+     *
+     * @return 三段式 token（header.payload.signature）
+     */
     public static String createToken(String id, String info, long ttlMillis, String tokenSecret) {
         if (tokenSecret == null || tokenSecret.isEmpty()) {
             throw new IllegalArgumentException("tokenSecret must not be empty");
@@ -52,6 +59,14 @@ public final class TokenUtil {
         return signingInput + "." + signature;
     }
 
+    /**
+     * 校验签名与过期时间后返回 {@code sub}（签发时写入的 info）。
+     * <p>
+     * 格式错误、签名不匹配、已过期都统一抛 {@code TOKEN_EXPIRE}，调用方只需处理一种失败。
+     *
+     * @return 签发时写入的 sub
+     * @throws TicketFlowFrameException 任何校验失败
+     */
     public static String parseToken(String token, String tokenSecret) {
         if (token == null || token.isEmpty() || tokenSecret == null || tokenSecret.isEmpty()) {
             log.error("parseToken error: token or secret is empty");

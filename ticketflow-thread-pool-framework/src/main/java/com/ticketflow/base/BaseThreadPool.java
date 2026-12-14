@@ -69,6 +69,12 @@ public final class BaseThreadPool {
         }
     }
 
+    /**
+     * 切换当前工作线程的上下文，并返回切换前的快照供 {@link #postProcess} 还原。
+     * <p>
+     * 必须先保存线程原有上下文再覆盖：线程池线程会被复用，
+     * 不还原就会把上一个任务的 userId/链路信息泄漏给下一个任务。
+     */
     private static ContextSnapshot preprocess(final Map<String, String> parentMdcContext, final Map<String, String> parentHoldContext) {
         Map<String, String> holdContext = BaseParameterHolder.getParameterMap();
         Map<String, String> mdcContext = MDC.getCopyOfContextMap();

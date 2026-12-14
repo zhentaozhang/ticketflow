@@ -180,7 +180,10 @@ public class MessageRecordService {
     }
 
     /**
-     * 批量重试死信/异常消息自愈
+     * 批量重试死信/异常消息自愈。
+     * <p>
+     * 逐条独立：单条失败只计入 {@code failedIds}，不中断整批、也不回滚已成功的投递，
+     * 调用方按返回的失败 id 重试即可；并发重投由 retryCount 的 CAS 去重，不会重复投递同一条。
      *
      * @param batchDto 待重投的消息ID列表
      * @return 批量执行结果汇总
@@ -239,6 +242,13 @@ public class MessageRecordService {
                 .build();
     }
 
+    /**
+     * 消息记录对账：把「已发送但没消费成功」和「已消费但没标记对账」两类记录收敛掉。
+     * <p>
+     * 由 {@code MessageRecordTask} 每分钟在分布式锁内调用。返回值只反映本轮是否整体跑完：
+     * 单条重投失败不回滚已处理记录，只写入退避时间，由后续轮次继续；抛异常才返回 false，
+     * 让调用方看到失败。
+     */
     public Boolean executeReconciliationTask() {
         log.info("执行消息记录的对账任务");
         try {

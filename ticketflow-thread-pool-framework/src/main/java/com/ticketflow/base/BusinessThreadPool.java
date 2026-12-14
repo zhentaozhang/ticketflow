@@ -22,13 +22,33 @@ public class BusinessThreadPool {
             /* 池名（线程名 business-thread-N，指标 tag pool=business） */
             "business",
             /* corePoolSize = CPU + 1（IO 密集型场景预留） */
-            Runtime.getRuntime().availableProcessors() + 1,
+            intEnv("TICKETFLOW_BUSINESS_POOL_CORE", Runtime.getRuntime().availableProcessors() + 1),
             /* maxPoolSize = CPU × 5 */
-            Runtime.getRuntime().availableProcessors() * 5,
+            intEnv("TICKETFLOW_BUSINESS_POOL_MAX", Runtime.getRuntime().availableProcessors() * 5),
             /* workQueue = 600，有界防 OOM */
-            600,
+            intEnv("TICKETFLOW_BUSINESS_POOL_QUEUE", 600),
             /* 拒绝策略：记录积压/活跃/池大小后抛异常（原有语义，不丢任务但显式失败） */
             new ThreadPoolRejectedExecutionHandler.BusinessAbortPolicy());
+    /**
+     * 线程池容量支持环境变量覆盖，默认仍按 CPU 推导。
+     * <p>
+     * 为什么需要：容器被限到 4 核时默认 maxPoolSize = 20、队列 600，而每笔下单要投 2~3 个
+     * 异步任务（限购计数预热、延迟取消投递）。250 rps 下实测队列 598/600、10 分钟拒绝 4504 次，
+     * 「跳过限购预热」会让用户后续下单被限购拒绝，「跳过取消消息」会让订单永不释放。
+     * 压测/大促环境按 TICKETFLOW_BUSINESS_POOL_MAX / _QUEUE 上调，默认值不变。
+     */
+    private static int intEnv(String name, int defaultValue) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            return parsed > 0 ? parsed : defaultValue;
+        } catch (NumberFormatException e) {
+            return defaultValue;
+        }
+    }
 
     private BusinessThreadPool() {
     }

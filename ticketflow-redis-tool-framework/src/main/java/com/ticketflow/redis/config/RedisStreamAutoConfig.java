@@ -121,6 +121,10 @@ public class RedisStreamAutoConfig {
                 properties.getStreamName());
     }
 
+    /**
+     * Stream 消费线程池：有界队列 + CallerRuns，池满时由提交任务的监听线程自己执行，
+     * 宁可拖慢读取也不丢消息。
+     */
     public ThreadPoolExecutor createThreadPool() {
         int coreThreadCount = Runtime.getRuntime().availableProcessors();
         AtomicInteger threadCount = new AtomicInteger(1);

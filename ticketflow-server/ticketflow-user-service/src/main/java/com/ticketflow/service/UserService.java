@@ -544,6 +544,9 @@ public class UserService {
         userSessionStore.invalidate(code, userId);
     }
 
+    /**
+     * 实名信息补录：只允许提交一次，已认证用户直接拒绝，保证身份信息不可被覆盖。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void authentication(UserAuthenticationDto userAuthenticationDto) {
         User user = userMapper.selectById(userAuthenticationDto.getId());

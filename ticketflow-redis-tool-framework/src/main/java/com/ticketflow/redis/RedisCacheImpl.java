@@ -158,6 +158,8 @@ public class RedisCacheImpl implements RedisCache {
             }
             List<T> tList = supplier.get();
             if (CacheUtil.isEmpty(tList)) {
+                // 空结果也缓存，但 TTL 压到 10~60 秒：挡住"不存在的 key 被反复回源"，
+                // 又不至于让刚写入的数据长时间不可见。
                 long emptyTtlSeconds = Math.max(10L, Math.min(timeUnit.toSeconds(ttl), 60L));
                 set(redisKeyBuild, Collections.emptyList(), emptyTtlSeconds, TimeUnit.SECONDS);
                 return Collections.emptyList();
@@ -504,6 +506,11 @@ public class RedisCacheImpl implements RedisCache {
         return ttl == null ? -2L : ttl;
     }
 
+    /**
+     * LREM 未命中时的兜底：逐条反序列化比较，再按原始字符串精确删除。
+     * <p>
+     * 全量读取 + 逐个解析是 O(N)，只在精确删除失败时才走这条路径，不要当常规删除用。
+     */
     private Long removeByParsedEquality(String key, Object value, long count) {
         List<String> rawValues = redisTemplate.opsForList().range(key, 0, -1);
         if (CacheUtil.checkRedisListIsEmpty(rawValues)) {
@@ -646,6 +653,11 @@ public class RedisCacheImpl implements RedisCache {
         return source instanceof String ? JSON.parseObject((String) source, CacheUtil.buildType(clazz)) : null;
     }
 
+    /**
+     * 反序列化 List 结果，<b>会丢掉源里的 null 元素</b>，因此返回列表与入参不再按下标对齐。
+     * 需要逐元素判断"取到了 / 没取到"的场景用 {@link #multiGetForHashWithNulls}，
+     * 否则第 3 个座位不存在时，第 4 个座位会顶到下标 2 上。
+     */
     public <T> List<T> parseObjects(List<Object> sources, Class<T> clazz) {
         if (sources == null) {
             return new ArrayList<>();
@@ -664,6 +676,10 @@ public class RedisCacheImpl implements RedisCache {
         return resultList;
     }
 
+    /**
+     * Set 版本：没有下标对齐的概念，所以不过滤 null 元素（与 List 版本不同），
+     * 非 String 值也会以 null 的形式进入结果集。
+     */
     public <T> Set<T> parseObjects(Set<Object> sources, Class<T> clazz) {
         if (sources == null) {
             return new HashSet<>();

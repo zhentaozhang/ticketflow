@@ -44,6 +44,14 @@ public class DelayOrderCancelSend {
     // 控制是否开启订单延迟取消。默认开启，保障超时未支付订单及库存可自动释放
     @Value("${delay.order.cancel:true}")
     private Boolean delayOrderCancel;
+    /**
+     * 订单未支付自动取消的时长（分钟），默认与 ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME 一致。
+     * <p>
+     * 压测档放大到 30 分钟：否则每单落库 2 分钟后都会生成一条取消任务，250 rps 下取消流水线
+     * 与建单抢同一批 DB 连接（实测池超时全部来自取消消费者）。生产保持默认 2 分钟。
+     */
+    @Value("${ticketflow.order.cancel-delay-minutes:2}")
+    private long cancelDelayMinutes = DELAY_ORDER_CANCEL_TIME;
 
     /**
      * 发送延迟订单取消消息。
@@ -172,7 +180,7 @@ public class DelayOrderCancelSend {
         delayQueueContext.sendMessage(
                 SpringUtil.getPrefixDistinctionName() + "-" + DELAY_ORDER_CANCEL_TOPIC,
                 JSON.toJSONString(module),
-                DELAY_ORDER_CANCEL_TIME,
+                cancelDelayMinutes,
                 DELAY_ORDER_CANCEL_TIME_UNIT);
     }
 }

@@ -317,6 +317,9 @@ public class BusinessEsHandle {
 
     /**
      * 查询(分页)
+     * <p>
+     * 页码从 1 开始。pageNo/pageSize 缺失或 ≤0 时不发请求，直接返回 total=0 的空页，
+     * 调用方按"无结果"渲染即可，不需要再自己做参数校验。
      *
      * @param indexName          索引名字
      * @param esDataQueryDtoList 参数
@@ -394,6 +397,7 @@ public class BusinessEsHandle {
             sort.add(fieldSort(sortParam, sortOrder));
             dsl.put("sort", sort);
         }
+        // 显式打开精确总数：默认上限 10000，超出后 hits.total 只是个下界，分页器会算错总页数
         dsl.put("track_total_hits", true);
         if (Objects.nonNull(from)) {
             dsl.put("from", from);
@@ -455,6 +459,13 @@ public class BusinessEsHandle {
         return sort;
     }
 
+    /**
+     * 组装单个 bool 子句。目前唯一调用点只传 should（must/mustNot 为 null）：
+     * 包成 {@code bool{should:[...]}} 嵌进外层 must，表示"该字段上任一值命中即可"——
+     * 没有 must 兄弟子句时 ES 的 minimum_should_match 默认为 1，所以必须命中一条才算通过。
+     * <p>
+     * 若以后同时传 must 和 should，注意 should 会退化成只影响打分、不参与过滤。
+     */
     private JSONObject boolQuery(JSONArray must, JSONArray should, JSONArray mustNot) {
         JSONObject bool = new JSONObject();
         if (Objects.nonNull(must)) {

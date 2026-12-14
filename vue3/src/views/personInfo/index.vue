@@ -45,7 +45,7 @@
             <el-button type="primary" :loading="saving" @click.prevent="savePersonInfo">
               保存信息
             </el-button>
-            <router-link to="/accountSettings/authentication">
+            <router-link v-if="!IS_EXPERIENCE_ACCOUNT || authenticated" to="/accountSettings/authentication">
               <el-button>
                 {{ authenticated ? '查看实名认证' : '去实名认证' }}
               </el-button>
@@ -78,6 +78,7 @@ import { toast } from '@/utils/toast'
 import { useAuth } from '@/composables/useAuth'
 import { useAuthStore } from '@/store/modules/auth'
 import { isSuccessResponse } from '@/utils/response'
+import { IS_EXPERIENCE_ACCOUNT } from '@/config/flags'
 import PageCard from '@/components/page-card/index.vue'
 
 interface PersonInfoForm {

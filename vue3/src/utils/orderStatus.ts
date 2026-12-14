@@ -47,3 +47,38 @@ export function canCancelStatus(orderStatus: OrderStatus | number): boolean {
 export function getOrderStatusTagType(orderStatus: OrderStatus | number): string {
   return ORDER_STATUS_TAG_TYPE[orderStatus] ?? 'info'
 }
+
+/**
+ * 订单列表“下一页是否存在”的轻量探测参数。
+ *
+ * 后端 OrderQueryService.selectList 按 `offset = (page - 1) * size` 切片：
+ * 当前第 p 页每页 S 条，下一页首条的 0-based 偏移量是 `p * S`。
+ * 传 `size = 1` 时，`offset = probePage - 1`，因此 `probePage = p * S + 1`。
+ * 若误传 `{ page: p + 1, size: 1 }`，后端只会查到 `offset = p`（第 1 页内的旧订单），
+ * 导致总条数恰好为 PAGE_SIZE 整数倍时误判有下一页。
+ */
+export function getNextPageProbeParams(page: number, pageSize: number): { page: number; size: number } {
+  const safePage = Math.max(Math.floor(page), 1)
+  const safeSize = Math.max(Math.floor(pageSize), 1)
+  return { page: safePage * safeSize + 1, size: 1 }
+}
+
+/**
+ * 解析支付成功页的订单号。
+ *
+ * 优先级：
+ * 1. 路由路径参数 `/order/paySuccess/:orderNumber`（前端轮询跳转）
+ * 2. 支付宝同步回流 query 参数 `?out_trade_no=...`（后端 ORDER_PAY_RETURN_URL 指向 `/order/paySuccess`）
+ * 3. sessionStorage 兜底（同标签页刷新前的临时记录）
+ */
+export function resolvePaySuccessOrderNumber(
+  routeParam: unknown,
+  queryOutTradeNo: unknown,
+  sessionOrderNumber?: string | null,
+): string {
+  const pick = (raw: unknown): string => {
+    const val = Array.isArray(raw) ? raw[0] : raw
+    return typeof val === 'string' ? val.trim() : ''
+  }
+  return pick(routeParam) || pick(queryOutTradeNo) || pick(sessionOrderNumber)
+}

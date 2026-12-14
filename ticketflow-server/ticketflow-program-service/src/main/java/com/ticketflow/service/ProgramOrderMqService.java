@@ -62,6 +62,13 @@ public class ProgramOrderMqService {
     private final RedisCache redisCache;
     private final ProgramOrderCompensationService compensationService;
 
+    /**
+     * 把 Lua 扣减成功后拿到的座位快照组装成 Kafka 建单消息。
+     * <p>
+     * 只读本地缓存（{@code getProgramAndShowLocalOnly}）：此处已在锁外、库存已扣减，
+     * 不允许再回源拖长临界路径；缓存缺失直接抛异常，由调用方回滚已扣减的 Redis 资源。
+     * 订单金额按座位价格汇总，座位描述在这里统一格式化为"N排N列"。
+     */
     public OrderCreateMq buildCreateOrderParam(Long programId, Long userId, int ticketUserCount,
                                                 List<SeatVo> purchaseSeatList,
                                                 Long orderNumber,

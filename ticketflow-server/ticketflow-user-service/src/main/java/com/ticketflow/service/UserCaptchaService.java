@@ -31,6 +31,14 @@ public class UserCaptchaService {
     private final CheckNeedCaptchaOperate checkNeedCaptchaOperate;
     private final UserCaptchaConfig userCaptchaConfig;
 
+    /**
+     * 判断本次请求是否需要验证码，并下发本次专用的 captchaId。
+     * <p>
+     * 计数维度按身份降级：已登录按用户（{@code :u:userId}），未登录退回渠道 code
+     * （{@code :c:code}，缺失则是 {@code default}）——匿名请求没有稳定身份，只能按渠道聚合，
+     * 代价是同渠道匿名请求共用一个计数窗口。
+     * 返回的 captchaId 既是本次生成的验证标记 key，也是前端后续提交校验时定位该标记的凭据。
+     */
     public CheckNeedCaptchaDataVo checkNeedCaptcha() {
         long currentTimeMillis = System.currentTimeMillis();
         long id = uidGenerator.getUid();

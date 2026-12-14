@@ -1442,6 +1442,26 @@ class OrderServiceTest {
     }
 
     @Test
+    void get常用购票人全部删除时仍正常返回订单详情() {
+        when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(buildOrder(OrderStatus.NO_PAY.getCode()));
+        when(orderTicketUserMapper.selectList(any(Wrapper.class))).thenReturn(buildOrderTicketUserList());
+
+        UserGetAndTicketUserListVo userVo = new UserGetAndTicketUserListVo();
+        UserVo userVoInfo = new UserVo();
+        userVoInfo.setId(USER_ID);
+        userVo.setUserVo(userVoInfo);
+        userVo.setTicketUserVoList(List.of());
+        when(userClient.getUserAndTicketUserList(any(UserGetAndTicketUserListDto.class))).thenReturn(ApiResponse.ok(userVo));
+
+        OrderGetDto orderGetDto = new OrderGetDto();
+        orderGetDto.setOrderNumber(ORDER_NUMBER);
+        OrderGetVo vo = orderService.get(orderGetDto);
+        assertNotNull(vo);
+        assertNotNull(vo.getUserAndTicketUserInfoVo());
+        assertTrue(vo.getUserAndTicketUserInfoVo().getTicketUserInfoVoList().isEmpty());
+    }
+
+    @Test
     void selectList以网关注入的身份为准_忽略请求体伪造的userId() {
         Long forgedUserId = 999L;
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Order.class);

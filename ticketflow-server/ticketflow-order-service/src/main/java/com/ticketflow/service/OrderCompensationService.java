@@ -26,13 +26,27 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class OrderCompensationService {
 
+    /** PENDING 记录的静默期：Kafka 消费可能只是慢，过早回滚会释放掉正在建单的座位。 */
     private static final long PENDING_WINDOW_MS = 60_000L;
+
+    /**
+     * 超过此时长仍未建单就放弃等待，强制回滚（连 DB 一起）。
+     * 强制阶段已无法排除"消费侧马上建单"，所以打 error 日志交由人工核对。
+     */
     private static final long PENDING_LOCK_FORCE_DECIDE_MS = 3 * 60_000L;
+
+    /** 单轮处理上限：对账任务每分钟跑一次，宁可多轮消化，也不一次拉爆 Redis/DB。 */
     private static final int COMPENSATION_BATCH_SIZE = 200;
 
     private final RedisCache redisCache;
     private final OrderService orderService;
 
+    /**
+     * 回滚被丢弃订单的 Redis 扣减。
+     * <p>
+     * {@code resourceReleased} 为 true 表示写记录之前已经释放过（消费者主动丢弃时先回滚再落记录），
+     * 这里只删记录、不再释放：座位可能已经被新订单锁走，重复释放等于凭空增加余票。
+     */
     public void discardOrderCompensation(Long programId) {
         RedisKeyBuild discardOrderKey =
                 RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, programId);
@@ -63,6 +77,13 @@ public class OrderCompensationService {
         }
     }
 
+    /**
+     * 处理"发送超时但可能已建单"的 PENDING 记录，按年龄分两段裁决。
+     * <p>
+     * 1 分钟内不动；1~3 分钟只做被动回滚（{@code allowDbRelease=false}：Redis 仍有锁座信号就延后）；
+     * 超过 3 分钟仍未建单才强制裁决，连 DB 一起回滚并告警。
+     * 任何一步没裁决成功都保留记录、下一轮再来，不因单条失败丢数据。
+     */
     public void pendingOrderCompensation(Long programId) {
         RedisKeyBuild pendingOrderKey =
                 RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, programId);

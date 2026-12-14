@@ -113,6 +113,13 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
                 + "拒绝启动以避免 ID 碰撞 instanceId=" + instanceId);
     }
 
+    /**
+     * 向 Redis 申请一个互斥槽位，并换算成 workId/dataCenterId。
+     * <p>
+     * 换算关系固定为 {@code workId = slot % 32}、{@code dataCenterId = slot / 32}，
+     * 1024 个槽位正好覆盖 32×32。返回 null 表示本轮没拿到（槽位耗尽或 Redis 异常），
+     * 由 {@link #getWorkAndDataCenterId()} 转成启动失败——不能退回随机 ID，否则会与其它实例碰撞。
+     */
     private WorkDataCenterId tryAssignLease() {
         if (assignScript == null) {
             return null;
@@ -147,6 +154,12 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
         return null;
     }
 
+    /**
+     * 启动续约心跳，幂等：已有存活线程时直接返回，重复调用不会叠加出多个定时任务。
+     * <p>
+     * daemon + 单线程：进程退出时不需要等它结束；{@code scheduleWithFixedDelay}
+     * 保证上一次续约完成后才排下一次，Redis 变慢时不会堆积并发续约。
+     */
     private synchronized void startHeartbeat() {
         if (heartbeatExecutor != null && !heartbeatExecutor.isShutdown()) {
             return;
@@ -163,6 +176,14 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
                 TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * 续约当前槽位，由心跳线程周期调用（健康检查只读 {@link #isLeaseHealthy()}，不会触发续约）。
+     * <p>
+     * false 不会让实例立刻停发号：Redis 抖动与「租约真被回收」在单次调用上无法区分，
+     * 停服与否交给 {@link #isLeaseHealthy()} 按连续失败次数判断。
+     *
+     * @return true=租约仍属于本实例；false=尚未申请到槽位，或续约失败（槽位可能已被别人接管）
+     */
     public boolean renewLease() {
         if (assignedSlot < 0 || renewScript == null) {
             return false;

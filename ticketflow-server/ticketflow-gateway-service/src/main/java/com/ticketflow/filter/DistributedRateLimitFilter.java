@@ -139,6 +139,8 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     }
 
     private Long tryAcquire(RouteBucket routeBucket) {
+        // ARGV 是 Lua 的三元组位置协议：nowMs、requested，之后每 3 个一组
+        // (bucketName, replenishRate, burstCapacity)，第一组恒为 "global" 全局桶。
         List<String> args = new ArrayList<>(8);
         args.add(String.valueOf(System.currentTimeMillis()));
         args.add("1");
@@ -177,6 +179,13 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
         return null;
     }
 
+    /**
+     * 把配置编译成路由桶，并按前缀长度<b>降序</b>排列：匹配时取第一个命中的，
+     * 从而"更具体的路径前缀优先于更宽泛的前缀"。
+     * <p>
+     * qps 非正数直接抛异常终止启动，而不是跳过该条：限流规则写错时宁可起不来，
+     * 也不要静默变成不限流。
+     */
     private List<RouteBucket> buildRouteBuckets(RouteRateLimitProperties routeProperties) {
         if (routeProperties == null || !routeProperties.isEnabled()
                 || routeProperties.getLimits() == null || routeProperties.getLimits().isEmpty()) {

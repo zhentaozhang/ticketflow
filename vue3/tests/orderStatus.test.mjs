@@ -38,4 +38,20 @@ describe('orderStatus', () => {
     assert.equal(mod.canCancelStatus(1), true)
     assert.equal(mod.canCancelStatus(2), false)
   })
+
+  it('computes exact next-page probe params matching backend offset=(page-1)*size', () => {
+    // 第 1 页每页 10 条（0..9），下一页首条 offset=10 -> page=11, size=1
+    assert.deepEqual(mod.getNextPageProbeParams(1, 10), { page: 11, size: 1 })
+    // 第 2 页每页 10 条（10..19），下一页首条 offset=20 -> page=21, size=1
+    assert.deepEqual(mod.getNextPageProbeParams(2, 10), { page: 21, size: 1 })
+    assert.deepEqual(mod.getNextPageProbeParams(0, 10), { page: 11, size: 1 })
+  })
+
+  it('resolves PaySuccess orderNumber from params, Alipay query out_trade_no, or sessionStorage', () => {
+    assert.equal(mod.resolvePaySuccessOrderNumber('1001', '1002', '1003'), '1001')
+    assert.equal(mod.resolvePaySuccessOrderNumber('', '1002', '1003'), '1002')
+    assert.equal(mod.resolvePaySuccessOrderNumber(undefined, ['1002', '9999'], '1003'), '1002')
+    assert.equal(mod.resolvePaySuccessOrderNumber('', undefined, '1003'), '1003')
+    assert.equal(mod.resolvePaySuccessOrderNumber('', '', null), '')
+  })
 })

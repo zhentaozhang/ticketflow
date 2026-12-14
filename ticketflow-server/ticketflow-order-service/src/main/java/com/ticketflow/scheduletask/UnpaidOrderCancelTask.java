@@ -59,9 +59,25 @@ public class UnpaidOrderCancelTask {
      * DELAY_ORDER_CANCEL_TIME 到期关单，本任务仅在其后 ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES
      * 介入，避免与延迟队列在同一时刻重复关单。
      */
-    private static final int TIMEOUT_MINUTES = (int) (ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME_UNIT
-            .toMinutes(ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME)
-            + ProgramOrderConstant.ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES);
+    /**
+     * 延迟队列的订单失效时长（分钟），默认 2，与 {@link ProgramOrderConstant#DELAY_ORDER_CANCEL_TIME} 一致。
+     * <p>
+     * 做成可配置是为了压测：每单落库后固定 2 分钟就会生成一条"取消"任务，250 rps 时
+     * 取消流水线与建单抢同一批数据库连接（实测 4085 次连接池超时全部来自取消消费者）。
+     * 压测档放大到 30 分钟后，测到的是纯建单能力；生产保持默认 2 分钟不变。
+     * <b>必须与 program 侧的 ticketflow.order.cancel-delay-minutes 同值</b>，否则两条轨道窗口错位。
+     */
+    @Value("${ticketflow.order.cancel-delay-minutes:2}")
+    private int cancelDelayMinutes = (int) (ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME_UNIT
+            .toMinutes(ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME));
+
+    /**
+     * 判定为超时未支付的窗口（分钟）= 延迟队列失效时长 + 兜底容差。
+     * 兜底任务必须晚于延迟队列介入，避免同一时刻重复关单。
+     */
+    int timeoutMinutes() {
+        return cancelDelayMinutes + ProgramOrderConstant.ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES;
+    }
 
     private static final String[] LOCK_KEYS = {"all"};
 
@@ -110,7 +126,7 @@ public class UnpaidOrderCancelTask {
     public void processTimeoutOrders() {
         List<Order> timeoutOrders = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderStatus, OrderStatus.NO_PAY.getCode())
-                .le(Order::getCreateOrderTime, DateUtils.addMinute(DateUtils.now(), -TIMEOUT_MINUTES))
+                .le(Order::getCreateOrderTime, DateUtils.addMinute(DateUtils.now(), -timeoutMinutes()))
                 .orderByAsc(Order::getCreateOrderTime)
                 .last("limit " + Math.max(1, batchSize)));
 

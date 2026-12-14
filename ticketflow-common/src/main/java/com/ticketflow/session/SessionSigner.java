@@ -59,6 +59,12 @@ public final class SessionSigner {
         return userId + "|" + (code == null ? "" : code) + "|" + issuedAt + "|" + payload;
     }
 
+    /**
+     * HMAC-SHA256 后转小写十六进制。
+     * <p>
+     * 计算失败抛 {@link IllegalStateException} 而不是返回 null：签名算法不可用是部署/环境错误，
+     * 必须与"签名不匹配"（{@link #verify} 返回 false 的那种）区分开，否则会被当成普通的鉴权失败静默吞掉。
+     */
     private static String hmacHex(String secret, String content) {
         try {
             Mac mac = Mac.getInstance(HMAC_SHA256);

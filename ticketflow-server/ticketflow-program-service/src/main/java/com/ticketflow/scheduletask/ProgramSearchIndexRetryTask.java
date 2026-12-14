@@ -81,6 +81,7 @@ public class ProgramSearchIndexRetryTask {
         }
         int success = 0;
         int failed = 0;
+        // 失败记录不从 hash 删除，留给下一轮继续重试；只有非法 id 才删，避免永远占住扫描窗口。
         for (String programIdText : pendingIds) {
             Long programId;
             try {

@@ -138,6 +138,17 @@ public class OrderQueryService {
         return Metrics.PAGE_BUCKET_DEEP;
     }
 
+    /**
+     * 订单详情：订单主表 + 购票人 + 用户/常用购票人聚合。
+     * <p>
+     * 三个隐含约定：
+     * <ul>
+     *   <li>先校验归属再查购票人，越权请求不会因后续数据缺失而得到不同错误；</li>
+     *   <li>同价票按 {@code orderPrice} 分组合并为一条明细，座位信息逗号拼接；</li>
+     *   <li>用户服务返回的购票人里找不到对应记录时直接跳过，聚合结果允许缺人，不因此报错。</li>
+     * </ul>
+     * 读路径中包含一次 Feign 调用，方法本身不开事务，避免远程耗时占住数据库连接。
+     */
     public OrderGetVo get(OrderGetDto orderGetDto) {
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderNumber, orderGetDto.getOrderNumber()));
@@ -188,10 +199,12 @@ public class OrderQueryService {
         if (Objects.isNull(userAndTicketUserListVo.getUserVo())) {
             throw new TicketFlowFrameException(BaseCode.USER_EMPTY);
         }
-        if (CollectionUtil.isEmpty(userAndTicketUserListVo.getTicketUserVoList())) {
-            throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
-        }
-        Map<Long, TicketUserVo> ticketUserVoMap = userAndTicketUserListVo.getTicketUserVoList()
+        // 用户下单后可能删除了常用观演人；历史订单详情与支付页仍必须可正常查看，
+        // 不能因常用观演人表为空而把整笔订单详情打挂。
+        List<TicketUserVo> allTicketUsers = CollectionUtil.isEmpty(userAndTicketUserListVo.getTicketUserVoList())
+                ? List.of()
+                : userAndTicketUserListVo.getTicketUserVoList();
+        Map<Long, TicketUserVo> ticketUserVoMap = allTicketUsers
                 .stream().collect(Collectors.toMap(TicketUserVo::getId, vo -> vo, (left, right) -> right));
         List<TicketUserVo> filterTicketUserVoList = orderTicketUserList.stream()
                 .map(orderTicketUser -> ticketUserVoMap.get(orderTicketUser.getTicketUserId()))
@@ -213,6 +226,11 @@ public class OrderQueryService {
         return vo;
     }
 
+    /**
+     * 越权校验：仅在当前线程有 userId（网关/Feign 已注入）时比对；内部无身份调用放行。
+     * <p>
+     * 不一致时抛 {@code ORDER_NOT_EXIST} 而不是“无权限”：避免调用方用错误码反推订单是否存在。
+     */
     public void assertOrderOwnership(Order order) {
         String currentUserId = BaseParameterHolder.getParameter(Constant.USER_ID);
         if (StringUtil.isNotEmpty(currentUserId) && !String.valueOf(order.getUserId()).equals(currentUserId)) {

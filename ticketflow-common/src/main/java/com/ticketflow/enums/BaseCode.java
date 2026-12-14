@@ -11,7 +11,7 @@ import java.util.Set;
  * <p>
  * <b>为什么是结构化的</b>：老版本是一段从 40001 起往下发的流水号，编号只反映"什么时候加进来"，
  * 不反映"是什么"。后果是三处手写清单不得不靠人维护——
- * {@code OrderCreateService.NON_RETRYABLE_ORDER_CODES}（18 项）、
+ * {@code OrderCreateService.NON_RETRYABLE_ORDER_CODES}（18 项，已随本次改造删除）、
  * 前端 {@code SESSION_INVALID_CODES}（跨 5xx/4xx/1xxx 三个段的 3 个字面量）、
  * 以及 11 个 Lua 裸数字。现在"哪个服务""客户端该怎么办"都能从码里算出来。
  *
@@ -253,8 +253,7 @@ public enum BaseCode {
      * <p>
      * <b>归 CONFLICT 而不是 CONCURRENCY</b>：它属于并发仲裁的正常结果、且重试不会成功
      * （调用方必须按订单最新状态决定后续动作，例如支付回调发现订单已被取消就转退款）。
-     * 归 CONCURRENCY 会让 {@link Category#isRetryable()} 把它判成可重试，与
-     * {@code OrderCreateService.NON_RETRYABLE_ORDER_CODES} 的既有语义冲突。
+     * 归 CONCURRENCY 会让 {@link Category#isRetryable()} 把它判成可重试，与旧的 18 项手写清单语义冲突。
      */
     ORDER_STATUS_CHANGED(400309, "订单状态已被其他流程变更", "order.status.concurrent_change",
             Module.ORDER, Category.CONFLICT),
