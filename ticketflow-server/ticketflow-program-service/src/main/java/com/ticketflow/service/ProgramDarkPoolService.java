@@ -30,6 +30,7 @@ public class ProgramDarkPoolService {
     private static final int MATCH_WINDOW = 20;
     private static final RedisScript<String> DARK_POOL_SCRIPT = createScript("lua/programSeatDarkPoolMatch.lua");
     private static final RedisScript<String> DARK_POOL_FLUSH_SCRIPT = createScript("lua/programSeatDarkPoolFlush.lua");
+    private static final RedisScript<String> DARK_POOL_DUE_SCRIPT = createScript("lua/programSeatDarkPoolDue.lua");
 
     private final RedisCache redisCache;
     private final LocalCacheSeatTopology localCacheSeatTopology;
@@ -63,10 +64,11 @@ public class ProgramDarkPoolService {
                 RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY,
                         programId, ticketCategoryId).getRelKey(),
                 RedisKeyBuild.createRedisKey(RedisKeyManage.WAITLIST_ZSET,
-                        programId, ticketCategoryId).getRelKey());
+                        programId, ticketCategoryId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.DARKPOOL_DELAYED).getRelKey());
         String result = redisCache.executeScript(DARK_POOL_SCRIPT, keys,
                 JSON.toJSONString(denseIndices), topology.getTopologyDescriptor(),
-                String.valueOf(MATCH_WINDOW));
+                String.valueOf(MATCH_WINDOW), String.valueOf(programId), String.valueOf(ticketCategoryId));
         return parseMatched(result, topology);
     }
 
@@ -143,5 +145,45 @@ public class ProgramDarkPoolService {
         script.setLocation(new org.springframework.core.io.ClassPathResource(path));
         script.setResultType(String.class);
         return script;
+    }
+
+    /**
+     * 处理到期（5~15s 随机抖动）的暗池回流任务。
+     *
+     * @return 本次回流的节目票档数
+     */
+    public int flushDueDarkPools() {
+        List<String> keys = List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.DARKPOOL_DELAYED).getRelKey());
+        String result = redisCache.executeScript(DARK_POOL_DUE_SCRIPT, keys,
+                String.valueOf(System.currentTimeMillis()), "50");
+        if (result == null) {
+            return 0;
+        }
+        JSONArray due = JSON.parseArray(result);
+        int flushed = 0;
+        for (int i = 0; i < due.size(); i++) {
+            String member = due.getString(i);
+            if (member == null) {
+                continue;
+            }
+            String[] parts = member.split(":");
+            if (parts.length != 2) {
+                continue;
+            }
+            try {
+                Long programId = Long.parseLong(parts[0]);
+                Long categoryId = Long.parseLong(parts[1]);
+                List<Integer> indices = flushDarkPool(programId, categoryId);
+                if (!indices.isEmpty()) {
+                    flushed++;
+                    log.info("暗池未命中座位延迟回流 programId : {} categoryId : {} count : {}",
+                            programId, categoryId, indices.size());
+                }
+            } catch (Exception e) {
+                log.warn("暗池延迟回流失败 member : {}", member, e);
+            }
+        }
+        return flushed;
     }
 }

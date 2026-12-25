@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 候补暗池撮合真 Redis 测试：有界窗口跳过队头不匹配候补、原子过户且公海位图始终为 0。
@@ -35,6 +36,7 @@ class WaitlistDarkPoolIT {
     private static StringRedisTemplate redis;
     private static DefaultRedisScript<String> script;
     private static DefaultRedisScript<String> flushScript;
+    private static DefaultRedisScript<String> dueScript;
 
     @BeforeAll
     static void setUp() {
@@ -50,6 +52,10 @@ class WaitlistDarkPoolIT {
         flushScript.setScriptSource(new ResourceScriptSource(
                 new ClassPathResource("lua/programSeatDarkPoolFlush.lua")));
         flushScript.setResultType(String.class);
+        dueScript = new DefaultRedisScript<>();
+        dueScript.setScriptSource(new ResourceScriptSource(
+                new ClassPathResource("lua/programSeatDarkPoolDue.lua")));
+        dueScript.setResultType(String.class);
     }
 
     @AfterAll
@@ -118,5 +124,32 @@ class WaitlistDarkPoolIT {
         assertEquals(true, redis.opsForValue().getBit("it:fl:avail", 3));
         assertEquals(false, redis.opsForValue().getBit("it:fl:dark", 2));
         assertEquals(null, redis.opsForHash().get("it:fl:owner", "2"));
+    }
+
+    @Test
+    void unmatchedDarkPoolSeatsShouldBeScheduledForDelayedFlush() {
+        byte[] bytes = new byte[2];
+        bytes[0] = (byte) 0xF0;
+        bytes[1] = 0;
+        redis.getConnectionFactory().getConnection()
+                .set("it:dl:avail".getBytes(StandardCharsets.UTF_8), bytes);
+        // 无候补单：释放座位进入暗池后应写入延迟回流 ZSet
+        redis.opsForZSet().add("it:dl:zset", "w1:u1:4:1:9001", 1);
+
+        String result = redis.execute(script,
+                List.of("it:dl:dark", "it:dl:avail", "it:dl:owner", "it:dl:zset", "it:dl:delayed"),
+                "[2,3]", "20|0:20", "20", "5001", "7001");
+
+        assertEquals(0, JSON.parseObject(result).getIntValue("code"));
+        assertEquals(1L, redis.opsForZSet().zCard("it:dl:delayed"));
+        Double score = redis.opsForZSet().score("it:dl:delayed", "5001:7001");
+        assertTrue(score != null && score > 0);
+
+        // 到期后由延迟任务取出并移除
+        String dueResult = redis.execute(dueScript, List.of("it:dl:delayed"),
+                String.valueOf(Long.MAX_VALUE / 2), "50");
+        assertEquals(1, JSON.parseArray(dueResult).size());
+        assertEquals("5001:7001", JSON.parseArray(dueResult).getString(0));
+        assertEquals(0L, redis.opsForZSet().zCard("it:dl:delayed"));
     }
 }

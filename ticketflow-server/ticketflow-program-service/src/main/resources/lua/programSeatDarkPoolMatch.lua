@@ -9,6 +9,7 @@ local dark_key = KEYS[1]
 local avail_key = KEYS[2]
 local owner_key = KEYS[3]
 local zset_key = KEYS[4]
+local delayed_key = KEYS[5]
 
 local released = cjson.decode(ARGV[1])
 local descriptor = ARGV[2]
@@ -137,6 +138,28 @@ end
 
 for _, member in ipairs(matched_members) do
     redis.call('ZREM', zset_key, member)
+end
+
+-- 暗池仍有未匹配座位：写入延迟回流队列（5~15s 随机抖动，防整点狙击）
+if delayed_key and delayed_key ~= '' then
+    local remaining = 0
+    local raw_dark = redis.call('GET', dark_key)
+    if raw_dark then
+        for bi = 1, #raw_dark do
+            local b = string.byte(raw_dark, bi)
+            for k = 0, 7 do
+                if math.floor(b / (2 ^ (7 - k))) % 2 == 1 then
+                    remaining = remaining + 1
+                end
+            end
+        end
+    end
+    if remaining > 0 and ARGV[4] and ARGV[5] then
+        local t = redis.call('TIME')
+        local now_ms = t[1] * 1000 + math.floor(t[2] / 1000)
+        local jitter = now_ms % 10000
+        redis.call('ZADD', delayed_key, now_ms + 5000 + jitter, ARGV[4] .. ':' .. ARGV[5])
+    end
 end
 
 return '{"code":0,"matched":[' .. table.concat(matched, ',') .. ']}'

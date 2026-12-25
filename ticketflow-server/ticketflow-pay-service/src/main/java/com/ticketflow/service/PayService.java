@@ -11,6 +11,7 @@ import com.ticketflow.dto.PayDto;
 import com.ticketflow.dto.RefundDto;
 import com.ticketflow.dto.RefundStatusDto;
 import com.ticketflow.dto.TradeCheckDto;
+import com.ticketflow.dto.WaitlistPayBillDto;
 import com.ticketflow.entity.PayBill;
 import com.ticketflow.entity.RefundBill;
 import com.ticketflow.enums.BaseCode;
@@ -544,5 +545,35 @@ public class PayService {
         refundStatusVo.setRefundStatus(refundBill.getRefundStatus());
         refundStatusVo.setRefundTime(refundBill.getRefundTime());
         return refundStatusVo;
+    }
+
+    /**
+     * 候补预授权兑现登记一笔已支付账单（幂等：同一订单号已有已支付账单则跳过）。
+     */
+    public boolean recordWaitlistPaidBill(WaitlistPayBillDto dto) {
+        if (dto == null || dto.getOrderNumber() == null || dto.getAmount() == null) {
+            return false;
+        }
+        PayBill existing = payBillMapper.selectOne(Wrappers.lambdaQuery(PayBill.class)
+                .eq(PayBill::getOutOrderNo, dto.getOrderNumber())
+                .eq(PayBill::getPayBillStatus, PayBillStatus.PAY.getCode()));
+        if (existing != null) {
+            return true;
+        }
+        Date now = DateUtils.now();
+        PayBill bill = new PayBill();
+        bill.setId(uidGenerator.getUid());
+        bill.setPayNumber(String.valueOf(uidGenerator.getUid()));
+        bill.setOutOrderNo(dto.getOrderNumber());
+        bill.setPayChannel("waitlist");
+        bill.setPayScene("候补预授权兑现");
+        bill.setSubject(dto.getSubject() == null ? "候补订单" : dto.getSubject());
+        bill.setPayAmount(dto.getAmount());
+        bill.setPayBillType(1);
+        bill.setPayBillStatus(PayBillStatus.PAY.getCode());
+        bill.setPayRequestTime(now);
+        bill.setPayTime(now);
+        payBillMapper.insert(bill);
+        return true;
     }
 }

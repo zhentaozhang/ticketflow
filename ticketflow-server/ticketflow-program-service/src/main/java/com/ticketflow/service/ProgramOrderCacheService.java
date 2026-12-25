@@ -24,11 +24,9 @@ import com.ticketflow.seat.SeatLayoutTopology;
 import com.ticketflow.toolkit.UidGenerator;
 import com.ticketflow.util.CacheTtlUtil;
 import com.ticketflow.vo.ProgramVo;
-import com.ticketflow.vo.SeatVo;
 import com.ticketflow.vo.TicketCategoryVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -53,7 +51,6 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 @RequiredArgsConstructor
 public class ProgramOrderCacheService {
 
-    private static final int DEFAULT_AUTO_MATCH_RETRY_TIMES = 3;
     private static final long PROGRAM_HASH_MIN_EXPIRE_SECONDS = 1800L;
     private static final long PROGRAM_RECORD_RETAIN_SECONDS = 604800L;
     private static final int READY_KEY_COUNT = 4;
@@ -71,8 +68,7 @@ public class ProgramOrderCacheService {
     private final SeatBitsetService seatBitsetService;
     private final LocalCacheSeatTopology localCacheSeatTopology;
 
-    @Value("${ticketflow.order.auto-match-retry-times:" + DEFAULT_AUTO_MATCH_RETRY_TIMES + "}")
-    private int autoMatchRetryTimes = DEFAULT_AUTO_MATCH_RETRY_TIMES;
+
 
     /**
      * 按下单参数解析出本次涉及的票档。
@@ -411,21 +407,6 @@ public class ProgramOrderCacheService {
             ensureTicketCategoryCache(programId, ticketCategory.getId(), showTime);
         }
         return programCacheCreateOrderOperate.programCacheOperate(keys, data);
-    }
-
-    private boolean isSeatRaceError(Integer code) {
-        return Objects.equals(code, BaseCode.SEAT_NOT_EXIST.getCode())
-                || Objects.equals(code, BaseCode.SEAT_LOCK.getCode())
-                || Objects.equals(code, BaseCode.SEAT_SOLD.getCode());
-    }
-
-    private void removeMatchedSeats(Map<String, List<SeatVo>> rowSeatMap, List<SeatVo> matchedSeats) {
-        for (SeatVo seatVo : matchedSeats) {
-            List<SeatVo> rowList = rowSeatMap.get(String.valueOf(seatVo.getRowCode()));
-            if (rowList != null) {
-                rowList.removeIf(seat -> Objects.equals(seat.getId(), seatVo.getId()));
-            }
-        }
     }
 
     private Long ticketCategoryIdOf(ProgramOrderCreateDto dto) {

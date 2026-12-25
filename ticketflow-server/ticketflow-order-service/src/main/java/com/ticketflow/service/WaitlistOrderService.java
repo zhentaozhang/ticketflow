@@ -6,6 +6,8 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.WaitlistCancelDto;
 import com.ticketflow.dto.WaitlistCreateDto;
+import com.ticketflow.client.PayClient;
+import com.ticketflow.dto.WaitlistPayBillDto;
 import com.ticketflow.entity.Order;
 import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.entity.WaitlistOrder;
@@ -20,6 +22,7 @@ import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.toolkit.UidGenerator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 候补订单服务：创建、取消、列表与暗池队列维护。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WaitlistOrderService {
@@ -49,6 +53,7 @@ public class WaitlistOrderService {
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final TicketService ticketService;
+    private final PayClient payClient;
 
     public Long create(Long userId, WaitlistCreateDto dto) {
         if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null) {
@@ -199,6 +204,16 @@ public class WaitlistOrderService {
                 ticketUsers.add(ticketUser);
             }
             ticketService.issueForPaidOrder(order, ticketUsers);
+
+            try {
+                WaitlistPayBillDto payBillDto = new WaitlistPayBillDto();
+                payBillDto.setOrderNumber(String.valueOf(match.getOrderNumber()));
+                payBillDto.setAmount(waitlist.getTotalAmount());
+                payBillDto.setSubject("候补订单兑现");
+                payClient.recordWaitlistPaidBill(payBillDto);
+            } catch (Exception e) {
+                log.warn("候补兑现登记支付账单失败 orderNumber : {}", match.getOrderNumber(), e);
+            }
 
             waitlistOrderMapper.update(null, Wrappers.lambdaUpdate(WaitlistOrder.class)
                     .eq(WaitlistOrder::getWaitlistNo, match.getWaitlistNo())

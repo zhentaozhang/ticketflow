@@ -41,6 +41,10 @@ public class WaitingRoomService {
     @Value("${ticketflow.waiting-room.pass-ttl-ms:60000}")
     private long passTtlMillis = 60_000L;
 
+    public boolean isEnabled() {
+        return waitingRoomEnabled;
+    }
+
     public WaitingRoomVo enter(Long programId, String userId) {
         if (!waitingRoomEnabled) {
             WaitingRoomVo vo = new WaitingRoomVo();

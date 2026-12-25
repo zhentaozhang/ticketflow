@@ -7,6 +7,7 @@ import com.ticketflow.dto.PayDto;
 import com.ticketflow.dto.RefundDto;
 import com.ticketflow.dto.RefundStatusDto;
 import com.ticketflow.dto.TradeCheckDto;
+import com.ticketflow.dto.WaitlistPayBillDto;
 import com.ticketflow.service.PayService;
 import com.ticketflow.vo.NotifyVo;
 import com.ticketflow.vo.RefundStatusVo;
@@ -57,5 +58,11 @@ public class PayController {
     @PostMapping(value = "/refund/status")
     public ApiResponse<RefundStatusVo> refundStatus(@Valid @RequestBody RefundStatusDto refundStatusDto) {
         return ApiResponse.ok(payService.refundStatus(refundStatusDto));
+    }
+
+    @Operation(summary = "候补预授权兑现登记已支付账单（内部调用）")
+    @PostMapping(value = "/interior/waitlist/record")
+    public ApiResponse<Boolean> recordWaitlistPaidBill(@RequestBody WaitlistPayBillDto dto) {
+        return ApiResponse.ok(payService.recordWaitlistPaidBill(dto));
     }
 }

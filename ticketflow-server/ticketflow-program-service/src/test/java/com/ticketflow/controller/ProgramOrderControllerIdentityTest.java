@@ -60,7 +60,7 @@ class ProgramOrderControllerIdentityTest {
     @Test
     void bodyUserIdIsOverwrittenByGatewayIdentity() {
         ProgramOrderCreateDto dto = bodyWithUserId(999999L);
-        controller.createV2(dto);
+        controller.createV2(dto, null);
 
         ArgumentCaptor<ProgramOrderCreateDto> captor = ArgumentCaptor.forClass(ProgramOrderCreateDto.class);
         verify(strategy).createOrder(captor.capture());
@@ -72,7 +72,21 @@ class ProgramOrderControllerIdentityTest {
         BaseParameterHolder.removeParameterMap();
         ProgramOrderCreateDto dto = bodyWithUserId(999999L);
 
-        TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class, () -> controller.createV2(dto));
+        TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class, () -> controller.createV2(dto, null));
         assertEquals(BaseCode.USER_NOT_LOGIN.getCode(), exception.getCode());
+    }
+
+    @Test
+    void waitingRoomEnabledRequiresValidAdmissionPass() {
+        com.ticketflow.waitingroom.WaitingRoomService waitingRoomService =
+                mock(com.ticketflow.waitingroom.WaitingRoomService.class);
+        when(waitingRoomService.isEnabled()).thenReturn(true);
+        when(waitingRoomService.consumePass(1L, "10086", "bad")).thenReturn(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                controller, "waitingRoomService", waitingRoomService);
+
+        TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class,
+                () -> controller.createV2(bodyWithUserId(999999L), "bad"));
+        assertEquals(BaseCode.WAITING_ROOM_REQUIRED.getCode(), exception.getCode());
     }
 }

@@ -1,59 +1,33 @@
 package com.ticketflow.scheduletask;
 
-import com.ticketflow.redis.RedisCache;
 import com.ticketflow.service.ProgramDarkPoolService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
- * 暗池未命中抖动回流任务：每 5~15 秒随机间隔把未匹配暗池座位刷回公海位图。
+ * 暗池未命中回流任务：消费延迟 ZSet 中到期的节目票档并刷回公海位图。
+ * <p>
+ * 暗池撮合脚本在仍有未匹配位时写入 5~15s 随机抖动到期的延迟任务，
+ * 这里只处理到期任务，避免全量 SCAN 与整点狙击回流。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class DarkPoolFlushTask {
 
-    private static final Pattern KEY_PATTERN = Pattern.compile(
-            ".*d_mai_program_\\{(\\d+)\\}_darkpool_bm_(\\d+)$");
-
-    private final RedisCache redisCache;
     private final ProgramDarkPoolService programDarkPoolService;
 
     @Scheduled(fixedDelay = 5000L)
     public void flush() {
         try {
-            Thread.sleep(ThreadLocalRandom.current().nextLong(0L, 10_000L));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return;
-        }
-        List<String> keys = redisCache.scan("*d_mai_program_*_darkpool_bm_*", 1000);
-        if (keys == null || keys.isEmpty()) {
-            return;
-        }
-        for (String key : keys) {
-            Matcher matcher = KEY_PATTERN.matcher(key);
-            if (!matcher.matches()) {
-                continue;
+            int flushed = programDarkPoolService.flushDueDarkPools();
+            if (flushed > 0) {
+                log.info("暗池延迟回流本轮处理 {} 个节目票档", flushed);
             }
-            try {
-                Long programId = Long.parseLong(matcher.group(1));
-                Long categoryId = Long.parseLong(matcher.group(2));
-                List<Integer> flushed = programDarkPoolService.flushDarkPool(programId, categoryId);
-                if (!flushed.isEmpty()) {
-                    log.info("暗池未命中座位抖动回流 programId : {} categoryId : {} count : {}",
-                            programId, categoryId, flushed.size());
-                }
-            } catch (Exception e) {
-                log.warn("暗池座位抖动回流失败 key : {}", key, e);
-            }
+        } catch (Exception e) {
+            log.warn("暗池延迟回流任务异常", e);
         }
     }
 }
