@@ -13,7 +13,7 @@ import com.ticketflow.enums.PayBillStatus;
 import com.ticketflow.enums.PayChannel;
 import com.ticketflow.contract.vo.TradeCheckVo;
 import com.ticketflow.order.mapper.OrderMapper;
-import com.ticketflow.order.service.OrderService;
+import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import org.junit.jupiter.api.BeforeEach;

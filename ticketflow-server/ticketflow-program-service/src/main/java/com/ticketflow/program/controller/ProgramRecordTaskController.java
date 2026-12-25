@@ -4,7 +4,7 @@ import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.contract.dto.ProgramRecordTaskUpdateDto;
-import com.ticketflow.program.service.ProgramRecordTaskService;
+import com.ticketflow.program.service.inventory.ProgramRecordTaskService;
 import com.ticketflow.contract.vo.ProgramRecordTaskVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

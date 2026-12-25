@@ -3,7 +3,7 @@ package com.ticketflow.program.search;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

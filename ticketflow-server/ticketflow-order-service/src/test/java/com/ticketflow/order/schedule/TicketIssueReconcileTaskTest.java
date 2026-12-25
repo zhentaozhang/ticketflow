@@ -7,7 +7,7 @@ import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.TicketService;
+import com.ticketflow.order.service.ticket.TicketService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

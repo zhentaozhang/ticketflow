@@ -17,7 +17,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.OrderService;
+import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
 import com.ticketflow.util.DateUtils;
 import io.micrometer.core.instrument.MeterRegistry;

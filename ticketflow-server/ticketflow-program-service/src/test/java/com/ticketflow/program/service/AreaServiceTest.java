@@ -1,5 +1,7 @@
 package com.ticketflow.program.service;
 
+import com.ticketflow.program.service.program.AreaService;
+
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.program.dto.AreaGetDto;
 import com.ticketflow.program.dto.AreaSelectDto;

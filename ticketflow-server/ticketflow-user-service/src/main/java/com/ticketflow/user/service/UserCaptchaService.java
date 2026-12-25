@@ -8,7 +8,7 @@ import com.ticketflow.user.config.UserCaptchaConfig;
 import com.ticketflow.idgenerator.UidGenerator;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.user.cache.CheckNeedCaptchaOperate;
+import com.ticketflow.user.cache.operate.CheckNeedCaptchaOperate;
 import com.ticketflow.threadlocal.RequestIdentity;
 import com.ticketflow.user.vo.CheckNeedCaptchaDataVo;
 import org.springframework.stereotype.Service;

@@ -3,7 +3,7 @@ package com.ticketflow.order.schedule;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.OrderProgramSyncService;
+import com.ticketflow.order.service.order.OrderProgramSyncService;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;

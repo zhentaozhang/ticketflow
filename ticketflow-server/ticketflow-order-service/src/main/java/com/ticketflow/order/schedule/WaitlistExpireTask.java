@@ -1,6 +1,6 @@
 package com.ticketflow.order.schedule;
 
-import com.ticketflow.order.service.WaitlistOrderService;
+import com.ticketflow.order.service.waitlist.WaitlistOrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;

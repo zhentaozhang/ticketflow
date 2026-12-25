@@ -18,7 +18,7 @@ import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
-import com.ticketflow.order.service.OrderTaskService;
+import com.ticketflow.order.service.order.OrderTaskService;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.contract.vo.ProgramRecordTaskVo;
 import lombok.RequiredArgsConstructor;

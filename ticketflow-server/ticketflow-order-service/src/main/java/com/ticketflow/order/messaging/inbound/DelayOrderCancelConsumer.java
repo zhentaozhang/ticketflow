@@ -9,7 +9,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.core.ConsumerTask;
-import com.ticketflow.order.service.OrderService;
+import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.util.StringUtil;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;

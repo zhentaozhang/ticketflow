@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import com.ticketflow.program.validation.AbstractProgramCheckHandler;
 import com.ticketflow.program.vo.ProgramVo;
 import org.springframework.stereotype.Component;

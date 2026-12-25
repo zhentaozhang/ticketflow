@@ -4,7 +4,7 @@ import com.ticketflow.api.ApiResponse;
 import com.ticketflow.order.dto.WaitlistCancelDto;
 import com.ticketflow.order.dto.WaitlistCreateDto;
 import com.ticketflow.order.entity.WaitlistOrder;
-import com.ticketflow.order.service.WaitlistOrderService;
+import com.ticketflow.order.service.waitlist.WaitlistOrderService;
 import com.ticketflow.threadlocal.RequestIdentity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;

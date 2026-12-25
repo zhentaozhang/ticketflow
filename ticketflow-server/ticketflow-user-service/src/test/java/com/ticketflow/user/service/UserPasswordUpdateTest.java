@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.user.mapper.TicketUserMapper;
 import com.ticketflow.composite.CompositeContainer;
-import com.ticketflow.user.cache.LoginErrorCountOperate;
+import com.ticketflow.user.cache.operate.LoginErrorCountOperate;
 import com.ticketflow.redisson.handler.BloomFilterHandler;
 
 /**
@@ -56,7 +56,7 @@ class UserPasswordUpdateTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userMapper, mock(UserMobileMapper.class), mock(UserEmailMapper.class), mock(UidGenerator.class), mock(RedisCache.class), userSessionStore, mock(TicketUserMapper.class), mock(BloomFilterHandler.class), mock(CompositeContainer.class), mock(ChannelDataService.class), mock(LoginErrorCountOperate.class), mock(CaptchaVerifier.class));
+        userService = new UserService(userMapper, mock(UserMobileMapper.class), mock(UserEmailMapper.class), mock(UidGenerator.class), mock(RedisCache.class), userSessionStore, mock(TicketUserMapper.class), mock(BloomFilterHandler.class), mock(CompositeContainer.class), mock(UserChannelDataService.class), mock(LoginErrorCountOperate.class), mock(CaptchaVerifier.class));
         BaseParameterHolder.setParameter(Constant.CODE, "ticketflow");
     }
 

@@ -1,7 +1,7 @@
 package com.ticketflow.program.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.program.service.SeatBitsetService;
+import com.ticketflow.program.service.seat.SeatBitsetService;
 import com.ticketflow.program.vo.SeatBitmapVo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

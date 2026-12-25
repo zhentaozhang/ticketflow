@@ -37,7 +37,7 @@ import com.ticketflow.user.mapper.UserMobileMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redis.session.UserSessionStore;
-import com.ticketflow.user.cache.LoginErrorCountOperate;
+import com.ticketflow.user.cache.operate.LoginErrorCountOperate;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.servicelock.annotation.ServiceLock;
 import com.ticketflow.threadlocal.RequestIdentity;
@@ -86,7 +86,7 @@ public class UserService {
     private final TicketUserMapper ticketUserMapper;
     private final BloomFilterHandler bloomFilterHandler;
     private final CompositeContainer compositeContainer;
-    private final ChannelDataService channelDataService;
+    private final UserChannelDataService channelDataService;
     private final LoginErrorCountOperate loginErrorCountOperate;
     /**
      * 验证码校验器（与注册共用同一套规则）。

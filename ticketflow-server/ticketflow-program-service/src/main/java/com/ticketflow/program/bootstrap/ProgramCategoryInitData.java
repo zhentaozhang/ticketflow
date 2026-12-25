@@ -3,7 +3,7 @@ package com.ticketflow.program.bootstrap;
 import com.ticketflow.base.BusinessThreadPool;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.initialize.StartupTask;
-import com.ticketflow.program.service.ProgramCategoryService;
+import com.ticketflow.program.service.program.ProgramCategoryService;
 import org.springframework.stereotype.Component;
 
 /**

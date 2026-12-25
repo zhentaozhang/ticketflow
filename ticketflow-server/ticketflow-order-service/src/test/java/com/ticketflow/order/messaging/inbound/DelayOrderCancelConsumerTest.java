@@ -7,7 +7,7 @@ import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.order.service.OrderService;
+import com.ticketflow.order.service.order.OrderService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterAll;

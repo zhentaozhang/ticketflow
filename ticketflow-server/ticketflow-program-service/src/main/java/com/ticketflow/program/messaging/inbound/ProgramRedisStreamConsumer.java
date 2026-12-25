@@ -1,7 +1,7 @@
 package com.ticketflow.program.messaging.inbound;
 
 import com.ticketflow.redis.stream.MessageConsumer;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.ObjectRecord;

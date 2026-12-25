@@ -2,7 +2,7 @@ package com.ticketflow.order.controller;
 
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.order.dto.TicketVerifyDto;
-import com.ticketflow.order.service.TicketService;
+import com.ticketflow.order.service.ticket.TicketService;
 import com.ticketflow.threadlocal.RequestIdentity;
 import com.ticketflow.order.vo.TicketVo;
 import io.swagger.v3.oas.annotations.Operation;

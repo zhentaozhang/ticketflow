@@ -2,7 +2,7 @@ package com.ticketflow.user.controller;
 
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.contract.dto.GetChannelDataByCodeDto;
-import com.ticketflow.user.service.ChannelDataService;
+import com.ticketflow.user.service.UserChannelDataService;
 import com.ticketflow.contract.vo.GetChannelDataVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ChannelDataController {
 
-    private final ChannelDataService channelDataService;
+    private final UserChannelDataService channelDataService;
 
     @Operation(summary = "通过code查询渠道私密配置（仅内部调用）")
     @PostMapping(value = "/getSecretByCode")

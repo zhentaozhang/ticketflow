@@ -8,7 +8,7 @@ import com.ticketflow.order.dto.OrderGetDto;
 import com.ticketflow.order.dto.OrderListDto;
 import com.ticketflow.order.dto.OrderPayCheckDto;
 import com.ticketflow.order.dto.OrderPayDto;
-import com.ticketflow.order.service.OrderService;
+import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.contract.vo.AccountOrderCountVo;
 import com.ticketflow.order.vo.OrderGetVo;
 import com.ticketflow.order.vo.OrderListVo;

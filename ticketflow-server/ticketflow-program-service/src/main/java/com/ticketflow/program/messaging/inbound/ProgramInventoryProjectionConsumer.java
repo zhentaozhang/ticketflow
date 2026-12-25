@@ -2,7 +2,7 @@ package com.ticketflow.program.messaging.inbound;
 
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.contract.domain.ProgramInventoryProjectionEvent;
-import com.ticketflow.program.service.ProgramInventoryBatchProjector;
+import com.ticketflow.program.service.inventory.ProgramInventoryBatchProjector;
 import com.ticketflow.util.StringUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

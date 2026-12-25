@@ -10,7 +10,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.elasticsearch.dto.EsDocumentMappingDto;
 import com.ticketflow.initialize.StartupTask;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.program.vo.ProgramVo;
 import io.micrometer.core.instrument.MeterRegistry;

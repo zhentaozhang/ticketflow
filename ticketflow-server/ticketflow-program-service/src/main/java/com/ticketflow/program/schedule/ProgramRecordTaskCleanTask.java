@@ -5,7 +5,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.program.service.ProgramRecordTaskService;
+import com.ticketflow.program.service.inventory.ProgramRecordTaskService;
 import com.ticketflow.util.DateUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;

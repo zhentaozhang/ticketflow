@@ -10,7 +10,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.TicketService;
+import com.ticketflow.order.service.ticket.TicketService;
 import com.ticketflow.util.DateUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;

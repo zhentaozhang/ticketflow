@@ -4,7 +4,7 @@ import com.ticketflow.core.DistributedLockConstants;
 import com.ticketflow.order.entity.OrderRefundApply;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.OrderRefundApplyService;
+import com.ticketflow.order.service.refund.OrderRefundApplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;

@@ -10,7 +10,7 @@ import com.ticketflow.exception.ArgumentException;
 import com.ticketflow.gateway.ratelimit.RateLimiter;
 import com.ticketflow.gateway.ratelimit.RateLimiterProperty;
 import com.ticketflow.gateway.config.GatewayProperty;
-import com.ticketflow.gateway.service.ChannelDataService;
+import com.ticketflow.gateway.service.GatewayChannelDataService;
 import com.ticketflow.gateway.service.TokenService;
 
 import com.ticketflow.util.StringUtil;
@@ -83,7 +83,7 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     private static final PathMatcher PATH_MATCHER = new AntPathMatcher();
 
     private final ServerCodecConfigurer serverCodecConfigurer;
-    private final ChannelDataService channelDataService;
+    private final GatewayChannelDataService channelDataService;
     private final TokenService tokenService;
     private final GatewayProperty gatewayProperty;
     private final RateLimiterProperty rateLimiterProperty;
@@ -92,12 +92,12 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     /**
      * {@code channelDataService} 必须懒注入：它依赖 Feign 的 {@code UserClient}，
      * 而 Feign 客户端的构建又会要求网关的 {@code filteringWebHandler}，后者要收集全部
-     * WebFilter —— 形成 RequestValidationFilter → ChannelDataService → UserClient →
+     * WebFilter —— 形成 RequestValidationFilter → GatewayChannelDataService → UserClient →
      * filteringWebHandler → RequestValidationFilter 的构造器循环。
      * 注入代理而不是真实对象即可把这条边推迟到首次调用，既不断开业务依赖，也不放宽全局循环引用开关。
      */
     public RequestValidationFilter(ServerCodecConfigurer serverCodecConfigurer,
-                                   @Lazy ChannelDataService channelDataService,
+                                   @Lazy GatewayChannelDataService channelDataService,
                                    TokenService tokenService,
                                    GatewayProperty gatewayProperty,
                                    RateLimiterProperty rateLimiterProperty,
@@ -170,7 +170,7 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
 
         // WebFlux 反应式 body 读取：bodyToMono → execute() 校验渠道/token 并注入参数 → 缓存 body 供下游读取
         ServerRequest serverRequest = ServerRequest.create(exchange, serverCodecConfigurer.getReaders());
-        // execute() 内含同步 Redis/Feign（ChannelDataService 还会 future.get），
+        // execute() 内含同步 Redis/Feign（GatewayChannelDataService 还会 future.get），
         // 必须切到弹性线程池，否则整段校验会在事件循环线程上阻塞
         Mono<String> modifiedBody = serverRequest
                 .bodyToMono(String.class)

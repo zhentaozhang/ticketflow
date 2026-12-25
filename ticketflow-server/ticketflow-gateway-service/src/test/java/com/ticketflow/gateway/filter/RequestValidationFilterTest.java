@@ -5,7 +5,7 @@ import com.ticketflow.gateway.config.RequestTemporaryWrapper;
 import com.ticketflow.exception.ArgumentException;
 import com.ticketflow.gateway.config.GatewayProperty;
 import com.ticketflow.gateway.ratelimit.RateLimiterProperty;
-import com.ticketflow.gateway.service.ChannelDataService;
+import com.ticketflow.gateway.service.GatewayChannelDataService;
 import com.ticketflow.gateway.service.TokenService;
 import com.ticketflow.gateway.service.GatewayUserVo;
 import com.ticketflow.contract.vo.GetChannelDataVo;
@@ -48,7 +48,7 @@ class RequestValidationFilterTest {
     private RequestValidationFilter filter;
 
     @Mock
-    private ChannelDataService channelDataService;
+    private GatewayChannelDataService channelDataService;
 
     @Mock
     private TokenService tokenService;

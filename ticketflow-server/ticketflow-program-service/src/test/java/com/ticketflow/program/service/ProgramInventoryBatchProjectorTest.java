@@ -1,5 +1,7 @@
 package com.ticketflow.program.service;
 
+import com.ticketflow.program.service.inventory.ProgramInventoryBatchProjector;
+
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.ticketflow.contract.domain.ProgramInventoryProjectionEvent;

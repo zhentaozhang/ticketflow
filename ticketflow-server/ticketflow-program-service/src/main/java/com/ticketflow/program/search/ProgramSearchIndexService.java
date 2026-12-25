@@ -3,7 +3,7 @@ package com.ticketflow.program.search;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.program.entity.TicketCategoryAggregate;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import com.ticketflow.program.vo.ProgramVo;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;

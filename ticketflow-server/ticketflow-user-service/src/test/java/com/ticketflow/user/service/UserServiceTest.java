@@ -23,7 +23,7 @@ import com.ticketflow.user.mapper.UserEmailMapper;
 import com.ticketflow.user.mapper.UserMapper;
 import com.ticketflow.user.mapper.UserMobileMapper;
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.user.cache.LoginErrorCountOperate;
+import com.ticketflow.user.cache.operate.LoginErrorCountOperate;
 import com.ticketflow.contract.vo.GetChannelDataVo;
 import com.ticketflow.user.vo.UserLoginVo;
 import org.junit.jupiter.api.AfterAll;
@@ -86,7 +86,7 @@ class UserServiceTest {
     private CompositeContainer compositeContainer;
 
     @Mock
-    private ChannelDataService channelDataService;
+    private UserChannelDataService channelDataService;
 
     @Mock
     private LoginErrorCountOperate loginErrorCountOperate;

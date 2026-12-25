@@ -4,7 +4,7 @@ import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.program.dto.ParentProgramCategoryDto;
 import com.ticketflow.program.dto.ProgramCategoryDto;
-import com.ticketflow.program.service.ProgramCategoryService;
+import com.ticketflow.program.service.program.ProgramCategoryService;
 import com.ticketflow.program.vo.ProgramCategoryVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

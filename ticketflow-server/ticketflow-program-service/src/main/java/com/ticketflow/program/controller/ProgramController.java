@@ -8,7 +8,7 @@ import com.ticketflow.contract.dto.ProgramPageListDto;
 import com.ticketflow.program.dto.ProgramRecommendListDto;
 import com.ticketflow.program.dto.ProgramSearchDto;
 import com.ticketflow.page.PageVo;
-import com.ticketflow.program.service.ProgramService;
+import com.ticketflow.program.service.program.ProgramService;
 import com.ticketflow.program.vo.ProgramHomeVo;
 import com.ticketflow.contract.vo.ProgramListVo;
 import com.ticketflow.program.vo.ProgramVo;

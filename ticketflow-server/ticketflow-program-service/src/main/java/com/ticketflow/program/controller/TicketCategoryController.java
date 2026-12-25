@@ -3,7 +3,7 @@ package com.ticketflow.program.controller;
 import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.contract.dto.TicketCategoryListDto;
-import com.ticketflow.program.service.TicketCategoryService;
+import com.ticketflow.program.service.program.TicketCategoryService;
 import com.ticketflow.contract.vo.TicketCategoryDetailVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
