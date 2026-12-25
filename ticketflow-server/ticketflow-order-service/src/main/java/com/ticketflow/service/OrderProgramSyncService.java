@@ -24,7 +24,6 @@ import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.vo.SeatSellStatusVo;
-import com.ticketflow.vo.SeatVo;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +33,6 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -383,77 +381,61 @@ public class OrderProgramSyncService {
                 if (Objects.isNull(ticketCategoryId) || CollectionUtil.isEmpty(seatIdList)) {
                     return Convergence.NOT_CONVERGED;
                 }
-                RedisKeyBuild lockKey = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, payload.getProgramId(), ticketCategoryId);
-                RedisKeyBuild targetKey = RedisKeyBuild.createRedisKey(
-                        sold ? RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH
-                                : RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                        payload.getProgramId(), ticketCategoryId);
-                RedisKeyBuild soldKey = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
-                        payload.getProgramId(), ticketCategoryId);
-                RedisKeyBuild ownerKey = RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, payload.getProgramId());
-                List<String> hashKeys = seatIdList.stream().map(String::valueOf).toList();
-                Map<String, String> owners = redisCache.multiGetForHashWithNulls(
-                        ownerKey, hashKeys, String.class);
-                Map<String, SeatVo> locks = redisCache.multiGetForHashWithNulls(
-                        lockKey, hashKeys, SeatVo.class);
-                Map<String, SeatVo> targets = redisCache.multiGetForHashWithNulls(
-                        targetKey, hashKeys, SeatVo.class);
-                Map<String, SeatVo> solds = refund || !sold
-                        ? redisCache.multiGetForHashWithNulls(soldKey, hashKeys, SeatVo.class)
-                        : Collections.emptyMap();
-                for (String hashKey : hashKeys) {
-                    String owner = owners.get(hashKey);
-                    if (Objects.equals(owner, String.valueOf(payload.getOrderNumber()))) {
-                        // 反向 Lua 还没有执行，DB 不能先走。
-                        return Convergence.NOT_CONVERGED;
-                    }
-                    SeatVo lockSeatVo = locks.get(hashKey);
-                    if (Objects.nonNull(lockSeatVo)) {
-                        // Lua 的 HDEL 还没生效：Redis 尚未收敛。
-                        // 例外：取消单的目标区没有它、锁定区却有它，<b>且 owner 明确指向另一笔订单</b>——
-                        // 说明这张座位已被另一个订单重新锁定，"取消后座位被别人买走"是正常结果，
-                        // 反向同步永远不可能成功，按"无需同步"收尾。
-                        //
-                        // owner 为 null 时绝不能判成「被占用」：owner hash 是节目级共享结构，
-                        // 它自己也会过期（SEAT_OWNER_EXPIRE_SECONDS）。若把「owner 已过期、锁区还有座位」
-                        // 当成「别人占了」，本单的锁座就永久留在锁定区、DB 又被标记已同步——
-                        // 正好复现压测里那个「关单后锁座不收敛」。这种情况必须继续重试（重试会重跑反向同步）。
-                        if (!sold && !refund && Objects.nonNull(owner)) {
-                            return Convergence.OCCUPIED_ELSEWHERE;
-                        }
-                        return Convergence.NOT_CONVERGED;
-                    }
-                    SeatVo targetSeatVo = targets.get(hashKey);
-                    if (Objects.isNull(targetSeatVo)) {
-                        // 退款的目标区是 NO_SOLD，但源区是 SOLD。目标区缺失时，
-                        // 如果 SOLD 区仍有这张票，说明回迁 Lua 还没有执行，不能先推 DB。
-                        if (refund) {
-                            SeatVo soldSeatVo = solds.get(hashKey);
-                            if (Objects.nonNull(soldSeatVo)) {
-                                return Convergence.NOT_CONVERGED;
-                            }
-                        } else if (!sold) {
-                            // 未支付取消：目标区缺失而 SOLD 区有票，说明这张座位已被另一个订单买走，
-                            // 不能把 DB 推成未售，也不需要再推——交给那张订单自己的 outbox。
-                            SeatVo soldSeatVo = solds.get(hashKey);
-                            if (Objects.nonNull(soldSeatVo)) {
-                                return Convergence.OCCUPIED_ELSEWHERE;
-                            }
-                        }
-                        // 缓存整段缺失：不是“Lua 明确没执行”，允许 DB 收敛，后续缓存会从 DB 重建。
+                List<String> seatIdKeys = seatIdList.stream().map(String::valueOf).toList();
+                Map<String, String> denseMap = redisCache.multiGetForHashWithNulls(
+                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX,
+                                payload.getProgramId(), ticketCategoryId), seatIdKeys, String.class);
+                if (denseMap == null || denseMap.isEmpty()) {
+                    missingCacheObserved = true;
+                    continue;
+                }
+                List<String> denseKeys = denseMap.values().stream().distinct().toList();
+                Map<String, String> ownersCat = redisCache.multiGetForHashWithNulls(
+                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY,
+                                payload.getProgramId(), ticketCategoryId), denseKeys, String.class);
+                byte[] avail = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, payload.getProgramId(), ticketCategoryId));
+                byte[] soldBm = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, payload.getProgramId(), ticketCategoryId));
+                if (avail == null || soldBm == null) {
+                    missingCacheObserved = true;
+                    continue;
+                }
+                for (String seatId : seatIdKeys) {
+                    String denseStr = denseMap.get(seatId);
+                    if (denseStr == null) {
                         missingCacheObserved = true;
                         continue;
                     }
-                    if (!Objects.equals(targetSeatVo.getSellStatus(), sellStatus)) {
+                    int denseIdx = Integer.parseInt(denseStr);
+                    String owner = ownersCat.get(denseStr);
+                    if (Objects.equals(owner, String.valueOf(payload.getOrderNumber()))) {
+                        // 反向 Lua 还没执行（owner 仍归本单），DB 不能先走。
+                        return Convergence.NOT_CONVERGED;
+                    }
+                    boolean availBit = getBit(avail, denseIdx);
+                    boolean soldBit = getBit(soldBm, denseIdx);
+                    if (sold) {
+                        if (!soldBit || availBit) {
+                            return Convergence.NOT_CONVERGED;
+                        }
+                    } else if (refund) {
+                        if (!availBit || soldBit) {
+                            return Convergence.NOT_CONVERGED;
+                        }
+                    } else {
+                        if (availBit && !soldBit) {
+                            continue;
+                        }
+                        if (soldBit || (owner != null && !Objects.equals(owner, String.valueOf(payload.getOrderNumber())))) {
+                            return Convergence.OCCUPIED_ELSEWHERE;
+                        }
                         return Convergence.NOT_CONVERGED;
                     }
                 }
             }
             if (missingCacheObserved) {
-                log.warn("Redis 座位缓存缺失，允许节目 DB 先收敛，缓存重建会读取最新 DB 状态 orderNumber : {} programId : {}",
+                log.warn("Redis 座位位图缓存缺失，允许节目 DB 先收敛 orderNumber : {} programId : {}",
                         payload.getOrderNumber(), payload.getProgramId());
             }
         } catch (Exception e) {
@@ -462,6 +444,14 @@ public class OrderProgramSyncService {
             return Convergence.NOT_CONVERGED;
         }
         return Convergence.CONVERGED;
+    }
+
+    private boolean getBit(byte[] bitmap, int offset) {
+        int byteIndex = offset >>> 3;
+        if (byteIndex >= bitmap.length) {
+            return false;
+        }
+        return (bitmap[byteIndex] & (1 << (7 - (offset & 7)))) != 0;
     }
 
     /**

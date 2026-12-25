@@ -7,7 +7,6 @@ import com.ticketflow.cache.ProgramCacheRollbackOperate;
 import com.ticketflow.constant.AccountOrderCountScript;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.DiscardOrder;
-import com.ticketflow.domain.LuaSeat;
 import com.ticketflow.domain.OrderCreateMq;
 import com.ticketflow.dto.ProgramOrderCreateDto;
 import com.ticketflow.entity.ProgramShowTime;
@@ -16,7 +15,6 @@ import com.ticketflow.enums.DiscardOrderReason;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
@@ -54,8 +52,6 @@ public class ProgramOrderCompensationService {
     private static final long PROGRAM_RECORD_RETAIN_SECONDS = 604800L;
 
     private final ProgramCacheRollbackOperate programCacheRollbackOperate;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private SeatBitsetSyncService seatBitsetSyncService;
     private final RedisCache redisCache;
     private final ProgramShowTimeService programShowTimeService;
     private final MeterRegistry meterRegistry;
@@ -138,13 +134,27 @@ public class ProgramOrderCompensationService {
     public boolean seatsAllOwnedBy(Long orderNumber, Long programId, List<SeatVo> purchaseSeatVoList) {
         try {
             String expectedOwner = String.valueOf(orderNumber);
-            for (SeatVo seatVo : purchaseSeatVoList) {
-                String owner = redisCache.getForHash(
-                        RedisKeyBuild.createRedisKey(
-                                RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId),
-                        String.valueOf(seatVo.getId()), String.class);
-                if (!Objects.equals(expectedOwner, owner)) {
-                    return false;
+            Map<Long, List<SeatVo>> byCategory = purchaseSeatVoList.stream()
+                    .filter(seat -> seat.getTicketCategoryId() != null)
+                    .collect(Collectors.groupingBy(SeatVo::getTicketCategoryId));
+            for (Map.Entry<Long, List<SeatVo>> entry : byCategory.entrySet()) {
+                Long categoryId = entry.getKey();
+                List<String> seatIds = entry.getValue().stream().map(SeatVo::getId)
+                        .map(String::valueOf).toList();
+                Map<String, String> denseMap = redisCache.multiGetForHashWithNulls(
+                        RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, categoryId),
+                        seatIds, String.class);
+                for (String seatId : seatIds) {
+                    String dense = denseMap.get(seatId);
+                    if (dense == null) {
+                        return false;
+                    }
+                    String owner = redisCache.getForHash(RedisKeyBuild.createRedisKey(
+                            RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY, programId, categoryId),
+                            dense, String.class);
+                    if (!Objects.equals(expectedOwner, owner)) {
+                        return false;
+                    }
                 }
             }
             return true;
@@ -179,87 +189,73 @@ public class ProgramOrderCompensationService {
 
     public void rollbackProgramCache(Long programId, Long orderNumber, List<SeatVo> seatVoList,
                                      OrderStatus orderStatus) {
-        // 只有"取消回滚"会走到这里：把座位从 LOCK 区放回 NO_SOLD 区、归还余票。
-        // NO_PAY 曾经也被放行（对应 Lua 里那个已删除的"重新锁定"分支），但生产侧没有任何调用方传它，
-        // 而按 NO_PAY 走会把座位从 NO_SOLD 移回 LOCK —— 语义相反的两种动作共用一个入口，
-        // 一旦传错就是把用户还没买的座位锁死。收敛为只接受 CANCEL。
         if (!Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())) {
             throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT);
         }
-        List<String> keys = new ArrayList<>();
-        keys.add(String.valueOf(orderStatus.getCode()));
-        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
-        keys.add(String.valueOf(programId));
-
-        String[] data = new String[6];
-        Map<Long, Long> ticketCategoryCountMap = seatVoList.stream()
-                .collect(Collectors.groupingBy(SeatVo::getTicketCategoryId, Collectors.counting()));
-        JSONArray jsonArray = new JSONArray();
-        ticketCategoryCountMap.forEach((ticketCategoryId, count) -> {
-            JSONObject jsonObject = new JSONObject();
-            jsonObject.put("programTicketRemainNumberHashKey", RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
-                    programId, ticketCategoryId).getRelKey());
-            jsonObject.put("ticketCategoryId", String.valueOf(ticketCategoryId));
-            jsonObject.put("count", count);
-            jsonArray.add(jsonObject);
-        });
         Map<Long, List<SeatVo>> seatVoMap = seatVoList.stream()
+                .filter(seat -> seat.getTicketCategoryId() != null)
                 .collect(Collectors.groupingBy(SeatVo::getTicketCategoryId));
-        JSONArray delSeatIdJsonArray = new JSONArray();
-        JSONArray addSeatDataJsonArray = new JSONArray();
-        seatVoMap.forEach((ticketCategoryId, seats) -> {
-            JSONObject delSeatIdJson = new JSONObject();
-            JSONObject seatDataJson = new JSONObject();
-            // 取消回滚只有一个方向：座位从 LOCK 区回到 NO_SOLD 区，余票按座位数归还。
-            String seatHashKeyDel = RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey();
-            String seatHashKeyAdd = RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey();
-            seats.forEach(seat -> seat.setSellStatus(SellStatus.NO_SOLD.getCode()));
-            delSeatIdJson.put("seatHashKeyDel", seatHashKeyDel);
-            delSeatIdJson.put("seatIdList", seats.stream().map(SeatVo::getId)
-                    .map(String::valueOf).collect(Collectors.toList()));
-            delSeatIdJsonArray.add(delSeatIdJson);
-            seatDataJson.put("seatHashKeyAdd", seatHashKeyAdd);
-            seatDataJson.put("lockHashKey", seatHashKeyDel);
-            List<String> seatDataList = new ArrayList<>();
-            for (SeatVo seat : seats) {
-                seatDataList.add(String.valueOf(seat.getId()));
-                // 回滚脚本会解析座位 JSON 统计票档；ID 必须保持字符串，
-                // 否则超过 2^53 的 ticketCategoryId 会被 cjson 退化成 double。
-                seatDataList.add(JSON.toJSONString(toLuaSeat(seat, programId)));
+        JSONArray groups = new JSONArray();
+        for (Map.Entry<Long, List<SeatVo>> entry : seatVoMap.entrySet()) {
+            Long ticketCategoryId = entry.getKey();
+            List<String> seatIds = entry.getValue().stream().map(SeatVo::getId)
+                    .filter(Objects::nonNull).map(String::valueOf).distinct().toList();
+            Map<String, String> denseMap;
+            try {
+                denseMap = redisCache.multiGetForHashWithNulls(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId),
+                        seatIds, String.class);
+            } catch (Exception e) {
+                log.warn("读取座位密集下标失败 programId : {} categoryId : {}", programId, ticketCategoryId, e);
+                continue;
             }
-            seatDataJson.put("seatDataList", seatDataList);
-            addSeatDataJsonArray.add(seatDataJson);
-        });
-
-        data[0] = JSON.toJSONString(jsonArray);
-        data[1] = JSON.toJSONString(delSeatIdJsonArray);
-        data[2] = JSON.toJSONString(addSeatDataJsonArray);
-        data[3] = String.valueOf(resolveProgramHashExpireSeconds(programId));
-        data[4] = String.valueOf(orderNumber);
-        data[5] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
+            JSONArray indices = new JSONArray();
+            for (String seatId : seatIds) {
+                String dense = denseMap.get(seatId);
+                if (dense != null) {
+                    try {
+                        indices.add(Integer.valueOf(dense));
+                    } catch (NumberFormatException ignored) {
+                        // 非法密集下标跳过
+                    }
+                }
+            }
+            if (indices.isEmpty()) {
+                continue;
+            }
+            JSONObject group = new JSONObject();
+            group.put("ownerCatKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY, programId, ticketCategoryId).getRelKey());
+            group.put("availKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId).getRelKey());
+            group.put("soldKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId).getRelKey());
+            group.put("remainKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION, programId, ticketCategoryId).getRelKey());
+            group.put("ticketCategoryId", String.valueOf(ticketCategoryId));
+            group.put("indices", indices);
+            groups.add(group);
+        }
+        if (groups.isEmpty()) {
+            log.warn("座位回滚未迁移任何座位（无密集下标）programId : {} orderNumber : {}",
+                    programId, orderNumber);
+            BusinessMetrics.increment(meterRegistry, Metrics.ROLLBACK_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_SKIPPED);
+            return;
+        }
+        List<String> keys = new ArrayList<>();
+        keys.add("0");
+        String[] data = new String[4];
+        data[0] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
+        data[1] = String.valueOf(programId);
+        data[2] = String.valueOf(orderNumber);
+        data[3] = JSON.toJSONString(groups);
         long migrated = programCacheRollbackOperate.programCacheOperate(keys, data);
         if (migrated < 0) {
             throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY.getCode(),
                     "座位回滚脚本未执行（脚本缺失或返回异常），保留待对账");
         }
-        if (migrated > 0 && seatBitsetSyncService != null) {
-            for (Map.Entry<Long, List<SeatVo>> entry : seatVoMap.entrySet()) {
-                try {
-                    seatBitsetSyncService.syncBySeatIds(programId, entry.getKey(),
-                            entry.getValue().stream().map(SeatVo::getId).toList(), 1, orderNumber);
-                } catch (Exception e) {
-                    log.warn("回滚同步座位位图失败 programId : {} categoryId : {}", programId, entry.getKey(), e);
-                }
-            }
-        }
         if (migrated == 0) {
-            // 一个座位都没迁移：座位已不属于本单（owner 被覆盖/已释放），或缓存整段缺失。
-            // 这不是错误，但必须留痕，避免"以为回滚了、其实什么都没做"。
             log.warn("座位回滚未迁移任何座位（owner 不匹配或缓存缺失）programId : {} orderNumber : {}",
                     programId, orderNumber);
             BusinessMetrics.increment(meterRegistry, Metrics.ROLLBACK_TOTAL,
@@ -270,22 +266,7 @@ public class ProgramOrderCompensationService {
         }
     }
 
-    private LuaSeat toLuaSeat(SeatVo seatVo, Long programId) {
-        LuaSeat seat = new LuaSeat();
-        seat.setId(String.valueOf(seatVo.getId()));
-        seat.setProgramId(String.valueOf(seatVo.getProgramId() == null
-                ? programId : seatVo.getProgramId()));
-        seat.setTicketCategoryId(String.valueOf(seatVo.getTicketCategoryId()));
-        seat.setTicketUserId(seatVo.getTicketUserId() == null
-                ? null : String.valueOf(seatVo.getTicketUserId()));
-        seat.setRowCode(seatVo.getRowCode());
-        seat.setColCode(seatVo.getColCode());
-        seat.setSeatType(seatVo.getSeatType());
-        seat.setSeatTypeName(seatVo.getSeatTypeName());
-        seat.setPrice(seatVo.getPrice());
-        seat.setSellStatus(seatVo.getSellStatus());
-        return seat;
-    }
+
 
     private long resolveProgramHashExpireSeconds(Long programId) {
         try {

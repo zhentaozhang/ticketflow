@@ -131,9 +131,9 @@ class RedisCacheImplTest {
                 .thenReturn(List.of(1L, 0L, 2L));
 
         List<Boolean> result = redisCache.hasKeys(List.of(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, 1L, 2L),
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, 1L, 2L),
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, 1L, 2L)));
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_TOPOLOGY, 1L, 2L)));
 
         assertEquals(List.of(true, false, true), result);
     }
@@ -147,8 +147,8 @@ class RedisCacheImplTest {
                 .thenReturn(List.of(Boolean.TRUE, Boolean.FALSE));
 
         List<Boolean> result = redisCache.hasKeys(List.of(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, 1L, 2L),
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, 1L, 2L)));
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, 1L, 2L),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, 1L, 2L)));
 
         assertEquals(List.of(true, false), result);
     }

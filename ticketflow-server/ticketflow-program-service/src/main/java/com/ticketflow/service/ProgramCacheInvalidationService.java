@@ -67,17 +67,6 @@ public class ProgramCacheInvalidationService {
      * 这些座位可能尚未通过 outbox 写回节目 DB，直接删缓存再重建会把已锁/已售座位复活。
      */
     public void assertNoLiveInventory(Long programId, Long ticketCategoryId) {
-        List<RedisKeyBuild> sensitiveKeys = List.of(
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, programId, ticketCategoryId),
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, programId, ticketCategoryId),
-                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId));
-        List<Boolean> exists = redisCache.hasKeys(sensitiveKeys);
-        if (exists != null && exists.stream().anyMatch(Boolean.TRUE::equals)) {
-            throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
-                    "该节目/票档仍有锁定或已售座位，禁止直接重置库存；请先确认无在途订单");
-        }
         Long liveSeats = seatMapper.selectCount(Wrappers.lambdaQuery(Seat.class)
                 .eq(Seat::getProgramId, programId)
                 .eq(Seat::getTicketCategoryId, ticketCategoryId)
@@ -121,7 +110,6 @@ public class ProgramCacheInvalidationService {
 
     private void evictProgramInventory(Long programId) {
         List<RedisKeyBuild> keys = new ArrayList<>(16);
-        keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER, programId));
         List<TicketCategory> ticketCategories = ticketCategoryMapper.selectList(
                 Wrappers.lambdaQuery(TicketCategory.class)
                         .eq(TicketCategory::getProgramId, programId)
@@ -129,23 +117,21 @@ public class ProgramCacheInvalidationService {
         for (TicketCategory ticketCategory : ticketCategories) {
             Long ticketCategoryId = ticketCategory.getId();
             keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, programId, ticketCategoryId));
+                    RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, programId, ticketCategoryId));
+                    RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, programId, ticketCategoryId));
+                    RedisKeyManage.PROGRAM_SEAT_TOPOLOGY, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_ROW_INDEX, programId, ticketCategoryId));
+                    RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId));
+            keys.add(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
                     RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION, programId, ticketCategoryId));
-            // 排级座位 id 索引与座位图版本号也是派生数据：库存重建后座位集合会变，
-            // 旧索引会指向不存在的座位、旧版本号会让客户端的条件请求误判"没变"。
-            keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_ROW_SEAT_IDS, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
                     RedisKeyManage.PROGRAM_SEAT_VERSION, programId, ticketCategoryId));
             keys.add(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_EMPTY_PLACEHOLDER, programId, ticketCategoryId));
+                    RedisKeyManage.PROGRAM_SEAT_DARKPOOL_BITMAP, programId, ticketCategoryId));
         }
         keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION, programId, "all"));
         // 大 Hash 用 UNLINK 异步释放，避免阻塞 Redis 主线程。

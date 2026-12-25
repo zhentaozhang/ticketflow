@@ -21,21 +21,7 @@ public enum RedisKeyManage {
 
     PROGRAM_SHOW_TIME("d_mai_program_show_time_%s", "节目演出时间id", "节目演出时间", "k"),
 
-    PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH("d_mai_program_{%s}_seat_no_sold_resolution_hash_%s", "节目座位未售卖集合_节目id_节目类型id", "节目座位未售卖集合", "k"),
-
-    PROGRAM_SEAT_LOCK_RESOLUTION_HASH("d_mai_program_{%s}_seat_lock_resolution_hash_%s", "节目座位锁定集合_节目id_节目类型id", "节目座位锁定集合", "k"),
-
-    PROGRAM_SEAT_SOLD_RESOLUTION_HASH("d_mai_program_{%s}_seat_sold_resolution_hash_%s", "节目座位已售卖集合_节目id_节目类型id", "节目座位已售卖集合", "k"),
-
-    PROGRAM_SEAT_ROW_INDEX("d_mai_program_{%s}_seat_row_index_%s", "节目排级未售座位索引_节目id_票档id", "节目排级未售座位索引", "k"),
-
-    PROGRAM_SEAT_ROW_SEAT_IDS("d_mai_program_{%s}_seat_row_seat_ids_%s", "节目排级座位id索引_节目id_票档id", "field=排号 value=该排全部座位id(JSON数组)，供选座页按可视排拉取", "k"),
-
     PROGRAM_SEAT_VERSION("d_mai_program_{%s}_seat_version_%s", "节目座位图版本_节目id_票档id", "座位状态每变更一次自增，客户端据此做 If-None-Match 增量拉取", "k"),
-
-    PROGRAM_SEAT_LOCK_OWNER("d_mai_program_{%s}_seat_lock_owner", "节目座位锁定归属_节目id", "座位id -> 订单号，释放锁座时校验归属", "k"),
-
-    PROGRAM_SEAT_EMPTY_PLACEHOLDER("d_mai_program_{%s}_seat_empty_%s", "节目座位空结果占位_节目id_票档id", "DB 查空后的短 TTL 占位，防止重复打库", "k"),
 
     PROGRAM_SEAT_AVAIL_BITMAP("d_mai_program_{%s}_seat_avail_bm_%s", "节目可售座位位图_节目id_票档id", "bit=1 为可售 NO_SOLD", "k"),
 

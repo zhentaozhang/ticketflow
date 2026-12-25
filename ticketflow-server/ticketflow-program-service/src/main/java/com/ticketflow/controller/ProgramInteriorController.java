@@ -7,8 +7,6 @@ import com.ticketflow.dto.ReduceRemainNumberDto;
 import com.ticketflow.dto.SeatSellStatusDto;
 import com.ticketflow.service.ProgramService;
 import com.ticketflow.service.ProgramDarkPoolService;
-import com.ticketflow.service.SeatBitsetSyncService;
-import com.ticketflow.dto.SeatBitsetSyncDto;
 import com.ticketflow.dto.DarkPoolReleaseDto;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.vo.SeatSellStatusVo;
@@ -31,7 +29,6 @@ public class ProgramInteriorController {
     
     private final ProgramService programService;
     private final ProgramDarkPoolService programDarkPoolService;
-    private final SeatBitsetSyncService seatBitsetSyncService;
     
     @Operation(summary  = "扣减库存相关操作")
     @PostMapping(value = "/reduce/remain/number")
@@ -57,9 +54,5 @@ public class ProgramInteriorController {
         return ApiResponse.ok(programDarkPoolService.releaseAndMatch(dto));
     }
 
-    @Operation(summary = "同步座位位图状态（内部调用）")
-    @PostMapping(value = "/seat/bitset/sync")
-    public ApiResponse<Integer> syncSeatBitset(@RequestBody SeatBitsetSyncDto dto) {
-        return ApiResponse.ok(seatBitsetSyncService.sync(dto));
-    }
+
 }

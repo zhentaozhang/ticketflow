@@ -1,135 +1,119 @@
 package com.ticketflow.service;
 
-import com.ticketflow.core.DistributedLockConstants;
-import com.ticketflow.enums.BaseCode;
-import com.ticketflow.exception.TicketFlowFrameException;
+import com.ticketflow.entity.Seat;
+import com.ticketflow.enums.SellStatus;
 import com.ticketflow.mapper.SeatMapper;
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.redisson.servicelock.LockType;
-import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.vo.SeatVo;
-import com.ticketflow.cache.ProgramSeatCacheData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.redisson.api.RLock;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 座位缓存重建的"等锁上限"测试。
- * <p>
- * 场景：缓存未命中、正要重建，而保护重建的那把锁被别的请求拿着且对方卡住了。
- * 期望：<b>有界等待 → 再查一次缓存 → 仍没有就快速失败</b>；
- * 既不能无限等（请求线程会成片堆在锁上），也不能改成无锁重建（会把数据库一起拖垮）。
+ * 座位查询测试：元数据来自 DB，售卖状态以位图为权威。
  */
 class SeatServiceCacheLoadLockTest {
 
     private SeatService seatService;
     private RedisCache redisCache;
     private SeatMapper seatMapper;
-    private ServiceLockTool serviceLockTool;
-    private RLock lock;
 
     private static final Long PROGRAM_ID = 10L;
     private static final Long TICKET_CATEGORY_ID = 200L;
-    private static final Long EXPIRY_SECONDS = 60L;
 
     @BeforeEach
     void setUp() {
         redisCache = mock(RedisCache.class);
         seatMapper = mock(SeatMapper.class);
-        serviceLockTool = mock(ServiceLockTool.class);
-        lock = mock(RLock.class);
+        seatService = new SeatService(redisCache, seatMapper,
+                mock(ProgramShowTimeService.class), mock(TicketCategoryService.class));
+    }
 
-        // 用 spy 是为了能把"缓存读取"这一步单独桩掉，专注验证等锁超时的分支
-        seatService = spy(new SeatService(redisCache, seatMapper,
-                mock(ProgramShowTimeService.class), serviceLockTool,
-                mock(TicketCategoryService.class), mock(ProgramSeatCacheData.class)));
-        when(serviceLockTool.getLock(eq(LockType.Reentrant), eq(DistributedLockConstants.GET_SEAT_LOCK),
-                any(String[].class))).thenReturn(lock);
+    private Seat seat(long id, int row, int col, int status) {
+        Seat seat = new Seat();
+        seat.setId(id);
+        seat.setProgramId(PROGRAM_ID);
+        seat.setTicketCategoryId(TICKET_CATEGORY_ID);
+        seat.setRowCode(row);
+        seat.setColCode(col);
+        seat.setSeatType(1);
+        seat.setPrice(new BigDecimal("100.00"));
+        seat.setSellStatus(status);
+        return seat;
     }
 
     @Test
-    void 等锁超时且缓存仍为空时快速失败() {
-        when(serviceLockTool.tryLock(any(RLock.class), anyString())).thenReturn(false);
-        // 快路径一次、超时后再查一次，都是空
-        doReturn(List.of()).when(seatService).listSeatFromCache(anyLong(), anyLong());
+    void 无位图时回退DB座位状态并按排列排序() {
+        when(seatMapper.selectList(any())).thenReturn(List.of(
+                seat(2L, 1, 2, SellStatus.NO_SOLD.getCode()),
+                seat(1L, 1, 1, SellStatus.LOCK.getCode())));
+        when(redisCache.getBytes(any())).thenReturn(null);
 
-        TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
-                () -> seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, EXPIRY_SECONDS, TimeUnit.SECONDS));
+        List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, 60L, TimeUnit.SECONDS);
 
-        assertEquals(BaseCode.CACHE_LOAD_LOCK_TIMEOUT.getCode(), e.getCode());
-        // 没有去读库重建：等不到锁时无锁重建会把数据库也拖下水
-        verify(seatMapper, never()).selectList(any());
-        // 也没写缓存
-        verify(redisCache, never()).putHash(any(), any());
-        // 更关键：没拿到锁就绝不能解锁（否则会把别人的锁解开）
-        verify(lock, never()).unlock();
+        assertEquals(2, result.size());
+        assertEquals(1L, result.get(0).getId());
+        assertEquals(SellStatus.LOCK.getCode(), result.get(0).getSellStatus());
+        assertEquals(SellStatus.NO_SOLD.getCode(), result.get(1).getSellStatus());
     }
 
     @Test
-    void 等锁超时但缓存刚好被填好时直接返回() {
-        when(serviceLockTool.tryLock(any(RLock.class), anyString())).thenReturn(false);
-        SeatVo seatVo = new SeatVo();
-        seatVo.setId(3000L);
-        doReturn(List.of()).doReturn(List.of(seatVo))
-                .when(seatService).listSeatFromCache(anyLong(), anyLong());
+    void 位图存在时以位图覆盖售卖状态() throws Exception {
+        when(seatMapper.selectList(any())).thenReturn(List.of(
+                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 1, 2, SellStatus.NO_SOLD.getCode())));
+        // avail 位 0=1(可售) 1=0(不可售)；sold 位 1=1(已售)
+        byte[] avail = new byte[]{(byte) 0x80};
+        byte[] sold = new byte[]{(byte) 0x40};
+        when(redisCache.getBytes(any())).thenReturn(avail, sold);
+        java.util.Map<String, String> dense = new java.util.HashMap<>();
+        dense.put("1", "0");
+        dense.put("2", "1");
+        when(redisCache.multiGetForHashWithNulls(any(), any(), eq(String.class))).thenReturn(dense);
 
-        List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, EXPIRY_SECONDS,
-                TimeUnit.SECONDS);
+        List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, 60L, TimeUnit.SECONDS);
+
+        assertEquals(SellStatus.NO_SOLD.getCode(), result.get(0).getSellStatus());
+        assertEquals(SellStatus.SOLD.getCode(), result.get(1).getSellStatus());
+    }
+
+    @Test
+    void 按排读取只返回指定排() {
+        when(seatMapper.selectList(any())).thenReturn(List.of(
+                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 2, 1, SellStatus.NO_SOLD.getCode())));
+        when(redisCache.getBytes(any())).thenReturn(null);
+
+        List<SeatVo> result = seatService.listSeatByRows(PROGRAM_ID, TICKET_CATEGORY_ID,
+                List.of(1), 60L, TimeUnit.SECONDS);
 
         assertEquals(1, result.size());
-        assertEquals(3000L, result.get(0).getId());
-        verify(seatMapper, never()).selectList(any());
-        verify(lock, never()).unlock();
+        assertEquals(1L, result.get(0).getId());
     }
 
     @Test
-    void 拿到锁时走缓存重建链路() {
-        when(serviceLockTool.tryLock(any(RLock.class), anyString())).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
-        SeatVo seatVo = new SeatVo();
-        seatVo.setId(3000L);
-        seatVo.setSellStatus(com.ticketflow.enums.SellStatus.NO_SOLD.getCode());
-        seatVo.setTicketCategoryId(TICKET_CATEGORY_ID);
-        seatVo.setPrice(java.math.BigDecimal.TEN);
-        doReturn(List.of()).doReturn(List.of()).doReturn(List.of(seatVo))
-                .when(seatService).listSeatFromCache(anyLong(), anyLong());
-        when(seatMapper.selectList(any())).thenReturn(List.of());
-
-        List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, EXPIRY_SECONDS,
-                TimeUnit.SECONDS);
-
-        assertEquals(0, result.size());
-        verify(seatMapper).selectList(any());
-        verify(lock).unlock();
-    }
-
-    @Test
-    void 排级索引必须反序列化成SeatVo而不是fastjson原始对象() {
-        String json = "{\"1\":[{\"id\":100,\"programId\":10,\"ticketCategoryId\":200,"
-                + "\"rowCode\":1,\"colCode\":1,\"price\":100.00,\"sellStatus\":1}]}";
-        when(redisCache.get(any(RedisKeyBuild.class), eq(String.class))).thenReturn(json);
+    void 排级未售索引仅包含可售座位() {
+        when(seatMapper.selectList(any())).thenReturn(List.of(
+                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 1, 2, SellStatus.SOLD.getCode())));
+        when(redisCache.getBytes(any())).thenReturn(null);
 
         Map<String, List<SeatVo>> result = seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID);
 
         assertEquals(1, result.size());
-        assertEquals(100L, result.get("1").get(0).getId());
+        assertTrue(result.containsKey("1"));
+        assertEquals(1, result.get("1").size());
+        assertEquals(1L, result.get("1").get(0).getId());
     }
 }

@@ -16,25 +16,24 @@ import static com.ticketflow.core.DistributedLockConstants.SEAT_LOCK;
 
 /**
  * 座位数据删除 Handler。
- * 被 OrderTaskService 在后台重置节目数据时调用，
- * 通过 @ServiceLock(Write) 分布式锁保护，
- * 清除 Redis 中指定节目+票档的三区座位数据（no_sold / lock / sold）
+ * 被 OrderTaskService 在后台重置节目数据时调用，清理位图与拓扑缓存。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SeatHandler {
-    
+
     private final RedisCache redisCache;
-    /**
-     * 从redis中删除座位数据
-     * */
+
     @ServiceLock(lockType= LockType.Write,name = SEAT_LOCK,keys = {"#programId","#ticketCategoryId"})
     public void delRedisSeatData(Long programId,Long ticketCategoryId){
         List<RedisKeyBuild> keyList = new ArrayList<>();
-        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,programId,ticketCategoryId));
-        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,programId,ticketCategoryId));
-        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,programId,ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_TOPOLOGY, programId, ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY, programId, ticketCategoryId));
+        keyList.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_DARKPOOL_BITMAP, programId, ticketCategoryId));
         redisCache.del(keyList);
     }
 }

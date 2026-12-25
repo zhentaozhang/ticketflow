@@ -17,7 +17,6 @@ import com.ticketflow.mapper.OrderMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.vo.SeatSellStatusVo;
-import com.ticketflow.vo.SeatVo;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,6 +30,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -107,42 +107,44 @@ class OrderProgramSyncServiceTest {
     }
 
     /**
-     * 把 Redis 置成"已收敛"：LOCK 区没有该座位，目标区有该座位且状态正确。
+     * 位图权威收敛桩：dense_index 返回 seatId->"0"，owner_cat 与 avail/sold 位按入参构造。
      */
-    private void stubRedisConverged(Integer sellStatus) {
+    private void stubBitsetState(String owner, boolean availBit, boolean soldBit) {
         when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> new HashMap<>());
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class))).thenAnswer(invocation -> {
-            RedisKeyBuild redisKeyBuild = invocation.getArgument(0);
-            List<String> hashKeys = invocation.getArgument(1);
-            Map<String, SeatVo> result = new HashMap<>();
-            for (String hashKey : hashKeys) {
-                if (!redisKeyBuild.getRelKey().contains("lock_resolution_hash")) {
-                    SeatVo seatVo = new SeatVo();
-                    seatVo.setId(Long.valueOf(hashKey));
-                    seatVo.setSellStatus(sellStatus);
-                    result.put(hashKey, seatVo);
-                }
-            }
-            return result;
-        });
-    }
-
-    /**
-     * 把 Redis 置成"未收敛"：座位还留在 LOCK 区（Lua 的 HDEL 没生效）。
-     */
-    private void stubRedisNotConverged() {
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> new HashMap<>());
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
                 .thenAnswer(invocation -> {
-                    List<String> hashKeys = invocation.getArgument(1);
-                    Map<String, SeatVo> result = new HashMap<>();
-                    for (String hashKey : hashKeys) {
-                        result.put(hashKey, new SeatVo());
+                    RedisKeyBuild key = invocation.getArgument(0);
+                    List<String> fields = invocation.getArgument(1);
+                    Map<String, String> result = new HashMap<>();
+                    if (key.getRelKey().contains("dense_index")) {
+                        for (String field : fields) {
+                            result.put(field, "0");
+                        }
+                    } else if (owner != null) {
+                        for (String field : fields) {
+                            result.put(field, owner);
+                        }
                     }
                     return result;
                 });
+        when(redisCache.getBytes(any(RedisKeyBuild.class))).thenAnswer(invocation -> {
+            RedisKeyBuild key = invocation.getArgument(0);
+            byte[] bytes = new byte[1];
+            if (key.getRelKey().contains("avail_bm") && availBit) {
+                bytes[0] = (byte) 0x80;
+            } else if (key.getRelKey().contains("sold_bm") && soldBit) {
+                bytes[0] = (byte) 0x80;
+            }
+            return bytes;
+        });
+    }
+
+    private void stubRedisConverged(Integer sellStatus) {
+        boolean sold = Objects.equals(sellStatus, SellStatus.SOLD.getCode());
+        stubBitsetState(null, !sold, sold);
+    }
+
+    private void stubRedisNotConverged() {
+        stubBitsetState(String.valueOf(ORDER_NUMBER), false, false);
     }
 
     private OrderProgramSyncRecord buildRecord(int attempts, String payloadJson) {
@@ -197,22 +199,8 @@ class OrderProgramSyncServiceTest {
      */
     @Test
     void 锁区有座位但owner已过期时按未收敛继续重试() {
-        // owner 全空
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> new HashMap<>());
-        // 锁区仍有该座位（Lua 的 HDEL 没生效或缓存未重建）
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
-                .thenAnswer(invocation -> {
-                    RedisKeyBuild key = invocation.getArgument(0);
-                    List<String> hashKeys = invocation.getArgument(1);
-                    Map<String, SeatVo> result = new HashMap<>();
-                    if (key.getRelKey().contains("lock_resolution_hash")) {
-                        for (String hashKey : hashKeys) {
-                            result.put(hashKey, new SeatVo());
-                        }
-                    }
-                    return result;
-                });
+        // owner 空、avail=0、sold=0：既不可售也非已售且无归属 → 未收敛
+        stubBitsetState(null, false, false);
 
         orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
 
@@ -227,28 +215,7 @@ class OrderProgramSyncServiceTest {
      */
     @Test
     void 锁区座位属于其它订单时按无需同步收尾() {
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> {
-                    List<String> hashKeys = invocation.getArgument(1);
-                    Map<String, String> result = new HashMap<>();
-                    for (String hashKey : hashKeys) {
-                        // 明确是另一笔订单
-                        result.put(hashKey, String.valueOf(ORDER_NUMBER + 7));
-                    }
-                    return result;
-                });
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
-                .thenAnswer(invocation -> {
-                    RedisKeyBuild key = invocation.getArgument(0);
-                    List<String> hashKeys = invocation.getArgument(1);
-                    Map<String, SeatVo> result = new HashMap<>();
-                    if (key.getRelKey().contains("lock_resolution_hash")) {
-                        for (String hashKey : hashKeys) {
-                            result.put(hashKey, new SeatVo());
-                        }
-                    }
-                    return result;
-                });
+        stubBitsetState(String.valueOf(ORDER_NUMBER + 7), false, false);
 
         orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
 
@@ -260,22 +227,8 @@ class OrderProgramSyncServiceTest {
 
     @Test
     void flushAfterCommit退款座位仍在已售区时按退款重放且不推数据库() {
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> new HashMap<>());
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class))).thenAnswer(invocation -> {
-            RedisKeyBuild key = invocation.getArgument(0);
-            List<String> hashKeys = invocation.getArgument(1);
-            Map<String, SeatVo> result = new HashMap<>();
-            if (key.getRelKey().contains("seat_sold_resolution_hash")) {
-                for (String hashKey : hashKeys) {
-                    SeatVo soldSeat = new SeatVo();
-                    soldSeat.setId(SEAT_ID);
-                    soldSeat.setSellStatus(SellStatus.SOLD.getCode());
-                    result.put(hashKey, soldSeat);
-                }
-            }
-            return result;
-        });
+        // 退款目标 avail=1，但当前 sold 位仍为 1：未收敛，按退款重放
+        stubBitsetState(null, false, true);
         ProgramSyncPayload payload = buildPayload(SellStatus.NO_SOLD.getCode());
         payload.setOrderStatus(com.ticketflow.enums.OrderStatus.REFUND.getCode());
 
@@ -290,23 +243,7 @@ class OrderProgramSyncServiceTest {
 
     @Test
     void flushAfterCommit旧退款payload通过订单状态识别退款() {
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(String.class)))
-                .thenAnswer(invocation -> new HashMap<>());
-        when(redisCache.multiGetForHashWithNulls(any(RedisKeyBuild.class), anyList(), eq(SeatVo.class)))
-                .thenAnswer(invocation -> {
-                    RedisKeyBuild key = invocation.getArgument(0);
-                    List<String> hashKeys = invocation.getArgument(1);
-                    Map<String, SeatVo> result = new HashMap<>();
-                    if (key.getRelKey().contains("seat_sold_resolution_hash")) {
-                        for (String hashKey : hashKeys) {
-                            SeatVo soldSeat = new SeatVo();
-                            soldSeat.setId(SEAT_ID);
-                            soldSeat.setSellStatus(SellStatus.SOLD.getCode());
-                            result.put(hashKey, soldSeat);
-                        }
-                    }
-                    return result;
-                });
+        stubBitsetState(null, false, true);
         Order order = new Order();
         order.setOrderNumber(ORDER_NUMBER);
         order.setOrderStatus(OrderStatus.REFUND.getCode());

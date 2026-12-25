@@ -36,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.ticketflow.constant.Constant.GLIDE_LINE;
@@ -64,7 +63,6 @@ public class ProgramOrderCacheService {
     private final SeatService seatService;
     private final AutoMatchSeatService autoMatchSeatService;
     private final ServiceLockTool serviceLockTool;
-    private final SeatBitsetSyncService seatBitsetSyncService;
     private final SeatBitsetService seatBitsetService;
     private final LocalCacheSeatTopology localCacheSeatTopology;
 
@@ -174,17 +172,15 @@ public class ProgramOrderCacheService {
         // [1] 座位模式（恒为 1）、[2] 未售座位哈希、[3] 锁定座位哈希、[4] 节目 id、[5] 流水哈希、
         // [6] 流水标识（类型_identifierId_userId）、[7] 流水类型、[8] 限购 key、[9] 锁座归属哈希模板。
         // 这是纯位置协议，顺序漂移会让扣减静默作用到别的 key 上，改动时必须两边同步。
-        Map<Long, Map<Long, Integer>> denseIdxByCategory = new HashMap<>();
+        Map<Long, SeatLayoutTopology> topologyByCategory = new HashMap<>();
         for (TicketCategoryVo ticketCategory : ticketCategories) {
             Long categoryId = ticketCategory.getId();
             try {
                 seatBitsetService.getBitmap(programId, categoryId);
                 SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, categoryId);
-                Map<Long, Integer> idxMap = new HashMap<>();
-                for (int i = 0; i < topology.size(); i++) {
-                    idxMap.put(topology.getSeatId(i), i);
+                if (topology != null) {
+                    topologyByCategory.put(categoryId, topology);
                 }
-                denseIdxByCategory.put(categoryId, idxMap);
             } catch (Exception e) {
                 log.warn("初始化座位位图失败 programId : {} categoryId : {}", programId, categoryId, e);
             }
@@ -208,26 +204,14 @@ public class ProgramOrderCacheService {
                 remainNumber.setProgramTicketRemainNumberHashKey(RedisKeyBuild.createRedisKey(
                         RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
                         programId, ticketCategoryId).getRelKey());
-                remainNumber.setSeatLockHashKey(RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey());
                 remainNumber.setTicketCategoryId(String.valueOf(ticketCategoryId));
                 remainNumber.setTicketCount((long) ticketCount);
                 remainNumberData.add(remainNumber);
 
                 JSONObject seatData = new JSONObject();
-                seatData.put("seatNoSoldHashKey", RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey());
-                seatData.put("seatLockHashKey", RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey());
-                seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
-                        programId, ticketCategoryId).getRelKey());
-                Map<Long, Integer> denseMap = denseIdxByCategory.getOrDefault(ticketCategoryId, Map.of());
+                SeatLayoutTopology topology = topologyByCategory.get(ticketCategoryId);
                 seatData.put("seatDataList", JSON.toJSONString(entry.getValue().stream()
-                        .map(seat -> attachDenseIdx(toLuaSeat(seat), denseMap))
+                        .map(seat -> attachTopology(toLuaSeat(seat), topology))
                         .toList()));
                 addSeatData.add(seatData);
             }
@@ -237,16 +221,13 @@ public class ProgramOrderCacheService {
             remainNumber.setProgramTicketRemainNumberHashKey(RedisKeyBuild.createRedisKey(
                     RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
                     programId, ticketCategoryId).getRelKey());
-            remainNumber.setSeatLockHashKey(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey());
             remainNumber.setTicketCategoryId(String.valueOf(ticketCategoryId));
             remainNumber.setTicketCount(dto.getTicketCount().longValue());
             remainNumberData.add(remainNumber);
             keys.add("1");
         }
-        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH));
-        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH));
+        keys.add("0");
+        keys.add("0");
         keys.add(String.valueOf(programId));
         keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_RECORD));
         Long identifierId = uidGenerator.getUid();
@@ -254,7 +235,7 @@ public class ProgramOrderCacheService {
                 + GLIDE_LINE + dto.getUserId());
         keys.add(RecordType.REDUCE.getValue());
         keys.add(accountOrderCountKey);
-        keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
+        keys.add("0");
 
         // data 下标与 ARGV 一一对应（data[i] → ARGV[i+1]）：0 票档数据、1 座位数据（两个分支各自赋值）、
         // 2 购票人 id、3 限购数（0 表示不限购）、4 本次购买数、5 座位/余票 TTL、6 流水 TTL、
@@ -309,21 +290,14 @@ public class ProgramOrderCacheService {
                 seat.setRowCode(topology.getRowCode(i));
                 seat.setColCode(topology.getColCode(i));
                 seat.setSeatType(topology.getSeatType(i));
-                seat.setPrice(java.math.BigDecimal.valueOf(topology.getPriceCents(i))
-                        .movePointLeft(2));
+                java.math.BigDecimal price = java.math.BigDecimal.valueOf(topology.getPriceCents(i))
+                        .movePointLeft(2);
+                seat.setPrice(price);
+                seat.setExpectedPrice(price);
                 seat.setDenseIdx(i);
                 catalog.add(seat);
             }
             JSONObject seatData = new JSONObject();
-            seatData.put("seatNoSoldHashKey", RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey());
-            seatData.put("seatLockHashKey", RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey());
-            seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
-                    programId, ticketCategoryId).getRelKey());
             seatData.put("seatDataList", JSON.toJSONString(catalog));
             seatData.put("autoMode", true);
             seatData.put("autoCount", ticketCount);
@@ -341,37 +315,22 @@ public class ProgramOrderCacheService {
             throw new TicketFlowFrameException(Objects.requireNonNull(
                     BaseCode.getRc(result == null ? null : result.getCode())));
         }
-        syncLockedSeatsToBitset(programId, ticketCategoryIdOf(dto), result, orderNumber);
         return new CreateOrderTemporaryData(identifierId, orderNumber, result.getPurchaseSeatList());
     }
 
     private void ensureTicketCategoryCache(Long programId, Long ticketCategoryId, Date showTime) {
-        // “就绪”按 key 粒度判断，不要求四个 key 同时存在：座位三区（未售/锁定/已售）
-        // 任一存在即认为座位缓存已建，余票 key 单独判断。
-        // 探测返回条数不足时按未就绪处理——宁可多建一次，也不让下单撞上空缓存。
-        List<Boolean> existsList = redisCache.hasKeys(List.of(
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, programId, ticketCategoryId),
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, programId, ticketCategoryId),
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH, programId, ticketCategoryId),
-                RedisKeyBuild.createRedisKey(
-                        RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,
-                        programId, ticketCategoryId)));
-        if (existsList == null || existsList.size() < READY_KEY_COUNT) {
-            log.warn("缓存就绪探测返回条数不足，按未就绪处理 programId : {} ticketCategoryId : {}",
-                    programId, ticketCategoryId);
-            existsList = List.of(false, false, false, false);
+        RedisKeyBuild remainKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION, programId, ticketCategoryId);
+        RedisKeyBuild availKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId);
+        List<Boolean> existsList = redisCache.hasKeys(List.of(availKey, remainKey));
+        if (existsList == null || existsList.size() < 2) {
+            existsList = List.of(false, false);
         }
-        boolean seatCached = Boolean.TRUE.equals(existsList.get(0))
-                || Boolean.TRUE.equals(existsList.get(1))
-                || Boolean.TRUE.equals(existsList.get(2));
-        if (!seatCached) {
-            seatService.listSeat(programId, ticketCategoryId,
-                    CacheTtlUtil.calculateExpireSeconds(showTime), TimeUnit.SECONDS);
+        if (!Boolean.TRUE.equals(existsList.get(0))) {
+            seatBitsetService.getBitmap(programId, ticketCategoryId);
         }
-        if (!Boolean.TRUE.equals(existsList.get(3))) {
+        if (!Boolean.TRUE.equals(existsList.get(1))) {
             ticketCategoryService.getRedisRemainNumber(programId, ticketCategoryId);
         }
     }
@@ -409,40 +368,35 @@ public class ProgramOrderCacheService {
         return programCacheCreateOrderOperate.programCacheOperate(keys, data);
     }
 
-    private Long ticketCategoryIdOf(ProgramOrderCreateDto dto) {
-        if (CollectionUtil.isNotEmpty(dto.getSeatDtoList())) {
-            return dto.getSeatDtoList().get(0).getTicketCategoryId();
-        }
-        return dto.getTicketCategoryId();
-    }
 
-    private void syncLockedSeatsToBitset(Long programId, Long fallbackCategoryId,
-                                        ProgramCacheCreateOrderData result, Long orderNumber) {
-        if (result == null || CollectionUtil.isEmpty(result.getPurchaseSeatList())) {
-            return;
-        }
-        Map<Long, List<Long>> byCategory = result.getPurchaseSeatList().stream()
-                .collect(Collectors.groupingBy(
-                        seat -> seat.getTicketCategoryId() == null
-                                ? fallbackCategoryId : seat.getTicketCategoryId(),
-                        Collectors.mapping(com.ticketflow.domain.PurchaseSeat::getId, Collectors.toList())));
-        byCategory.forEach((categoryId, seatIds) -> {
-            try {
-                seatBitsetSyncService.syncBySeatIds(programId, categoryId, seatIds, 2, orderNumber);
-            } catch (Exception e) {
-                log.warn("同步锁座位图失败 programId : {} categoryId : {}", programId, categoryId, e);
-            }
-        });
-    }
 
-    private LuaSeat attachDenseIdx(LuaSeat seat, Map<Long, Integer> denseMap) {
-        if (seat == null || seat.getId() == null) {
+
+
+    private LuaSeat attachTopology(LuaSeat seat, SeatLayoutTopology topology) {
+        if (seat == null || seat.getId() == null || topology == null) {
             return seat;
         }
         try {
-            seat.setDenseIdx(denseMap.get(Long.valueOf(seat.getId())));
+            Integer denseIdx = topology.getDenseIdx(Long.valueOf(seat.getId()));
+            if (denseIdx == null) {
+                return seat;
+            }
+            seat.setDenseIdx(denseIdx);
+            if (seat.getPrice() != null) {
+                seat.setExpectedPrice(java.math.BigDecimal.valueOf(topology.getPriceCents(denseIdx))
+                        .movePointLeft(2));
+            }
+            if (seat.getRowCode() == null) {
+                seat.setRowCode(topology.getRowCode(denseIdx));
+            }
+            if (seat.getColCode() == null) {
+                seat.setColCode(topology.getColCode(denseIdx));
+            }
+            if (seat.getSeatType() == null) {
+                seat.setSeatType(topology.getSeatType(denseIdx));
+            }
         } catch (NumberFormatException ignored) {
-            seat.setDenseIdx(null);
+            // 非数字 seatId 无法映射位图下标，交给 Lua 按非法座位处理
         }
         return seat;
     }

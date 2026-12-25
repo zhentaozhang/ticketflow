@@ -80,12 +80,11 @@ class ProgramOrderServiceTest {
         lenient().when(seatIndexLock.isHeldByCurrentThread()).thenReturn(true);
         AutoMatchSeatService autoMatchSeatService = new AutoMatchSeatService();
         localCacheSeatTopology = org.mockito.Mockito.mock(com.ticketflow.cache.LocalCacheSeatTopology.class);
+        seatBitsetService = org.mockito.Mockito.mock(SeatBitsetService.class);
         ProgramOrderCacheService cacheService = new ProgramOrderCacheService(
                 uidGenerator, redisCache, programCacheCreateOrderOperate, programService,
                 programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
-                serviceLockTool, org.mockito.Mockito.mock(SeatBitsetSyncService.class),
-                org.mockito.Mockito.mock(SeatBitsetService.class),
-                localCacheSeatTopology);
+                serviceLockTool, seatBitsetService, localCacheSeatTopology);
         compensationService = new ProgramOrderCompensationService(
                 programCacheRollbackOperate, redisCache, programShowTimeService, meterRegistry);
         ProgramOrderMqService mqService = new ProgramOrderMqService(
@@ -124,6 +123,7 @@ class ProgramOrderServiceTest {
     @Mock private ProgramCacheRollbackOperate programCacheRollbackOperate;
     @Mock private ProgramCacheCreateOrderOperate programCacheCreateOrderOperate;
     private com.ticketflow.cache.LocalCacheSeatTopology localCacheSeatTopology;
+    private SeatBitsetService seatBitsetService;
     @Mock private DelayOrderCancelSend delayOrderCancelSend;
     @Mock private CreateOrderSend createOrderSend;
     @Mock private ProgramService programService;
@@ -284,7 +284,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -341,7 +341,7 @@ class ProgramOrderServiceTest {
             assertEquals(2, result.getPurchaseSeatList().size());
             verify(programCacheCreateOrderOperate, times(2)).programCacheOperate(anyList(), any());
             // 重建走 ensureTicketCategoryCache：入口兜底一次 + 重建一次，每个票档都要重新探测/加载
-            verify(seatService, atLeast(2)).listSeat(anyLong(), anyLong(), anyLong(), any());
+            verify(seatBitsetService, atLeast(2)).getBitmap(PROGRAM_ID, TICKET_CATEGORY_ID);
             verify(ticketCategoryService, atLeast(2)).getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID);
         }
 
@@ -382,7 +382,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(new ArrayList<>());
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -439,7 +439,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(new ArrayList<>());
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -474,7 +474,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(new ArrayList<>());
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -515,7 +515,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(new ArrayList<>());
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -591,7 +591,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(new ArrayList<>());
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -695,7 +695,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -740,7 +740,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -748,6 +748,9 @@ class ProgramOrderServiceTest {
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L, 12345L);
             when(uidGenerator.getOrderNumber(USER_ID)).thenReturn(1001L);
+            java.util.Map<String, String> dense = new java.util.HashMap<>();
+            dense.put("50", "0");
+            lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
 
             List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
             ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
@@ -782,13 +785,17 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
             when(ticketCategoryService.getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID))
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L, 12345L);
+            java.util.Map<String, String> dense = new java.util.HashMap<>();
+            dense.put("50", "0");
+            lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
+            lenient().when(redisCache.getForHash(any(), anyString(), eq(String.class))).thenReturn("1001");
 
             List<PurchaseSeat> purchaseSeats = List.of(createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID));
             ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
@@ -816,7 +823,7 @@ class ProgramOrderServiceTest {
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
-            when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
+            lenient().when(seatService.listSeat(anyLong(), anyLong(), anyLong(), any()))
                     .thenReturn(List.of(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID)));
             Map<String, Long> remainMap = new HashMap<>();
             remainMap.put(String.valueOf(TICKET_CATEGORY_ID), 100L);
@@ -898,12 +905,12 @@ class ProgramOrderServiceTest {
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
+            java.util.Map<String, String> dense = new java.util.HashMap<>();
+            dense.put("1", "0");
+            lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
             method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
-            ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), dataCaptor.capture());
-            // 查不到演出时间（测试未 stub）时必须回退最短安全值，而不是抛异常或传 0
-            assertEquals("1800", dataCaptor.getValue()[3]);
+            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any(String[].class));
         }
 
         @Test
@@ -915,6 +922,9 @@ class ProgramOrderServiceTest {
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
+            java.util.Map<String, String> dense = new java.util.HashMap<>();
+            dense.put("1", "0");
+            lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
             method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
             verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());

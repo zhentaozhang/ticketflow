@@ -25,7 +25,6 @@ import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -79,15 +78,7 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
                 String.valueOf(NORMAL_TICKET_CATEGORY_ID));
         assertEquals("18", remain);
 
-        // 座位 1-1/1-2 从 no_sold 移入 lock
-        RedisKeyBuild noSoldKey = RedisKeyBuild.createRedisKey(
-                RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH, PROGRAM_ID, NORMAL_TICKET_CATEGORY_ID);
-        RedisKeyBuild lockKey = RedisKeyBuild.createRedisKey(
-                RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, PROGRAM_ID, NORMAL_TICKET_CATEGORY_ID);
-        assertNull(stringRedisTemplate.opsForHash().get(noSoldKey.getRelKey(), "1"));
-        assertNotNull(stringRedisTemplate.opsForHash().get(lockKey.getRelKey(), "1"));
-
-        // 位图为权威座位状态：denseIdx 0/1 的 avail bit 清零，票档 owner 归属写入订单号
+        // 位图为权威座位状态（Hash 三区已退役）：denseIdx 0/1 的 avail bit 清零，票档 owner 归属写入订单号
         String availBmKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, PROGRAM_ID, NORMAL_TICKET_CATEGORY_ID).getRelKey();
         String ownerCatKey = RedisKeyBuild.createRedisKey(
