@@ -116,6 +116,11 @@ public class ProgramOrderMqService {
 
     public String createOrderByMq(OrderCreateMq orderCreateMq, List<PurchaseSeat> purchaseSeatList) {
         final String orderNumber = String.valueOf(orderCreateMq.getOrderNumber());
+        try {
+            redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ), 1L);
+        } catch (Exception e) {
+            log.debug("累加已受理水位失败 orderNumber : {}", orderNumber, e);
+        }
         final AtomicReference<TicketFlowFrameException> sendFailureRef = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean degradedToPending = new AtomicBoolean(false);

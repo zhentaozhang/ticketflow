@@ -52,6 +52,9 @@ public enum RedisKeyManage {
 
     WAITLIST_ZSET("d_mai_program_{%s}_waitlist_zset_%s", "候补暗池队列_节目id_票档id", "score=createTimeMicros", "k"),
 
+    ORDER_ACCEPTED_SEQ("ticketflow_metrics_order_accepted_seq", "订单已受理累计水位", "用于虚拟排队室 AIMD 在途量反馈", "k"),
+    ORDER_PERSISTED_SEQ("ticketflow_metrics_order_persisted_seq", "订单已落库累计水位", "用于虚拟排队室 AIMD 在途量反馈", "k"),
+
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
 
     PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION("d_mai_program_{%s}_ticket_remain_number_hash_resolution_%s", "节目余票数量_节目id_节目票档id", "节目余票数量", "k"),

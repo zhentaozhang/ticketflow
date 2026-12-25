@@ -69,9 +69,21 @@ public class WaitingRoomPaceScheduler {
     }
 
     private long readInFlight() {
-        Double value = redisCache.get(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, "in_flight"), Double.class);
-        return value == null ? 0L : value.longValue();
+        long accepted = readLong(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ));
+        long persisted = readLong(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ));
+        return Math.max(0L, accepted - persisted);
+    }
+
+    private long readLong(RedisKeyBuild key) {
+        String value = redisCache.get(key, String.class);
+        if (value == null) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     private Long parseProgramId(String key) {

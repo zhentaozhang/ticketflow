@@ -133,6 +133,7 @@ public class OrderBatchCreateService {
 
         publishEvents(eventsToPublish);
         markOrderMqReady(createdOrderNumbers);
+        recordPersisted(createdOrderNumbers.size());
         return result;
     }
 
@@ -347,6 +348,17 @@ public class OrderBatchCreateService {
             } catch (Exception e) {
                 log.warn("写入 ORDER_MQ 成功标记失败 orderNumber : {}", orderNumber, e);
             }
+        }
+    }
+
+    private void recordPersisted(int count) {
+        if (count <= 0) {
+            return;
+        }
+        try {
+            redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ), count);
+        } catch (Exception e) {
+            log.debug("累加已落库水位失败 count : {}", count, e);
         }
     }
 
