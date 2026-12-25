@@ -1,6 +1,6 @@
 package com.ticketflow.program.bootstrap;
 
-import com.ticketflow.base.BusinessThreadPool;
+import com.ticketflow.threadpool.BusinessThreadPool;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.initialize.StartupTask;
 import com.ticketflow.program.service.program.ProgramCategoryService;

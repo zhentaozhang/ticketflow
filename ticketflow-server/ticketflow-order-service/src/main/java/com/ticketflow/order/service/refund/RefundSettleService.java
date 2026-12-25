@@ -47,7 +47,7 @@ public class RefundSettleService {
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final TicketService ticketService;
-    private final StateMachine orderStateMachine;
+    private final StateMachine stateMachine;
     private final MeterRegistry meterRegistry;
     /**
      * 退款成功后的本地收尾：主表 CAS 置已退单 + 写退款时间/对账标记，购票人子表同步置已退单。
@@ -65,7 +65,7 @@ public class RefundSettleService {
             Order current = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                     .eq(Order::getOrderNumber, orderNumber));
             if (Objects.nonNull(current) && Objects.nonNull(current.getOrderStatus())) {
-                orderStateMachine.assertTransitOrSame(current.getOrderStatus(), OrderStatus.REFUND.getCode());
+                stateMachine.assertTransitOrSame(current.getOrderStatus(), OrderStatus.REFUND.getCode());
             }
         } catch (TicketFlowFrameException stateException) {
             throw stateException;

@@ -1,7 +1,7 @@
 package com.ticketflow.redis;
 
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import lombok.Getter;
 

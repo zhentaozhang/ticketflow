@@ -49,7 +49,7 @@ class AdminServiceTest {
     private ProgramService programService;
 
     @Mock
-    private SearchIndexService programSearchIndexService;
+    private SearchIndexService searchIndexService;
 
     @Mock
     private BloomFilterHandler bloomFilterHandler;
@@ -68,7 +68,7 @@ class AdminServiceTest {
         programAdminService.saveProgram(program);
 
         verify(bloomFilterHandler).add(String.valueOf(PROGRAM_ID));
-        verify(programSearchIndexService).indexProgram(PROGRAM_ID);
+        verify(searchIndexService).indexProgram(PROGRAM_ID);
     }
 
     @Test
@@ -79,7 +79,7 @@ class AdminServiceTest {
 
         programAdminService.updateProgram(program);
 
-        verify(programSearchIndexService).indexProgram(PROGRAM_ID);
+        verify(searchIndexService).indexProgram(PROGRAM_ID);
     }
 
     @Test
@@ -91,6 +91,6 @@ class AdminServiceTest {
         // 不抛异常：DB 已经提交，缓存穿透防护写失败不该让运营看到「保存失败」
         programAdminService.saveProgram(program);
 
-        verify(programSearchIndexService).indexProgram(PROGRAM_ID);
+        verify(searchIndexService).indexProgram(PROGRAM_ID);
     }
 }

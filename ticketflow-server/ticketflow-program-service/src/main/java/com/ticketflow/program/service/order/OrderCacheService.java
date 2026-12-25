@@ -13,7 +13,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.ticketflow.program.cache.operate.CreateOrderCacheData;
 import com.ticketflow.program.cache.operate.CreateOrderCacheOperate;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.domain.LuaSeat;
 import com.ticketflow.program.domain.PurchaseSeat;
 import com.ticketflow.program.domain.LuaTicketCount;
@@ -64,9 +64,9 @@ public class OrderCacheService {
 
     private final UidGenerator uidGenerator;
     private final RedisCache redisCache;
-    private final CreateOrderCacheOperate programCacheCreateOrderOperate;
+    private final CreateOrderCacheOperate createOrderCacheOperate;
     private final ProgramService programService;
-    private final ShowTimeService programShowTimeService;
+    private final ShowTimeService showTimeService;
     private final TicketCategoryService ticketCategoryService;
     private final SeatService seatService;
     private final AutoMatchSeatService autoMatchSeatService;
@@ -110,7 +110,7 @@ public class OrderCacheService {
     }
 
     public void ensureProgramCacheReady(ProgramOrderCreateDto dto) {
-        ProgramShowTime showTime = programShowTimeService.getShowTime(dto.getProgramId());
+        ProgramShowTime showTime = showTimeService.getShowTime(dto.getProgramId());
         for (Long categoryId : distinctCategoryIds(getTicketCategoryList(dto, showTime.getShowTime()))) {
             ensureTicketCategoryCache(dto.getProgramId(), categoryId, showTime.getShowTime());
         }
@@ -136,7 +136,7 @@ public class OrderCacheService {
      */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto,
                                                                   boolean cacheReadyVerified) {
-        ProgramShowTime showTime = programShowTimeService.getShowTime(dto.getProgramId());
+        ProgramShowTime showTime = showTimeService.getShowTime(dto.getProgramId());
         List<TicketCategoryVo> ticketCategories = getTicketCategoryList(dto, showTime.getShowTime());
         if (!cacheReadyVerified) {
             for (Long categoryId : distinctCategoryIds(ticketCategories)) {
@@ -393,7 +393,7 @@ public class OrderCacheService {
                                                            List<TicketCategoryVo> ticketCategories,
                                                            Date showTime) {
         CreateOrderCacheData result =
-                programCacheCreateOrderOperate.programCacheOperate(keys, data);
+                createOrderCacheOperate.createOrder(keys, data);
         if (!Objects.equals(result.getCode(), BaseCode.CACHE_NOT_READY.getCode())) {
             return result;
         }
@@ -401,7 +401,7 @@ public class OrderCacheService {
         for (Long categoryId : distinctCategoryIds(ticketCategories)) {
             ensureTicketCategoryCache(programId, categoryId, showTime);
         }
-        return programCacheCreateOrderOperate.programCacheOperate(keys, data);
+        return createOrderCacheOperate.createOrder(keys, data);
     }
 
 

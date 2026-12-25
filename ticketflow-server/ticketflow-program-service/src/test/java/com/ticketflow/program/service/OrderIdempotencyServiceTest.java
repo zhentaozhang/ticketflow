@@ -2,7 +2,7 @@ package com.ticketflow.program.service;
 
 import com.ticketflow.program.service.order.OrderIdempotencyService;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;

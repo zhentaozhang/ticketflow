@@ -48,8 +48,8 @@ import java.util.Objects;
 
 import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_FAILURE_RESULT;
 import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_SUCCESS_RESULT;
-import static com.ticketflow.core.DistributedLockConstants.COMMON_PAY;
-import static com.ticketflow.core.DistributedLockConstants.TRADE_CHECK;
+import static com.ticketflow.constant.DistributedLockConstants.COMMON_PAY;
+import static com.ticketflow.constant.DistributedLockConstants.TRADE_CHECK;
 
 /**
  * 支付核心服务——统一支付/退款/对账入口。

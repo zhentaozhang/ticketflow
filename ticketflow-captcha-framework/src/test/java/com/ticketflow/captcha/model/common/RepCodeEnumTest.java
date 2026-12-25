@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * RepCodeEnum 测试：它的字符串码会被 user-service 映射成 BaseCode
- * （见 UserRegisterVerifyCaptcha#toBaseCode），码值一改就是前后端契约变更。
+ * （见 UserRegisterCaptchaCheckHandler#toBaseCode），码值一改就是前后端契约变更。
  */
 class RepCodeEnumTest {
 

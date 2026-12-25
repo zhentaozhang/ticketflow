@@ -4,7 +4,7 @@ import com.ticketflow.program.service.order.OrderService;
 
 import com.ticketflow.program.domain.CreateOrderTemporaryData;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.SeatDto;
 import com.ticketflow.redis.RedisCache;
@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 节目下单链路集成测试的公共基类。
  *
- * <p>承载 {@code ProgramOrderFlowIT} 的骨架：ShardingSphere 动态配置、建表脚本执行、
+ * <p>承载 {@code OrderFlowIT} 的骨架：ShardingSphere 动态配置、建表脚本执行、
  * 节目缓存预热、以及下单请求的构造 helper。
  *
  * <p>容器字段刻意**留在各子类**，不在本类声明：{@code TestcontainersExtension} 以
@@ -62,7 +62,7 @@ abstract public class OrderITBase {
     protected static final long NORMAL_TICKET_CATEGORY_ID = 6L;
 
     @Autowired
-    protected OrderService programOrderService;
+    protected OrderService orderService;
 
     @Autowired
     protected ProgramService programService;
@@ -74,7 +74,7 @@ abstract public class OrderITBase {
     protected StringRedisTemplate stringRedisTemplate;
 
     @Autowired
-    protected ShowTimeService programShowTimeService;
+    protected ShowTimeService showTimeService;
 
     /**
      * 把子类声明的容器端口的写进 Spring 配置。
@@ -139,7 +139,7 @@ abstract public class OrderITBase {
     void warmUpProgramCache() {
         // 真实路径：d_area 已内聚到 program-service，getById 不再依赖外部 base-data 服务
         com.ticketflow.program.entity.ProgramShowTime showTime =
-                programShowTimeService.getShowTime(PROGRAM_ID);
+                showTimeService.getShowTime(PROGRAM_ID);
         com.ticketflow.program.vo.ProgramVo programVo =
                 programService.getById(PROGRAM_ID, 3600L, TimeUnit.SECONDS);
         programVo.setTitle("测试节目");
@@ -157,8 +157,8 @@ abstract public class OrderITBase {
 
     /** V2 全异步下单：锁座扣减 → 发出建单消息，返回订单号 */
     protected String createV2Order(ProgramOrderCreateDto dto, Integer orderVersion) {
-        CreateOrderTemporaryData temporaryData = programOrderService.prepareProgramCacheForCreate(dto);
-        return programOrderService.createNewAsyncAfterLock(dto, temporaryData, orderVersion);
+        CreateOrderTemporaryData temporaryData = orderService.prepareProgramCacheForCreate(dto);
+        return orderService.createNewAsyncAfterLock(dto, temporaryData, orderVersion);
     }
 
     private static Path findScript(String name) {

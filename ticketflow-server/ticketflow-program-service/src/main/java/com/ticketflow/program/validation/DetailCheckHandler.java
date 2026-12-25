@@ -15,12 +15,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * 节目详情校验（Composite 第二级校验节点）。
+ * 订单创建校验（Composite 第二级校验节点）：读取节目配置校验选座模式与限购。
  * 校验内容：
  *   非选座节目不允许传入 seatDtoList（permitChooseSeat=NO）
  *   购买数量不超过 perOrderLimitPurchaseCount（单笔限购）
  *
- * 依赖 ProgramService.detailV2() 获取节目配置数据
+ * 依赖 ProgramService.getLocalOnly() / getWithCache() 获取节目配置数据
  */
 @Component
 @RequiredArgsConstructor

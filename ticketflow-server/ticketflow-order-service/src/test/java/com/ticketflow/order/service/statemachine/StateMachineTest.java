@@ -14,47 +14,47 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class StateMachineTest {
 
-    private final StateMachine orderStateMachine = new StateMachine();
+    private final StateMachine stateMachine = new StateMachine();
 
     @Test
     void 未支付可以支付或取消() {
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.NO_PAY.getCode(), OrderStatus.PAY.getCode()));
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.NO_PAY.getCode(), OrderStatus.CANCEL.getCode()));
     }
 
     @Test
     void 已支付只能进入退款中或直接退单() {
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.PAY.getCode(), OrderStatus.REFUNDING.getCode()));
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.PAY.getCode(), OrderStatus.REFUND.getCode()));
-        assertFalse(orderStateMachine.canTransit(
+        assertFalse(stateMachine.canTransit(
                 OrderStatus.PAY.getCode(), OrderStatus.CANCEL.getCode()));
     }
 
     @Test
     void 退款中可以成功退单或失败回退已支付() {
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.REFUNDING.getCode(), OrderStatus.REFUND.getCode()));
-        assertTrue(orderStateMachine.canTransit(
+        assertTrue(stateMachine.canTransit(
                 OrderStatus.REFUNDING.getCode(), OrderStatus.PAY.getCode()));
-        assertFalse(orderStateMachine.canTransit(
+        assertFalse(stateMachine.canTransit(
                 OrderStatus.REFUNDING.getCode(), OrderStatus.CANCEL.getCode()));
     }
 
     @Test
     void 退单是终态() {
-        assertFalse(orderStateMachine.canTransit(OrderStatus.REFUND.getCode(), OrderStatus.PAY.getCode()));
-        assertFalse(orderStateMachine.canTransit(OrderStatus.REFUND.getCode(), OrderStatus.CANCEL.getCode()));
+        assertFalse(stateMachine.canTransit(OrderStatus.REFUND.getCode(), OrderStatus.PAY.getCode()));
+        assertFalse(stateMachine.canTransit(OrderStatus.REFUND.getCode(), OrderStatus.CANCEL.getCode()));
     }
 
     @Test
     void 非法迁移抛出业务异常() {
-        assertThrows(TicketFlowFrameException.class, () -> orderStateMachine.assertTransit(
+        assertThrows(TicketFlowFrameException.class, () -> stateMachine.assertTransit(
                 OrderStatus.CANCEL.getCode(), OrderStatus.PAY.getCode()));
-        assertDoesNotThrow(() -> orderStateMachine.assertTransit(
+        assertDoesNotThrow(() -> stateMachine.assertTransit(
                 OrderStatus.NO_PAY.getCode(), OrderStatus.PAY.getCode()));
     }
 }

@@ -5,7 +5,7 @@ import com.ticketflow.captcha.model.common.ResponseModel;
 import com.ticketflow.captcha.model.vo.CaptchaVO;
 import com.ticketflow.captcha.util.AesUtil;
 import com.ticketflow.captcha.util.StringUtils;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;

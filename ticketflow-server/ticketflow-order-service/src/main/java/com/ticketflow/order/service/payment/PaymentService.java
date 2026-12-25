@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_FAILURE_RESULT;
 import static com.ticketflow.constant.Constant.ALIPAY_NOTIFY_SUCCESS_RESULT;
-import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
 
 /**
  * 支付发起、支付结果核对与支付宝回调编排。
@@ -69,7 +69,7 @@ public class PaymentService {
     private final OrderMapper orderMapper;
     private final OrderQueryService orderQueryService;
     private final OrderLifecycleService orderLifecycleService;
-    private final RefundService orderRefundService;
+    private final RefundService refundService;
     private final PayClient payClient;
     private final OrderProperties orderProperties;
     private final ServiceLockTool serviceLockTool;
@@ -194,7 +194,7 @@ public class PaymentService {
         if (Objects.equals(order.getOrderStatus(), OrderStatus.CANCEL.getCode())) {
             // 已取消：查一眼渠道，收了钱就退款。refundClosedOrder 自带幂等键，可以完全放在锁外。
             if (needRefundForClosedOrder(orderPayCheckDto, channel)
-                    && orderRefundService.refundClosedOrder(
+                    && refundService.refundClosedOrder(
                     String.valueOf(order.getOrderNumber()), order.getOrderPrice(), channel)) {
                 orderPayCheckVo.setOrderStatus(OrderStatus.REFUND.getCode());
                 orderPayCheckVo.setRefundOrderTime(DateUtils.now());
@@ -296,7 +296,7 @@ public class PaymentService {
         }
         if (refundCancelledOrder) {
             // 远程退款必须在释放订单锁之后执行。
-            return orderRefundService.refundClosedOrder(String.valueOf(orderNumber), refundAmount, refundChannel);
+            return refundService.refundClosedOrder(String.valueOf(orderNumber), refundAmount, refundChannel);
         }
         return converged;
     }
@@ -519,7 +519,7 @@ public class PaymentService {
                     lock.unlock();
                 }
                 lock = null;
-                return orderRefundService.refundClosedOrder(verifiedOutTradeNo, closedOrderAmount,
+                return refundService.refundClosedOrder(verifiedOutTradeNo, closedOrderAmount,
                         PayChannel.ALIPAY.getValue())
                         ? ALIPAY_NOTIFY_SUCCESS_RESULT : ALIPAY_NOTIFY_FAILURE_RESULT;
             }
@@ -616,7 +616,7 @@ public class PaymentService {
         }
         if (Objects.equals(latest.getOrderStatus(), OrderStatus.CANCEL.getCode())) {
             log.warn("支付已到账但订单已被取消，进入退款 orderNumber : {} channel : {}", orderNumber, channel);
-            return orderRefundService.refundClosedOrder(String.valueOf(orderNumber), latest.getOrderPrice(), channel);
+            return refundService.refundClosedOrder(String.valueOf(orderNumber), latest.getOrderPrice(), channel);
         }
         log.info("支付回调状态已被变更，订单当前状态 {} orderNumber : {}",
                 latest.getOrderStatus(), orderNumber);

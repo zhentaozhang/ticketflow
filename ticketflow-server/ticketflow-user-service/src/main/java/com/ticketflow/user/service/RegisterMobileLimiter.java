@@ -1,6 +1,6 @@
 package com.ticketflow.user.service;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import jakarta.annotation.PostConstruct;

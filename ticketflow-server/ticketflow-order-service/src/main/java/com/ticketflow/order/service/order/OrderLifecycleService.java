@@ -6,7 +6,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.order.entity.Order;
@@ -47,8 +47,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
-import static com.ticketflow.core.RepeatLimitConstants.CANCEL_PROGRAM_ORDER;
+import static com.ticketflow.constant.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
+import static com.ticketflow.constant.RepeatLimitBizNames.CANCEL_PROGRAM_ORDER;
 
 /**
  * 订单状态机与本地事务边界。
@@ -64,15 +64,15 @@ public class OrderLifecycleService {
     private final UidGenerator uidGenerator;
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
-    private final TicketUserRecordService orderTicketUserRecordService;
-    private final ProgramCacheReverseService orderProgramCacheReverseService;
-    private final ProgramSyncMapper orderProgramSyncMapper;
-    private final ProgramSyncService orderProgramSyncService;
+    private final TicketUserRecordService ticketUserRecordService;
+    private final ProgramCacheReverseService programCacheReverseService;
+    private final ProgramSyncMapper programSyncMapper;
+    private final ProgramSyncService programSyncService;
     private final TicketService ticketService;
     private final RedisCache redisCache;
     private final OrderQueryService orderQueryService;
-    private final StateMachine orderStateMachine;
-    private final AfterCommitDispatcher postCommitWorkDispatcher;
+    private final StateMachine stateMachine;
+    private final AfterCommitDispatcher afterCommitDispatcher;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MeterRegistry meterRegistry;
@@ -118,7 +118,7 @@ public class OrderLifecycleService {
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderNumber, orderNumber));
         checkOrderStatus(order);
-        orderStateMachine.assertTransit(order.getOrderStatus(), orderStatus.getCode());
+        stateMachine.assertTransit(order.getOrderStatus(), orderStatus.getCode());
         Integer expectStatus = order.getOrderStatus();
 
         List<OrderTicketUser> orderTicketUserList = orderTicketUserMapper.selectList(
@@ -178,7 +178,7 @@ public class OrderLifecycleService {
             seatIdAndTicketUserIdDomainList.add(new SeatIdAndTicketUserIdDomain(
                     orderTicketUser.getSeatId(), orderTicketUser.getTicketUserId()));
         }
-        orderTicketUserRecordService.saveBatch(orderTicketUserRecordList);
+        ticketUserRecordService.saveBatch(orderTicketUserRecordList);
 
         Long programId = order.getProgramId();
         Map<Long, List<OrderTicketUser>> orderTicketUserSeatList = orderTicketUserList.stream()
@@ -204,7 +204,7 @@ public class OrderLifecycleService {
             programSyncPayload.setOrderStatus(orderStatus.getCode());
             String payloadJson = JSON.toJSONString(programSyncPayload);
             Date syncTime = DateUtils.now();
-            orderProgramSyncMapper.enqueue(order.getOrderNumber(), syncTime, payloadJson);
+            programSyncMapper.enqueue(order.getOrderNumber(), syncTime, payloadJson);
         } else {
             programSyncPayload = null;
         }
@@ -212,12 +212,12 @@ public class OrderLifecycleService {
         Runnable afterCommitWork = () -> {
             try {
                 if (Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())) {
-                    orderProgramCacheReverseService.safeRollbackAccountOrderCount(
+                    programCacheReverseService.safeRollbackAccountOrderCount(
                             order.getUserId(), order.getProgramId(), updateTicketUserOrderResult);
                 }
                 // Redis 位图座位/余票回迁保持同步：它是一次 Lua 调用，无网络、无重试兜底，
                 // 异步化只会把"静默失败"的概率放大，收益为零。
-                orderProgramCacheReverseService.syncProgramCache(
+                programCacheReverseService.convergeProgramCache(
                         programId,
                         orderNumber,
                         seatMap,
@@ -267,9 +267,9 @@ public class OrderLifecycleService {
                                                List<OrderTicketUser> orderTicketUserList,
                                                ProgramSyncPayload programSyncPayload) {
         if (Objects.nonNull(programSyncPayload)) {
-            postCommitWorkDispatcher.dispatchGuaranteed(() -> {
+            afterCommitDispatcher.dispatchGuaranteed(() -> {
                 try {
-                    orderProgramSyncService.flushAfterCommit(programSyncPayload);
+                    programSyncService.flushAfterCommit(programSyncPayload);
                 } catch (Exception e) {
                     log.error("支付/取消后远程同步失败，等待 outbox 重试 订单号 : {} 状态 : {}",
                             orderNumber, orderStatus, e);
@@ -277,7 +277,7 @@ public class OrderLifecycleService {
             });
         }
         if (Objects.equals(orderStatus.getCode(), OrderStatus.PAY.getCode())) {
-            postCommitWorkDispatcher.dispatchBestEffort(() -> {
+            afterCommitDispatcher.dispatchBestEffort(() -> {
                 try {
                     ticketService.issueForPaidOrder(order, orderTicketUserList);
                 } catch (Exception e) {

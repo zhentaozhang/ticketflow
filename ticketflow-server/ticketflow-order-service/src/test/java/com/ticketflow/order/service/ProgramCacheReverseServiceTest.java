@@ -6,17 +6,17 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
-import com.ticketflow.order.cache.operate.CacheRollbackOperate;
+import com.ticketflow.order.cache.operate.ProgramCacheConvergeOperate;
 import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
@@ -57,7 +57,7 @@ class ProgramCacheReverseServiceTest {
     private OrderMapper orderMapper;
     private ProgramClient programClient;
     private RedisCache redisCache;
-    private CacheRollbackOperate orderProgramCacheRollbackOperate;
+    private ProgramCacheConvergeOperate programCacheConvergeOperate;
 
     private static final Long ORDER_NUMBER = 1001L;
     private static final Long USER_ID = 1L;
@@ -85,9 +85,9 @@ class ProgramCacheReverseServiceTest {
         orderMapper = mock(OrderMapper.class);
         programClient = mock(ProgramClient.class);
         redisCache = mock(RedisCache.class);
-        orderProgramCacheRollbackOperate = mock(CacheRollbackOperate.class);
+        programCacheConvergeOperate = mock(ProgramCacheConvergeOperate.class);
         service = new ProgramCacheReverseService(orderMapper, programClient, redisCache,
-                orderProgramCacheRollbackOperate);
+                programCacheConvergeOperate);
     }
 
     private void stubDenseIndex() {
@@ -124,7 +124,7 @@ class ProgramCacheReverseServiceTest {
     @Test
     void syncProgramCache座位集合为空时抛LOCK_SEAT_LIST_EMPTY() {
         TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
-                () -> service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, new HashMap<>(),
+                () -> service.convergeProgramCache(PROGRAM_ID, ORDER_NUMBER, new HashMap<>(),
                         OrderStatus.CANCEL, IDENTIFIER_ID, USER_ID, List.of()));
         assertEquals(BaseCode.LOCK_SEAT_LIST_EMPTY.getCode(), e.getCode());
     }
@@ -134,12 +134,12 @@ class ProgramCacheReverseServiceTest {
         stubDenseIndex();
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
-        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
+        service.convergeProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.PAY,
                 IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<List> keysCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(keysCaptor.capture(), dataCaptor.capture());
+        verify(programCacheConvergeOperate).converge(keysCaptor.capture(), dataCaptor.capture());
         assertEquals(String.valueOf(OrderStatus.PAY.getCode()), keysCaptor.getValue().get(0));
         assertEquals(RecordType.CHANGE_STATUS.getValue(), keysCaptor.getValue().get(4));
         JSONArray seatDataArray = JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]));
@@ -157,11 +157,11 @@ class ProgramCacheReverseServiceTest {
         when(programClient.releaseToDarkPool(any())).thenReturn(ApiResponse.ok(List.of()));
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
-        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
+        service.convergeProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.CANCEL,
                 IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(anyList(), dataCaptor.capture());
+        verify(programCacheConvergeOperate).converge(anyList(), dataCaptor.capture());
         JSONObject seatJson = JSON.parseObject(JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]))
                 .getJSONObject(0).getJSONArray("seatDataList").getString(1));
         assertEquals(SellStatus.NO_SOLD.getCode(), seatJson.getInteger("sellStatus"));
@@ -176,12 +176,12 @@ class ProgramCacheReverseServiceTest {
         stubDenseIndex();
         Map<Long, List<Long>> seatMap = Map.of(TICKET_CATEGORY_ID, List.of(SEAT_ID));
 
-        service.syncProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.REFUND,
+        service.convergeProgramCache(PROGRAM_ID, ORDER_NUMBER, seatMap, OrderStatus.REFUND,
                 IDENTIFIER_ID, USER_ID, List.of());
 
         ArgumentCaptor<List> keysCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(keysCaptor.capture(), dataCaptor.capture());
+        verify(programCacheConvergeOperate).converge(keysCaptor.capture(), dataCaptor.capture());
         assertEquals(String.valueOf(OrderStatus.REFUND.getCode()), keysCaptor.getValue().get(0));
         JSONObject seatJson = JSON.parseObject(JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]))
                 .getJSONObject(0).getJSONArray("seatDataList").getString(1));
@@ -194,7 +194,7 @@ class ProgramCacheReverseServiceTest {
         orderCreateMq.setOrderNumber(ORDER_NUMBER);
         orderCreateMq.setProgramId(PROGRAM_ID);
         orderCreateMq.setUserId(USER_ID);
-        orderCreateMq.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+        orderCreateMq.setOrderVersion(OrderVersion.V2_VERSION.getValue());
         OrderTicketUserCreateDto dto = new OrderTicketUserCreateDto();
         dto.setSeatId(SEAT_ID);
         dto.setTicketCategoryId(TICKET_CATEGORY_ID);
@@ -214,7 +214,7 @@ class ProgramCacheReverseServiceTest {
     void rollbackProgramSeatByDiscard订单已存在时不回滚座位() {
         when(orderMapper.selectCount(any(Wrapper.class))).thenReturn(1L);
         service.rollbackProgramSeatByDiscard(buildRollbackMq());
-        verify(orderProgramCacheRollbackOperate, never()).programCacheReverseOperate(anyList(), any(Object[].class));
+        verify(programCacheConvergeOperate, never()).converge(anyList(), any(Object[].class));
     }
 
     @Test
@@ -227,7 +227,7 @@ class ProgramCacheReverseServiceTest {
 
         ArgumentCaptor<List> keysCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Object[]> dataCaptor = ArgumentCaptor.forClass(Object[].class);
-        verify(orderProgramCacheRollbackOperate).programCacheReverseOperate(keysCaptor.capture(), dataCaptor.capture());
+        verify(programCacheConvergeOperate).converge(keysCaptor.capture(), dataCaptor.capture());
         assertEquals(String.valueOf(OrderStatus.CANCEL.getCode()), keysCaptor.getValue().get(0));
         assertEquals(String.valueOf(PROGRAM_ID), keysCaptor.getValue().get(1));
         assertEquals(RecordType.INCREASE.getValue(), keysCaptor.getValue().get(4));
@@ -251,6 +251,6 @@ class ProgramCacheReverseServiceTest {
 
         service.rollbackProgramSeatByDiscard(buildRollbackMq());
 
-        verify(orderProgramCacheRollbackOperate, never()).programCacheReverseOperate(anyList(), any(Object[].class));
+        verify(programCacheConvergeOperate, never()).converge(anyList(), any(Object[].class));
     }
 }

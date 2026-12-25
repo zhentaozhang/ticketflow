@@ -3,7 +3,7 @@ package com.ticketflow.user.service;
 import com.ticketflow.captcha.model.common.ResponseModel;
 import com.ticketflow.captcha.model.vo.CaptchaVO;
 import com.ticketflow.captcha.service.CaptchaService;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;

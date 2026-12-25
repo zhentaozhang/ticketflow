@@ -4,7 +4,7 @@ import cn.hutool.core.collection.CollectionUtil;
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.TicketUserListDto;
 import com.ticketflow.enums.BaseCode;
@@ -42,7 +42,7 @@ public class UserExistCheckHandler extends AbstractCheckHandler {
     
     /**
      * 验证购票人有效性：先查本地缓存，未命中则通过 UserClient RPC 获取；
-     * 再校验每个 ticketUserId 是否属于当前用户；最后确认节目存在。
+     * 再校验每个 ticketUserId 是否属于当前用户。
      *
      * @param programOrderCreateDto 订单创建参数
      */
@@ -83,8 +83,8 @@ public class UserExistCheckHandler extends AbstractCheckHandler {
                 throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
             }
         }
-        // 节目存在性由 BloomFilter + DetailCheckHandler.detailV2 校验，
-        // 此处不再重复调用 detailV2（每单节省一次多级缓存查询 + RBloomFilter，缓解锁竞争）。
+        // 节目存在性由 DetailCheckHandler 的节目配置校验负责，
+        // 此处不再重复查询节目（每单节省一次多级缓存查询 + RBloomFilter，缓解锁竞争）。
     }
     /**
      * 执行层级（第 2 层，参数校验之后执行）。

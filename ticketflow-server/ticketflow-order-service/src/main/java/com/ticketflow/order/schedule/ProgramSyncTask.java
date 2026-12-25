@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import static com.ticketflow.core.DistributedLockConstants.ORDER_PROGRAM_SYNC_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.ORDER_PROGRAM_SYNC_TASK_LOCK;
 
 /**
  * 节目数据同步任务：把 outbox 表（{@code d_order_program_sync}）里没推成功的节目数据推到目标状态。
@@ -49,7 +49,7 @@ public class ProgramSyncTask {
      */
     private static final String[] SCAN_LOCK_KEYS = {"unsynced_scan"};
 
-    private final ProgramSyncService orderProgramSyncService;
+    private final ProgramSyncService programSyncService;
     private final MeterRegistry meterRegistry;
     private final ServiceLockTool serviceLockTool;
     /**
@@ -82,7 +82,7 @@ public class ProgramSyncTask {
                 () -> serviceLockTool.getLock(LockType.Reentrant, ORDER_PROGRAM_SYNC_TASK_LOCK, SYNC_LOCK_KEYS),
                 "其它实例正在执行节目数据同步，本轮跳过",
                 () -> {
-                    int settled = orderProgramSyncService.syncDueOrders();
+                    int settled = programSyncService.syncDueOrders();
                     if (settled > 0) {
                         log.info("节目数据同步本轮收敛 {} 笔", settled);
                     }
@@ -101,7 +101,7 @@ public class ProgramSyncTask {
         scanRunner.submit(
                 () -> serviceLockTool.getLock(LockType.Reentrant, ORDER_PROGRAM_SYNC_TASK_LOCK, SCAN_LOCK_KEYS),
                 "其它实例正在执行节目数据同步差异扫描，本轮跳过",
-                orderProgramSyncService::scanTerminalWithoutSync);
+                programSyncService::scanTerminalWithoutSync);
     }
 
     /**

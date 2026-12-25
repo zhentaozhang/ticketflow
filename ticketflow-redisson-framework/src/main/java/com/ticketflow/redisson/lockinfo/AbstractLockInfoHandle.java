@@ -2,7 +2,7 @@ package com.ticketflow.redisson.lockinfo;
 
 
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.redisson.parser.ExtParameterNameDiscoverer;
+import com.ticketflow.redisson.parser.ExtendedParameterNameDiscoverer;
 import com.ticketflow.util.StringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
@@ -19,7 +19,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.ticketflow.redisson.core.Constants.SEPARATOR;
+import static com.ticketflow.redisson.lock.LockConstants.SEPARATOR;
 
 /**
  * 锁名构造器的抽象基类。
@@ -35,16 +35,16 @@ import static com.ticketflow.redisson.core.Constants.SEPARATOR;
  * 在注解入口与编程式入口（ServiceLockTool）下生成相同的锁名，跨入口互斥生效。
  * <p>
  * SpEL 解析（getSpElKey）：将注解中的 "#programId" 等表达式，根据方法参数名和入参值求值。
- * 使用 ExtParameterNameDiscoverer 获取参数名（兼容 Java 8 -parameters 和无 -parameters 编译）。
+ * 使用 ExtendedParameterNameDiscoverer 获取参数名（兼容 Java 8 -parameters 和无 -parameters 编译）。
  * <p>
  * 两个子类通过 getLockPrefixName() 使用不同的前缀，防止锁名冲突：
- * ServiceLockHandle              → "SERVICE_LOCK"
+ * ServiceLockInfoHandle          → "SERVICE_LOCK"
  * RepeatLimitLockInfoHandle → "REPEAT_EXECUTE_LIMIT"
  */
 @Slf4j
 public abstract class AbstractLockInfoHandle implements LockInfoHandle {
 
-    private final ParameterNameDiscoverer nameDiscoverer = new ExtParameterNameDiscoverer();
+    private final ParameterNameDiscoverer nameDiscoverer = new ExtendedParameterNameDiscoverer();
 
     private final ExpressionParser parser = new SpelExpressionParser();
 

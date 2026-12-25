@@ -1,6 +1,6 @@
 package com.ticketflow.observability;
 
-import com.ticketflow.base.ThreadPoolFactory;
+import com.ticketflow.threadpool.ThreadPoolFactory;
 import com.ticketflow.core.DeadLetterListener;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.InitializingBean;

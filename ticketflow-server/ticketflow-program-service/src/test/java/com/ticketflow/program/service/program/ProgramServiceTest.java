@@ -22,7 +22,7 @@ import com.ticketflow.program.entity.OrderLockRecord;
 import com.ticketflow.program.entity.Seat;
 import com.ticketflow.program.entity.TicketCategoryAggregate;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.composite.CompositeContainer;
@@ -242,7 +242,7 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V2_VERSION.getValue())));
             assertEquals(BaseCode.SEAT_NOT_EXIST.getCode(), ex.getCode());
         }
 
@@ -251,7 +251,7 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(seat(SEAT_ID_1, SellStatus.LOCK.getCode())));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V2_VERSION.getValue())));
             assertEquals(BaseCode.SEAT_UPDATE_REL_COUNT_NOT_EQUAL_PRESET_COUNT.getCode(), ex.getCode());
         }
 
@@ -261,7 +261,7 @@ class ProgramServiceTest {
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.LOCK.getCode()), seat(SEAT_ID_2, SellStatus.LOCK.getCode())));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.LOCK.getCode(), ProgramOrderVersion.V2_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.LOCK.getCode(), OrderVersion.V2_VERSION.getValue())));
             assertEquals(BaseCode.SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD.getCode(), ex.getCode());
         }
 
@@ -273,7 +273,7 @@ class ProgramServiceTest {
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V1_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V1_VERSION.getValue())));
             assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), ex.getCode());
             verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));
             verify(ticketCategoryMapper, never()).reduceRemainNumber(anyLong(), anyLong(), anyLong());
@@ -286,7 +286,7 @@ class ProgramServiceTest {
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.LOCK.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V2_VERSION.getValue())));
             assertEquals(BaseCode.SEAT_IS_NOT_NOT_LOCK.getCode(), ex.getCode());
         }
 
@@ -295,7 +295,7 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.LOCK.getCode()), seat(SEAT_ID_2, SellStatus.LOCK.getCode())));
 
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue()));
+            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V2_VERSION.getValue()));
 
             assertTrue(result);
             verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
@@ -307,7 +307,7 @@ class ProgramServiceTest {
         @Test
         void V2支付_座位归属其他订单_抛冲突且不改库() {
             ProgramOperateDataDto dto = operateDataDto(SellStatus.SOLD.getCode(),
-                    ProgramOrderVersion.V2_VERSION.getValue());
+                    OrderVersion.V2_VERSION.getValue());
             dto.setOrderNumber(ORDER_NUMBER);
             Seat otherOwnerSeat = seat(SEAT_ID_1, SellStatus.LOCK.getCode());
             otherOwnerSeat.setLockOrderNumber(ORDER_NUMBER + 1);
@@ -324,7 +324,7 @@ class ProgramServiceTest {
         @Test
         void V2支付_本单归属_执行CAS更新() {
             ProgramOperateDataDto dto = operateDataDto(SellStatus.SOLD.getCode(),
-                    ProgramOrderVersion.V2_VERSION.getValue());
+                    OrderVersion.V2_VERSION.getValue());
             dto.setOrderNumber(ORDER_NUMBER);
             Seat ownedSeat = seat(SEAT_ID_1, SellStatus.LOCK.getCode());
             ownedSeat.setLockOrderNumber(ORDER_NUMBER);
@@ -343,7 +343,7 @@ class ProgramServiceTest {
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.LOCK.getCode()), seat(SEAT_ID_2, SellStatus.LOCK.getCode())));
             when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(1);
 
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue()));
+            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), OrderVersion.V2_VERSION.getValue()));
 
             assertTrue(result);
             verify(seatMapper).update(any(Seat.class), any(LambdaUpdateWrapper.class));
@@ -353,7 +353,7 @@ class ProgramServiceTest {
         @Test
         void V2退款_已售转未售并归还库存() {
             ProgramOperateDataDto dto = operateDataDto(SellStatus.NO_SOLD.getCode(),
-                    ProgramOrderVersion.V2_VERSION.getValue());
+                    OrderVersion.V2_VERSION.getValue());
             dto.setOrderNumber(ORDER_NUMBER);
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()),
@@ -377,7 +377,7 @@ class ProgramServiceTest {
         @Test
         void V2显式退款_无锁座记录也可回迁并归还库存() {
             ProgramOperateDataDto dto = operateDataDto(SellStatus.NO_SOLD.getCode(),
-                    ProgramOrderVersion.V2_VERSION.getValue());
+                    OrderVersion.V2_VERSION.getValue());
             dto.setOrderNumber(ORDER_NUMBER);
             dto.setOperateStatus(com.ticketflow.enums.OrderStatus.REFUND.getCode());
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
@@ -400,7 +400,7 @@ class ProgramServiceTest {
             when(ticketCategoryMapper.increaseRemainNumber(anyLong(), anyLong(), anyLong())).thenReturn(0);
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue())));
+                    () -> programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), OrderVersion.V2_VERSION.getValue())));
             assertEquals(BaseCode.UPDATE_TICKET_CATEGORY_COUNT_NOT_CORRECT.getCode(), ex.getCode());
         }
 
@@ -409,7 +409,7 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.SOLD.getCode()), seat(SEAT_ID_2, SellStatus.SOLD.getCode())));
 
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue()));
+            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), OrderVersion.V2_VERSION.getValue()));
 
             assertTrue(result);
             verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));
@@ -422,7 +422,7 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
-            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), ProgramOrderVersion.V2_VERSION.getValue()));
+            Boolean result = programService.operateProgramData(operateDataDto(SellStatus.NO_SOLD.getCode(), OrderVersion.V2_VERSION.getValue()));
 
             assertTrue(result);
             verify(seatMapper, never()).update(any(Seat.class), any(LambdaUpdateWrapper.class));

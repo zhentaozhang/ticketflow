@@ -17,13 +17,13 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DarkPoolFlushTask {
 
-    private final DarkPoolService programDarkPoolService;
+    private final DarkPoolService darkPoolService;
 
     // 每 5 秒扫一次到期任务，粒度与 5~15s 抖动到期对齐
     @Scheduled(fixedDelay = 5000L)
     public void flush() {
         try {
-            int flushed = programDarkPoolService.flushDueDarkPools();
+            int flushed = darkPoolService.flushDueDarkPools();
             if (flushed > 0) {
                 log.info("暗池延迟回流本轮处理 {} 个节目票档", flushed);
             }

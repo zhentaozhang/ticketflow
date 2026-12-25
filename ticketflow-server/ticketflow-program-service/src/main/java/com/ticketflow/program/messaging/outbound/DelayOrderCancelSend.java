@@ -6,7 +6,7 @@ import com.ticketflow.program.dto.DelayOrderCancelDto;
 import com.ticketflow.contract.dto.DelayOrderCancelMessageDto;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.redisson.context.DelayQueueContext;
+import com.ticketflow.redisson.delayqueue.DelayQueueContext;
 import com.ticketflow.idgenerator.UidGenerator;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
@@ -14,9 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import static com.ticketflow.constant.ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME;
-import static com.ticketflow.constant.ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME_UNIT;
-import static com.ticketflow.constant.ProgramOrderConstant.DELAY_ORDER_CANCEL_TOPIC;
+import static com.ticketflow.constant.OrderCancelConstant.DELAY_ORDER_CANCEL_TIME;
+import static com.ticketflow.constant.OrderCancelConstant.DELAY_ORDER_CANCEL_TIME_UNIT;
+import static com.ticketflow.constant.OrderCancelConstant.DELAY_ORDER_CANCEL_TOPIC;
 
 /**
  * 延迟订单取消消息发送器。
@@ -35,7 +35,7 @@ public class DelayOrderCancelSend {
     @Value("${delay.order.cancel:true}")
     private Boolean delayOrderCancel;
     /**
-     * 订单未支付自动取消的时长（分钟），默认与 ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME 一致。
+     * 订单未支付自动取消的时长（分钟），默认与 OrderCancelConstant.DELAY_ORDER_CANCEL_TIME 一致。
      * <p>
      * 压测档放大到 30 分钟：否则每单落库 2 分钟后都会生成一条取消任务，250 rps 下取消流水线
      * 与建单抢同一批 DB 连接（实测池超时全部来自取消消费者）。生产保持默认 2 分钟。

@@ -1,6 +1,6 @@
 package com.ticketflow.contract.client;
 
-import com.ticketflow.program.controller.ProgramRecordTaskController;
+import com.ticketflow.program.controller.RecordTaskController;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.program.vo.ProgramVo;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class ProgramClientContractTest {
     void selectMappingMatchesServerController() throws NoSuchMethodException {
         String clientPath = contract.parseAndValidateMetadata(ProgramClient.class,
                 ProgramClient.class.getMethod("select", ProgramRecordTaskListDto.class)).template().path();
-        assertEquals(serverMapping(ProgramRecordTaskController.class, "select"), clientPath);
+        assertEquals(serverMapping(RecordTaskController.class, "select"), clientPath);
     }
 
     @Test

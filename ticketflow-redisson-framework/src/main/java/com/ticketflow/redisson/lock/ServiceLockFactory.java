@@ -1,6 +1,5 @@
 package com.ticketflow.redisson.lock;
 
-import com.ticketflow.redisson.core.ManageLocker;
 import lombok.AllArgsConstructor;
 
 /**
@@ -17,15 +16,9 @@ public class ServiceLockFactory {
 
 
     public ServiceLocker getLock(LockType lockType) {
-        ServiceLocker lock;
-        switch (lockType) {
-            case Write:
-                lock = manageLocker.getWriteLocker();
-                break;
-            default:
-                lock = manageLocker.getReentrantLocker();
-                break;
-        }
-        return lock;
+        return switch (lockType) {
+            case Write -> manageLocker.getWriteLocker();
+            default -> manageLocker.getReentrantLocker();
+        };
     }
 }

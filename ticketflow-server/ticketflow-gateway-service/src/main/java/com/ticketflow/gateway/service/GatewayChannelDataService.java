@@ -6,7 +6,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.concurrency.SingleFlight;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.GetChannelDataByCodeDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

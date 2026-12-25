@@ -5,7 +5,7 @@ import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.InventoryProjectionEvent;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.domain.ProgramSyncRecord;
@@ -14,7 +14,7 @@ import com.ticketflow.contract.dto.ProgramOperateDataDto;
 import com.ticketflow.contract.dto.SeatSellStatusDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.order.mapper.ProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderMapper;
@@ -109,11 +109,11 @@ public class ProgramSyncService {
      */
     private static final int ERROR_MAX_LENGTH = 500;
 
-    private final ProgramSyncMapper orderProgramSyncMapper;
+    private final ProgramSyncMapper programSyncMapper;
     private final OrderMapper orderMapper;
     private final ProgramClient programClient;
     private final RedisCache redisCache;
-    private final ProgramCacheReverseService orderProgramCacheReverseService;
+    private final ProgramCacheReverseService programCacheReverseService;
     private final MeterRegistry meterRegistry;
 
     /** 库存投影事件通道：LOCK outbox 兜底重发用；单测未注入时走退避重试。 */
@@ -188,7 +188,7 @@ public class ProgramSyncService {
                 break;
             }
             List<ProgramSyncRecord> recordList =
-                    orderProgramSyncMapper.selectDue(DateUtils.now(), BATCH_SIZE);
+                    programSyncMapper.selectDue(DateUtils.now(), BATCH_SIZE);
             if (CollectionUtil.isEmpty(recordList)) {
                 break;
             }
@@ -238,8 +238,8 @@ public class ProgramSyncService {
     public int scanTerminalWithoutSync() {
         Date now = DateUtils.now();
         Date from = DateUtils.addMinute(now, -UNSYNCED_SCAN_WINDOW_MINUTES);
-        List<Long> orderNumberList = orderProgramSyncMapper.selectTerminalWithoutSync(
-                ProgramOrderVersion.V2_VERSION.getValue(), from, now, SCAN_BATCH_SIZE);
+        List<Long> orderNumberList = programSyncMapper.selectTerminalWithoutSync(
+                OrderVersion.V2_VERSION.getValue(), from, now, SCAN_BATCH_SIZE);
         if (CollectionUtil.isEmpty(orderNumberList)) {
             return 0;
         }
@@ -316,7 +316,7 @@ public class ProgramSyncService {
         int settled = 0;
         if (!succeededOrderNumbers.isEmpty()) {
             try {
-                orderProgramSyncMapper.markDoneBatch(succeededOrderNumbers);
+                programSyncMapper.markDoneBatch(succeededOrderNumbers);
                 settled = succeededOrderNumbers.size();
                 for (Long orderNumber : succeededOrderNumbers) {
                     record(Metrics.RESULT_SUCCESS);
@@ -349,7 +349,7 @@ public class ProgramSyncService {
         ProgramSyncPayload payload = parsePayload(record.getPayload());
         if (Objects.isNull(payload)) {
             // payload 损坏：没有任何可重放的内容，直接死信，别让它每轮都空转
-            orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, "payload 无法解析");
+            programSyncMapper.markDead(orderNumber, attemptedTimes, "payload 无法解析");
             record(Metrics.RESULT_DEAD);
             log.error("节目数据同步 payload 无法解析，转人工处理 orderNumber : {} payload : {}",
                     orderNumber, record.getPayload());
@@ -515,7 +515,7 @@ public class ProgramSyncService {
         }
         try {
             OrderStatus operationStatus = resolveOperationStatus(payload);
-            orderProgramCacheReverseService.syncProgramCache(
+            programCacheReverseService.convergeProgramCache(
                     payload.getProgramId(),
                     payload.getOrderNumber(),
                     payload.getTicketCategorySeatMap(),
@@ -643,7 +643,7 @@ public class ProgramSyncService {
 
     private void markDone(Long orderNumber) {
         try {
-            orderProgramSyncMapper.markDone(orderNumber);
+            programSyncMapper.markDone(orderNumber);
         } catch (Exception e) {
             // 标记失败会让这条被重复推进：节目服务对重复推送是幂等的，可以接受
             log.error("标记节目数据已同步失败（下轮可能重复推进，节目服务侧幂等）orderNumber : {}", orderNumber, e);
@@ -659,7 +659,7 @@ public class ProgramSyncService {
         String error = truncate(reason);
         if (attemptedTimes >= MAX_ATTEMPTS) {
             try {
-                orderProgramSyncMapper.markDead(orderNumber, attemptedTimes, error);
+                programSyncMapper.markDead(orderNumber, attemptedTimes, error);
             } catch (Exception e) {
                 log.error("标记节目数据同步死信失败 orderNumber : {}", orderNumber, e);
             }
@@ -670,7 +670,7 @@ public class ProgramSyncService {
         }
         Date nextTime = DateUtils.addSecond(DateUtils.now(), (int) backoffSeconds(attemptedTimes));
         try {
-            orderProgramSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
+            programSyncMapper.markRetry(orderNumber, attemptedTimes, nextTime, error);
         } catch (Exception e) {
             log.error("登记节目数据同步重试失败 orderNumber : {}", orderNumber, e);
         }

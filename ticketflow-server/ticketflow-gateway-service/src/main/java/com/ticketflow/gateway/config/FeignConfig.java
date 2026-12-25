@@ -1,7 +1,7 @@
 package com.ticketflow.gateway.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ticketflow.base.ThreadPoolFactory;
+import com.ticketflow.threadpool.ThreadPoolFactory;
 import com.ticketflow.constant.Constant;
 import feign.RequestInterceptor;
 import org.springframework.beans.factory.annotation.Value;

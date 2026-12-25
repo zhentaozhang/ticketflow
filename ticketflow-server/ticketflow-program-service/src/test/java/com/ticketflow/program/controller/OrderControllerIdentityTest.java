@@ -29,15 +29,15 @@ import static org.mockito.Mockito.when;
 class OrderControllerIdentityTest {
 
     private OrderController controller;
-    private OrderContext programOrderContext;
+    private OrderContext orderContext;
     private OrderStrategy strategy;
 
     @BeforeEach
     void setUp() {
-        programOrderContext = mock(OrderContext.class);
-        controller = new OrderController(programOrderContext);
+        orderContext = mock(OrderContext.class);
+        controller = new OrderController(orderContext);
         strategy = mock(OrderStrategy.class);
-        when(programOrderContext.get(any())).thenReturn(strategy);
+        when(orderContext.get(any())).thenReturn(strategy);
         when(strategy.createOrder(any())).thenReturn("order-no");
         BaseParameterHolder.setParameter(Constant.USER_ID, "10086");
     }

@@ -28,14 +28,14 @@ public class OrderContext {
 
     private final Map<String, OrderStrategy> strategyMap = new HashMap<>(8);
 
-    private final List<OrderStrategy> programOrderStrategyList;
+    private final List<OrderStrategy> orderStrategyList;
     /**
      * 启动注册：将所有 OrderStrategy 实现按 version() 注册到 strategyMap
      */
     @PostConstruct
     public void init() {
-        for (OrderStrategy programOrderStrategy : programOrderStrategyList) {
-            strategyMap.put(programOrderStrategy.version(), programOrderStrategy);
+        for (OrderStrategy orderStrategy : orderStrategyList) {
+            strategyMap.put(orderStrategy.version(), orderStrategy);
         }
     }
 

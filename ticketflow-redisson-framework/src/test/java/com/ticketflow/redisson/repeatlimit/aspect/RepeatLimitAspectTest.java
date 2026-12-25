@@ -1,7 +1,7 @@
 package com.ticketflow.redisson.repeatlimit.aspect;
 
-import com.ticketflow.redisson.handle.RedissonDataHandle;
-import com.ticketflow.redisson.locallock.LocalLockCache;
+import com.ticketflow.redisson.handler.RedissonBucketClient;
+import com.ticketflow.redisson.lock.LocalLockCache;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.repeatlimit.annotation.RepeatLimit;
@@ -19,8 +19,8 @@ import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
-import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitConstant.PREFIX_NAME;
-import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitConstant.SUCCESS_FLAG;
+import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitRedisKeys.PREFIX_NAME;
+import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitRedisKeys.SUCCESS_FLAG;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,7 +45,7 @@ class RepeatLimitAspectTest {
     private ServiceLockFactory serviceLockFactory;
 
     @Mock
-    private RedissonDataHandle redissonDataHandle;
+    private RedissonBucketClient redissonDataHandle;
 
     private static final String LOCK_NAME = "order-create";
 

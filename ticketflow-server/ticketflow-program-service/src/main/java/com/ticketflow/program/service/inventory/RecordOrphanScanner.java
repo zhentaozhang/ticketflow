@@ -5,7 +5,7 @@ import com.ticketflow.program.service.order.OrderCompensationService;
 import cn.hutool.core.collection.CollectionUtil;
 import com.ticketflow.contract.client.OrderClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.OrderExistsDto;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
@@ -30,7 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.ticketflow.core.DistributedLockConstants.PROGRAM_RECORD_ORPHAN_SCAN_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.PROGRAM_RECORD_ORPHAN_SCAN_LOCK;
 
 /**
  * 孤儿锁座回收。
@@ -321,7 +321,7 @@ public class RecordOrphanScanner {
     /**
      * 连续失败转人工。
      * <p>
-     * 刻意<b>不写 DISCARD_ORDER</b>：那条队列的消费者（{@code OrderTaskService#discardOrderCompensation}）
+     * 刻意<b>不写 DISCARD_ORDER</b>：那条队列的消费者（{@code OrderReconciliationService#discardOrderCompensation}）
      * 拿的是完整 {@code OrderCreateMq}（含购票人列表、票档数量、orderVersion），
      * 而我们这里只有 orderNumber/userId/座位 id。硬塞一条残缺记录进去，只会让对账链路
      * 解析失败或做出错误裁决。

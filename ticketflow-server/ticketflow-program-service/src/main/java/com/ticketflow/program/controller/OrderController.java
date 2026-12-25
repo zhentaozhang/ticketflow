@@ -3,7 +3,7 @@ package com.ticketflow.program.controller;
 import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.program.strategy.OrderContext;
 import com.ticketflow.threadlocal.RequestIdentity;
 import com.ticketflow.enums.BaseCode;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 下单 API——创建订单/取消订单/获取订单信息
+ * 下单 API——按客户端版本号路由到对应 OrderStrategy（当前仅开放 V2）
  */
 @RestController
 @RequestMapping("/program/order")
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class OrderController {
 
-    private final OrderContext programOrderContext;
+    private final OrderContext orderContext;
 
     @Autowired(required = false)
     private WaitingRoomService waitingRoomService;
@@ -39,7 +39,7 @@ public class OrderController {
                                         String admissionPass) {
         ProgramOrderCreateDto bound = bindLoginUser(programOrderCreateDto);
         consumeAdmissionPass(bound, admissionPass);
-        return ApiResponse.ok(programOrderContext.get(ProgramOrderVersion.V2_VERSION.getVersion())
+        return ApiResponse.ok(orderContext.get(OrderVersion.V2_VERSION.getVersion())
                 .createOrder(bound));
     }
 

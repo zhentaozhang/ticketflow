@@ -1,7 +1,7 @@
 package com.ticketflow.program.service.seat;
 
 import com.ticketflow.program.cache.local.LocalCacheSeatTopology;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.seat.SeatLayoutTopology;

@@ -69,7 +69,7 @@ class AlipayNotifyLockScopeTest {
     private OrderLifecycleService orderLifecycleService;
 
     @Mock
-    private RefundService orderRefundService;
+    private RefundService refundService;
 
     @Mock
     private PayClient payClient;
@@ -87,12 +87,12 @@ class AlipayNotifyLockScopeTest {
 
     private RLock lock;
 
-    private PaymentService orderPaymentService;
+    private PaymentService paymentService;
 
     @BeforeEach
     void setUp() throws Exception {
-        orderPaymentService = new PaymentService(orderMapper, orderQueryService, orderLifecycleService,
-                orderRefundService, payClient, orderProperties, serviceLockTool, meterRegistry);
+        paymentService = new PaymentService(orderMapper, orderQueryService, orderLifecycleService,
+                refundService, payClient, orderProperties, serviceLockTool, meterRegistry);
         lock = mock(RLock.class);
         lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
                 .thenReturn(lock);
@@ -113,16 +113,16 @@ class AlipayNotifyLockScopeTest {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.CANCEL.getCode()));
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(paidNotify()));
         // 关键断言：渠道退款被调用时，订单锁必须已经释放
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString()))
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString()))
                 .thenAnswer(invocation -> {
                     assertFalse(lockHeld.get(), "渠道退款发生时订单锁仍被持有——锁内远程调用又回来了");
                     return true;
                 });
 
-        String result = orderPaymentService.alipayNotify(alipayRequest());
+        String result = paymentService.alipayNotify(alipayRequest());
 
         assertEquals(ALIPAY_NOTIFY_SUCCESS_RESULT, result);
-        verify(orderRefundService).refundClosedOrder(
+        verify(refundService).refundClosedOrder(
                 String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"), PayChannel.ALIPAY.getValue());
         // 退款分支显式解锁后应把锁置空，finally 不能再重复解锁一次
         verify(lock, times(1)).unlock();
@@ -137,10 +137,10 @@ class AlipayNotifyLockScopeTest {
                 .thenReturn(unavailableLock);
         when(unavailableLock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
 
-        String result = orderPaymentService.alipayNotify(alipayRequest());
+        String result = paymentService.alipayNotify(alipayRequest());
 
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(), anyString());
+        verify(refundService, never()).refundClosedOrder(anyString(), any(), anyString());
         verify(orderMapper, never()).selectOne(any());
     }
 

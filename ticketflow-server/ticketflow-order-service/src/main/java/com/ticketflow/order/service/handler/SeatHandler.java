@@ -1,6 +1,6 @@
 package com.ticketflow.order.service.handler;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.lock.LockType;
@@ -12,11 +12,11 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.ticketflow.core.DistributedLockConstants.SEAT_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.SEAT_LOCK;
 
 /**
  * 座位数据删除 Handler。
- * 被 OrderTaskService 在后台重置节目数据时调用，清理位图与拓扑缓存。
+ * 被 OrderReconciliationService 在后台重置节目数据时调用，清理位图与拓扑缓存。
  */
 @Slf4j
 @Component

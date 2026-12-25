@@ -4,11 +4,11 @@
  * 流程：解析 @ServiceLock → LockInfoHandleFactory 获取锁信息 →
  * ServiceLockFactory 获取对应锁类型 → lock() → 执行业务 → unlock()
  * <p>
- * 锁等待超时时委托 LockTimeOutStrategy 处理（当前为快速失败）
+ * 锁等待超时时委托 LockTimeoutStrategy 处理（当前为快速失败）
  */
 package com.ticketflow.redisson.lock.aspect;
 
-import com.ticketflow.redisson.constant.LockInfoType;
+import com.ticketflow.redisson.constant.LockInfoHandleType;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.lock.LockType;
@@ -77,17 +77,17 @@ public class ServiceLockAspect {
     }
 
 
-    @Around("@annotation(servicelock)")        // ① 拦截"方法上有注解"的调用
-    public Object around(ProceedingJoinPoint joinPoint, ServiceLock servicelock) throws Throwable {
-        return lockAndProceed(joinPoint, servicelock);
+    @Around("@annotation(serviceLock)")        // ① 拦截"方法上有注解"的调用
+    public Object around(ProceedingJoinPoint joinPoint, ServiceLock serviceLock) throws Throwable {
+        return lockAndProceed(joinPoint, serviceLock);
     }
 
-    @Around("@within(servicelock)")            // ② 拦截"类上有注解"的调用
-    public Object aroundClass(ProceedingJoinPoint joinPoint, ServiceLock servicelock) throws Throwable {
+    @Around("@within(serviceLock)")            // ② 拦截"类上有注解"的调用
+    public Object aroundClass(ProceedingJoinPoint joinPoint, ServiceLock serviceLock) throws Throwable {
         if (AspectAnnotationUtils.isMethodAnnotated(joinPoint, ServiceLock.class)) { // 方法自己也有注解？
             return joinPoint.proceed();        // → 放行，交给①处理，避免加两次锁
         }
-        return lockAndProceed(joinPoint, servicelock);
+        return lockAndProceed(joinPoint, serviceLock);
     }
 
     /**
@@ -123,19 +123,19 @@ public class ServiceLockAspect {
         }
     }
 
-    private Object lockAndProceed(ProceedingJoinPoint joinPoint, ServiceLock servicelock) throws Throwable {
+    private Object lockAndProceed(ProceedingJoinPoint joinPoint, ServiceLock serviceLock) throws Throwable {
         // ① 防呆：如果发现事务已经开了才来拿锁 → 时序错了，打 warn 提醒
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             log.warn("serviceLock:{} 在已开启的事务内获取，锁释放可能早于事务提交，存在竞态；请将 @ServiceLock 与 @Transactional 标注在同一方法",
-                    servicelock.name());
+                    serviceLock.name());
         }
         // ② 算锁 key
-        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoType.SERVICE_LOCK);
-        String lockName = lockInfoHandle.getLockName(joinPoint, servicelock.name(), servicelock.keys());
+        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoHandleType.SERVICE_LOCK);
+        String lockName = lockInfoHandle.getLockName(joinPoint, serviceLock.name(), serviceLock.keys());
         // ③ 读注解配置
-        LockType lockType = servicelock.lockType();
-        long waitTime = servicelock.waitTime();
-        TimeUnit timeUnit = servicelock.timeUnit();
+        LockType lockType = serviceLock.lockType();
+        long waitTime = serviceLock.waitTime();
+        TimeUnit timeUnit = serviceLock.timeUnit();
         // ④ 按类型拿锁
         ServiceLocker lock = serviceLockFactory.getLock(lockType);
         // ⑤ 抢锁（tryLock 而非 lock！）
@@ -160,7 +160,7 @@ public class ServiceLockAspect {
             }
         } else {                             // 没抢到（等满 waitTime）
             log.warn("Timeout while acquiring serviceLock:{}", lockName);
-            servicelock.lockTimeoutStrategy().handler(lockName);   // 默认：FAIL 抛异常
+            serviceLock.lockTimeoutStrategy().handler(lockName);   // 默认：FAIL 抛异常
             // 兜底：就算超时策略实现不抛异常，也绝不在没拿到锁的情况下执行业务
             throw new RuntimeException(lockName + "请求频繁");
         }

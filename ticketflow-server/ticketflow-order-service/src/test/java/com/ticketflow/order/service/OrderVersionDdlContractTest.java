@@ -1,6 +1,6 @@
 package com.ticketflow.order.service;
 
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +39,7 @@ class OrderVersionDdlContractTest {
     @Test
     @DisplayName("DDL 的 order_version 默认值必须是当前唯一可用的版本")
     void ddlDefaultMustMatchOnlyUsableVersion() throws IOException {
-        int expected = ProgramOrderVersion.V2_VERSION.getValue();
+        int expected = OrderVersion.V2_VERSION.getValue();
         List<Integer> defaults = readDefaults();
         assertFalse(defaults.isEmpty(), "没在 DDL 里找到 order_version 列，正则可能已失效");
         for (Integer actual : defaults) {

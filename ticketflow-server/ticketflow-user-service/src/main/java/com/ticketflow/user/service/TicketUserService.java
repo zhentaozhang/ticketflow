@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import com.ticketflow.idgenerator.UidGenerator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.user.dto.TicketUserDto;
 import com.ticketflow.user.dto.TicketUserIdDto;
 import com.ticketflow.contract.dto.TicketUserListDto;

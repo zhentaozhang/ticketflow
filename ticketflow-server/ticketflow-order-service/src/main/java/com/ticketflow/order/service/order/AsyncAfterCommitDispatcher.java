@@ -1,6 +1,6 @@
 package com.ticketflow.order.service.order;
 
-import com.ticketflow.base.BusinessThreadPool;
+import com.ticketflow.threadpool.BusinessThreadPool;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import io.micrometer.core.instrument.MeterRegistry;

@@ -1,10 +1,10 @@
 package com.ticketflow.program.service;
 
-import com.ticketflow.program.service.program.OrderITBase;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
+import com.ticketflow.program.service.program.OrderITBase;
 import com.ticketflow.contract.dto.SeatDto;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.redis.RedisKeyBuild;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -69,7 +69,7 @@ class OrderFlowIT extends OrderITBase {
 
         String orderNumber = createV2Order(
                 request(PROGRAM_ID, userId, List.of(1001L, 1002L), seatDtoList, null, null),
-                ProgramOrderVersion.V2_VERSION.getValue());
+                OrderVersion.V2_VERSION.getValue());
 
         assertNotNull(orderNumber);
 

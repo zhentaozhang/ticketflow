@@ -13,8 +13,8 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * ShardingSphere 自定义复合分片：订单表分表算法（基因法）。
- * 从 orderNumber 中提取分表基因位，决定数据落入哪个物理表，
+ * ShardingSphere 自定义复合分片：基因法分表算法。
+ * 从分片键中提取分表基因位，决定数据落入哪个物理表，
  * 与分库算法配合实现水平拆分
  */
 public class TableGeneArithmetic implements ComplexKeysShardingAlgorithm<Long> {

@@ -1,7 +1,7 @@
 package com.ticketflow.program.waitingroom;
 
 import com.alibaba.fastjson.JSON;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.security.AdmissionPassSigner;

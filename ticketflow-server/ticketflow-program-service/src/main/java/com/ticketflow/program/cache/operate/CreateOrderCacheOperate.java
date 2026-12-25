@@ -23,7 +23,7 @@ import java.util.List;
  * <p>
  * 返回 CreateOrderCacheData 包含错误码（0=成功，其余为节目模块错误码）和已锁定座位列表
  * <p>
- * 被 BaseProgramOrder.create() 中的 Lua 锁块调用，是并发控制的核心
+ * 由 OrderCacheService 在本地锁临界区内调用（锁外预热缓存，锁内只做 Lua 原子扣减），是并发控制的核心
  */
 @Slf4j
 @Component
@@ -56,7 +56,7 @@ public class CreateOrderCacheOperate {
      * @param args Lua 脚本参数（座位 ID、余票数量、价格等）
      * @return 包含错误码（0=成功）和已锁定座位列表的结果对象
      */
-    public CreateOrderCacheData programCacheOperate(List<String> keys, String[] args) {
+    public CreateOrderCacheData createOrder(List<String> keys, String[] args) {
         long startNanos = System.nanoTime();
         // 先给默认值：Error/其他 Throwable 逃逸时 finally 也能安全埋点
         String resultTag = Metrics.RESULT_UNKNOWN;

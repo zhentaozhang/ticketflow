@@ -2,8 +2,8 @@ package com.ticketflow.user.bootstrap;
 
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
-import com.ticketflow.base.BusinessThreadPool;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.threadpool.BusinessThreadPool;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.user.entity.User;
 import com.ticketflow.initialize.StartupTask;
 import com.ticketflow.redis.RedisCache;

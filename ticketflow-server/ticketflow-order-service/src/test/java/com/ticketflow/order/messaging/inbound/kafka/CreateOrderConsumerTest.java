@@ -1,14 +1,14 @@
 package com.ticketflow.order.messaging.inbound.kafka;
 
 import com.alibaba.fastjson.JSON;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.domain.DiscardOrder;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.DiscardOrderReason;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
@@ -104,7 +104,7 @@ class CreateOrderConsumerTest {
         orderCreateMq.setProgramId(PROGRAM_ID);
         orderCreateMq.setUserId(USER_ID);
         orderCreateMq.setCreateOrderTime(createOrderTime);
-        orderCreateMq.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+        orderCreateMq.setOrderVersion(OrderVersion.V2_VERSION.getValue());
         OrderTicketUserCreateDto dto = new OrderTicketUserCreateDto();
         dto.setOrderNumber(ORDER_NUMBER);
         dto.setProgramId(PROGRAM_ID);

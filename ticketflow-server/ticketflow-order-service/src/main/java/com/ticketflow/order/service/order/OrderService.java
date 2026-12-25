@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-import static com.ticketflow.core.RedisKeyManage.ORDER_MQ;
+import static com.ticketflow.constant.RedisKeyManage.ORDER_MQ;
 
 /**
  * 订单模块对外 Facade。
@@ -42,9 +42,9 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
 
     private final OrderQueryService orderQueryService;
     private final OrderCreateService orderCreateService;
-    private final PaymentService orderPaymentService;
+    private final PaymentService paymentService;
     private final OrderLifecycleService orderLifecycleService;
-    private final ProgramCacheReverseService orderProgramCacheReverseService;
+    private final ProgramCacheReverseService programCacheReverseService;
     private final RedisCache redisCache;
 
     public String createByMq(OrderCreateMq orderCreateMq) {
@@ -76,22 +76,22 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
     }
 
     public String pay(OrderPayDto orderPayDto) {
-        return orderPaymentService.pay(orderPayDto);
+        return paymentService.pay(orderPayDto);
     }
 
     public OrderPayCheckVo payCheck(OrderPayCheckDto orderPayCheckDto) {
-        return orderPaymentService.payCheck(orderPayCheckDto);
+        return paymentService.payCheck(orderPayCheckDto);
     }
 
     /**
      * 内部支付补偿入口：渠道已收款但订单未收敛时使用，不依赖前端轮询。
      */
     public boolean convergePaidOrder(Long orderNumber) {
-        return orderPaymentService.convergePaidOrder(orderNumber);
+        return paymentService.convergePaidOrder(orderNumber);
     }
 
     public String alipayNotify(HttpServletRequest request) {
-        return orderPaymentService.alipayNotify(request);
+        return paymentService.alipayNotify(request);
     }
 
     public List<OrderListVo> selectList(OrderListDto orderListDto) {
@@ -122,11 +122,11 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
      * 丢弃订单的 Redis/DB 座位回滚入口，具体语义由缓存逆服务负责。
      */
     public boolean rollbackProgramSeatByDiscard(OrderCreateMq orderCreateMq) {
-        return orderProgramCacheReverseService.tryRollbackProgramSeatByDiscard(orderCreateMq, true);
+        return programCacheReverseService.tryRollbackProgramSeatByDiscard(orderCreateMq, true);
     }
 
     public boolean tryRollbackProgramSeatByDiscard(OrderCreateMq orderCreateMq, boolean allowDbRelease) {
-        return orderProgramCacheReverseService.tryRollbackProgramSeatByDiscard(orderCreateMq, allowDbRelease);
+        return programCacheReverseService.tryRollbackProgramSeatByDiscard(orderCreateMq, allowDbRelease);
     }
 
     public void removePendingOrder(OrderCreateMq orderCreateMq) {

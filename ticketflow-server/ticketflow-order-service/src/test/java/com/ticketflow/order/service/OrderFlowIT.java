@@ -6,7 +6,7 @@ import com.ticketflow.contract.dto.OrderCreateCommand;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.mapper.OrderMapper;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import org.junit.jupiter.api.BeforeAll;

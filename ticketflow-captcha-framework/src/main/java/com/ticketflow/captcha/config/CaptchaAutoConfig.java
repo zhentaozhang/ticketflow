@@ -3,8 +3,8 @@ package com.ticketflow.captcha.config;
 import com.ticketflow.captcha.service.CaptchaCacheService;
 import com.ticketflow.captcha.util.ImageUtils;
 import com.ticketflow.captcha.properties.AjCaptchaProperties;
-import com.ticketflow.captcha.service.BlockPuzzleCaptchaServiceImpl;
-import com.ticketflow.captcha.service.CaptchaCacheServiceRedisImpl;
+import com.ticketflow.captcha.service.BlockPuzzleCaptchaService;
+import com.ticketflow.captcha.service.CaptchaCacheServiceRedis;
 import jakarta.annotation.PostConstruct;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -15,10 +15,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 
 /**
- * 验证码自动配置：固定 Redis 缓存 + 滑块验证码实现（实现类由 @Component 直接提供）。
+ * 验证码自动配置：固定 Redis 缓存 + 滑块验证码实现（滑块实现由 @Import 注册）。
  */
 @Configuration
-@Import(BlockPuzzleCaptchaServiceImpl.class)
+@Import(BlockPuzzleCaptchaService.class)
 @EnableConfigurationProperties(AjCaptchaProperties.class)
 public class CaptchaAutoConfig {
 
@@ -47,6 +47,6 @@ public class CaptchaAutoConfig {
     @Bean(name = "AjCaptchaCacheService")
     @Primary
     public CaptchaCacheService captchaCacheService(StringRedisTemplate redisTemplate) {
-        return new CaptchaCacheServiceRedisImpl(redisTemplate);
+        return new CaptchaCacheServiceRedis(redisTemplate);
     }
 }

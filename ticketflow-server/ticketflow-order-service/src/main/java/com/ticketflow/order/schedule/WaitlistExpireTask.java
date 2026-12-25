@@ -14,11 +14,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WaitlistExpireTask {
 
-    private final WaitlistService waitlistOrderService;
+    private final WaitlistService waitlistService;
 
     @Scheduled(cron = "35 0/1 * * * ? ")
     public void expire() {
-        int count = waitlistOrderService.expireDueOrders();
+        int count = waitlistService.expireDueOrders();
         if (count > 0) {
             log.info("候补过期任务处理 {} 笔", count);
         }

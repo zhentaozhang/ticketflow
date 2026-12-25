@@ -1,6 +1,6 @@
 package com.ticketflow.program.service.order;
 
-import com.ticketflow.base.ThreadPoolFactory;
+import com.ticketflow.threadpool.ThreadPoolFactory;
 import com.ticketflow.program.entity.ProgramRecordTask;
 import com.ticketflow.program.mapper.ProgramRecordTaskMapper;
 import com.ticketflow.idgenerator.UidGenerator;

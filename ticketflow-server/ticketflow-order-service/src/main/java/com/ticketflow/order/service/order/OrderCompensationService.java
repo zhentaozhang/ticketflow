@@ -2,7 +2,7 @@ package com.ticketflow.order.service.order;
 
 import cn.hutool.core.collection.CollectionUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.DiscardOrder;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.domain.PendingOrder;

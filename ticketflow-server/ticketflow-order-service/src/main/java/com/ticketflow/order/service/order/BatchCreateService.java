@@ -3,7 +3,7 @@ package com.ticketflow.order.service.order;
 import cn.hutool.core.bean.BeanUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.domain.InventoryProjectionEvent;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
@@ -73,7 +73,7 @@ public class BatchCreateService {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
     private final OrderProgramMapper orderProgramMapper;
-    private final ProgramSyncMapper orderProgramSyncMapper;
+    private final ProgramSyncMapper programSyncMapper;
     private final RedisCache redisCache;
     private final TransactionTemplate transactionTemplate;
     private final SqlSessionFactory sqlSessionFactory;
@@ -337,7 +337,7 @@ public class BatchCreateService {
         }
         if (!sentOrderNumbers.isEmpty()) {
             try {
-                orderProgramSyncMapper.markDoneBatch(sentOrderNumbers);
+                programSyncMapper.markDoneBatch(sentOrderNumbers);
             } catch (Exception e) {
                 log.warn("标记 outbox 已发送失败，后续由定时任务幂等补发", e);
             }

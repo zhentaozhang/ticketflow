@@ -8,10 +8,10 @@
  */
 package com.ticketflow.redisson.repeatlimit.aspect;
 
-import com.ticketflow.redisson.constant.LockInfoType;
+import com.ticketflow.redisson.constant.LockInfoHandleType;
 import com.ticketflow.exception.TicketFlowFrameException;
-import com.ticketflow.redisson.handle.RedissonDataHandle;
-import com.ticketflow.redisson.locallock.LocalLockCache;
+import com.ticketflow.redisson.handler.RedissonBucketClient;
+import com.ticketflow.redisson.lock.LocalLockCache;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.repeatlimit.annotation.RepeatLimit;
@@ -31,8 +31,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
-import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitConstant.PREFIX_NAME;
-import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitConstant.SUCCESS_FLAG;
+import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitRedisKeys.PREFIX_NAME;
+import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitRedisKeys.SUCCESS_FLAG;
 
 /**
  * 两层防重锁设计：
@@ -53,7 +53,7 @@ public class RepeatLimitAspect {
 
     private final ServiceLockFactory serviceLockFactory;
 
-    private final RedissonDataHandle redissonDataHandle;
+    private final RedissonBucketClient redissonDataHandle;
 
 
     @Around("@annotation(repeatLimit)")
@@ -81,7 +81,7 @@ public class RepeatLimitAspect {
         long durationTime = repeatLimit.durationTime();
         String message = repeatLimit.message();
         Object obj;
-        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoType.REPEAT_EXECUTE_LIMIT);
+        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoHandleType.REPEAT_EXECUTE_LIMIT);
         String lockName = lockInfoHandle.getLockName(joinPoint, repeatLimit.name(), repeatLimit.keys());
         String repeatFlagName = PREFIX_NAME + lockName;
         // durationTime=0 时不写幂等标记，GET 恒为 null；跳过幂等标识查询以省 2 次 Redis 往返，

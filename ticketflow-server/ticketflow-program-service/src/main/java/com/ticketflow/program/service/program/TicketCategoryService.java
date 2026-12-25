@@ -5,7 +5,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.TicketCategoryListDto;
 import com.ticketflow.program.entity.TicketCategory;
 import com.ticketflow.enums.BaseCode;
@@ -31,8 +31,8 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.DistributedLockConstants.GET_REMAIN_NUMBER_LOCK;
-import static com.ticketflow.core.DistributedLockConstants.GET_TICKET_CATEGORY_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.GET_REMAIN_NUMBER_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.GET_TICKET_CATEGORY_LOCK;
 
 /**
  * 票档服务核心逻辑。

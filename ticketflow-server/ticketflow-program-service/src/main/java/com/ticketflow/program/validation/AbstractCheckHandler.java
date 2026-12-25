@@ -10,7 +10,7 @@ import com.ticketflow.composite.AbstractComposite;
  * 子类实现 execute() 完成单项校验（参数/用户/频率等），
  * 由 CompositeContainer 按 tier/order 排序后顺序执行。
  *
- * 校验链：参数检查 → 用户存在性 → BloomFilter 防穿透 → 购票人权限 → 频率限制
+ * 订单创建校验链：参数检查 → 节目配置与限购 → 购票人归属
  */
 public abstract class AbstractCheckHandler extends AbstractComposite<ProgramOrderCreateDto> {
     

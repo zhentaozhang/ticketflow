@@ -1,7 +1,7 @@
 package com.ticketflow.order.messaging.inbound.kafka;
 
 import com.alibaba.fastjson.JSON;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.domain.DiscardOrder;
 import com.ticketflow.contract.domain.OrderCreateMq;
@@ -30,7 +30,7 @@ import java.util.Objects;
  *   <li>Kafka 容器的错误处理器：可重试异常在退避重试穷尽之后由这里落库留痕。</li>
  * </ul>
  * 留痕之后，资源回滚（座位退回未售、余票恢复）与状态收敛交给对账任务
- * {@code OrderTaskService#discardOrderCompensation}，本类只负责"记这一笔被丢了"。
+ * {@code OrderReconciliationService#discardOrderCompensation}，本类只负责"记这一笔被丢了"。
  */
 @Slf4j
 @Component

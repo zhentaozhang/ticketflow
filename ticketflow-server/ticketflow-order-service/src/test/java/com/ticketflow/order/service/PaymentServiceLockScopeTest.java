@@ -71,7 +71,7 @@ class PaymentServiceLockScopeTest {
     private OrderLifecycleService orderLifecycleService;
 
     @Mock
-    private RefundService orderRefundService;
+    private RefundService refundService;
 
     @Mock
     private PayClient payClient;
@@ -84,15 +84,15 @@ class PaymentServiceLockScopeTest {
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
-    private PaymentService orderPaymentService;
+    private PaymentService paymentService;
 
     /** 订单锁当前是否被持有——用来在渠道调用内部做断言。 */
     private final AtomicBoolean lockHeld = new AtomicBoolean(false);
 
     @BeforeEach
     void setUp() throws Exception {
-        orderPaymentService = new PaymentService(orderMapper, orderQueryService, orderLifecycleService,
-                orderRefundService, payClient, orderProperties, serviceLockTool, meterRegistry);
+        paymentService = new PaymentService(orderMapper, orderQueryService, orderLifecycleService,
+                refundService, payClient, orderProperties, serviceLockTool, meterRegistry);
         RLock lock = mock(RLock.class);
         lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
                 .thenReturn(lock);
@@ -117,7 +117,7 @@ class PaymentServiceLockScopeTest {
             return ApiResponse.ok(paidTradeCheck());
         });
 
-        OrderPayCheckVo vo = orderPaymentService.payCheck(payCheckDto());
+        OrderPayCheckVo vo = paymentService.payCheck(payCheckDto());
 
         assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         verify(orderLifecycleService).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
@@ -131,7 +131,7 @@ class PaymentServiceLockScopeTest {
         // 状态迁移必须持锁：锁只降冲突，正确性靠"锁内重读 + 状态机 + 条件更新"
         doAnswerLockedCheck(orderLifecycleService, lockHeld);
 
-        orderPaymentService.payCheck(payCheckDto());
+        paymentService.payCheck(payCheckDto());
 
         InOrder inOrder = inOrder(payClient, orderLifecycleService);
         inOrder.verify(payClient).tradeCheck(any(TradeCheckDto.class));
@@ -143,7 +143,7 @@ class PaymentServiceLockScopeTest {
     void terminalOrderSkipsRemoteCallAndLock() {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.REFUNDING.getCode()));
 
-        orderPaymentService.payCheck(payCheckDto());
+        paymentService.payCheck(payCheckDto());
 
         verify(payClient, never()).tradeCheck(any(TradeCheckDto.class));
         verify(serviceLockTool, never()).getLock(any(), anyString(), any());
@@ -155,7 +155,7 @@ class PaymentServiceLockScopeTest {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.PAY.getCode()));
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(paidTradeCheck()));
 
-        orderPaymentService.payCheck(payCheckDto());
+        paymentService.payCheck(payCheckDto());
 
         verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
         verify(serviceLockTool, never()).getLock(any(), anyString(), any());
@@ -166,7 +166,7 @@ class PaymentServiceLockScopeTest {
     void convergePaidOrderUpdatesNoPayInsideLock() {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.NO_PAY.getCode()));
 
-        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+        assertTrue(paymentService.convergePaidOrder(ORDER_NUMBER));
 
         verify(orderLifecycleService).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
     }
@@ -176,7 +176,7 @@ class PaymentServiceLockScopeTest {
     void convergePaidOrderIsIdempotentForPaidOrder() {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.PAY.getCode()));
 
-        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+        assertTrue(paymentService.convergePaidOrder(ORDER_NUMBER));
 
         verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
     }
@@ -185,14 +185,14 @@ class PaymentServiceLockScopeTest {
     @DisplayName("convergePaidOrder：已取消但渠道已收款时，在锁外发起退款")
     void convergePaidOrderRefundsCancelledOrderOutsideLock() {
         when(orderMapper.selectOne(any())).thenReturn(order(OrderStatus.CANCEL.getCode()));
-        when(orderRefundService.refundClosedOrder(anyString(), any(), anyString())).thenAnswer(invocation -> {
+        when(refundService.refundClosedOrder(anyString(), any(), anyString())).thenAnswer(invocation -> {
             assertFalse(lockHeld.get(), "退款是远程调用，不能在订单锁内执行");
             return true;
         });
 
-        assertTrue(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+        assertTrue(paymentService.convergePaidOrder(ORDER_NUMBER));
 
-        verify(orderRefundService).refundClosedOrder(
+        verify(refundService).refundClosedOrder(
                 String.valueOf(ORDER_NUMBER), new java.math.BigDecimal("100.00"), PayChannel.ALIPAY.getValue());
     }
 
@@ -203,7 +203,7 @@ class PaymentServiceLockScopeTest {
         when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class))).thenReturn(lock);
         when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
 
-        assertFalse(orderPaymentService.convergePaidOrder(ORDER_NUMBER));
+        assertFalse(paymentService.convergePaidOrder(ORDER_NUMBER));
         verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
     }
 
@@ -216,7 +216,7 @@ class PaymentServiceLockScopeTest {
                 .thenReturn(order(OrderStatus.PAY.getCode()));
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(paidTradeCheck()));
 
-        OrderPayCheckVo vo = orderPaymentService.payCheck(payCheckDto());
+        OrderPayCheckVo vo = paymentService.payCheck(payCheckDto());
 
         assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         verify(orderLifecycleService, never()).updateOrderRelatedData(any(), any());
@@ -231,7 +231,7 @@ class PaymentServiceLockScopeTest {
         when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class))).thenReturn(lock);
         when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
 
-        OrderPayCheckVo vo = orderPaymentService.payCheck(payCheckDto());
+        OrderPayCheckVo vo = paymentService.payCheck(payCheckDto());
 
         // 另一条流程正在改这笔订单：不重试、不报错，按数据库状态回显
         assertEquals(OrderStatus.NO_PAY.getCode(), vo.getOrderStatus(),

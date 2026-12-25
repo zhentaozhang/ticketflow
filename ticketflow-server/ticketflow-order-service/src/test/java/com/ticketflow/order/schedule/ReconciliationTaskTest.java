@@ -5,7 +5,7 @@ import com.ticketflow.api.ApiResponse;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.order.service.order.OrderTaskService;
+import com.ticketflow.order.service.order.OrderReconciliationService;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
  */
 class ReconciliationTaskTest {
 
-    private OrderTaskService orderTaskService;
+    private OrderReconciliationService orderTaskService;
     private ProgramClient programClient;
     private RedisCache redisCache;
     private MeterRegistry meterRegistry;
@@ -47,7 +47,7 @@ class ReconciliationTaskTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        orderTaskService = mock(OrderTaskService.class);
+        orderTaskService = mock(OrderReconciliationService.class);
         programClient = mock(ProgramClient.class);
         redisCache = mock(RedisCache.class);
         meterRegistry = mock(MeterRegistry.class);

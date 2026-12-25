@@ -1,6 +1,6 @@
 package com.ticketflow.program.waitingroom;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import lombok.RequiredArgsConstructor;

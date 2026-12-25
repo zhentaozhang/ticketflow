@@ -1,7 +1,7 @@
 package com.ticketflow.redisson.config;
 
-import com.ticketflow.redisson.constant.LockInfoType;
-import com.ticketflow.redisson.core.ManageLocker;
+import com.ticketflow.redisson.constant.LockInfoHandleType;
+import com.ticketflow.redisson.lock.ManageLocker;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.lockinfo.ServiceLockInfoHandle;
@@ -16,11 +16,11 @@ import org.springframework.context.annotation.Bean;
 /**
  * 分布式锁自动配置——注册 ManageLocker / ServiceLockFactory / ServiceLockAspect / ServiceLockTool。
  * <p>
- * 按 LockInfoType.SERVICE_LOCK 注册 ServiceLockInfoHandle 到 LockInfoHandleFactory
+ * 按 LockInfoHandleType.SERVICE_LOCK 注册 ServiceLockInfoHandle 到 LockInfoHandleFactory
  */
 public class ServiceLockAutoConfiguration {
 
-    @Bean(LockInfoType.SERVICE_LOCK)
+    @Bean(LockInfoHandleType.SERVICE_LOCK)
     public LockInfoHandle serviceLockInfoHandle() {
         return new ServiceLockInfoHandle();
     }

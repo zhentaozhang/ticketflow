@@ -13,9 +13,9 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * ShardingSphere 自定义复合分片：订单表分库算法（基因法）。
- * 从 orderNumber（long）中提取 user_id 基因位，决定数据落入哪个物理库，
- * 保证同一用户的订单集中在同一库中
+ * ShardingSphere 自定义复合分片：基因法分库算法。
+ * 从分片键（订单号/用户 ID/节目 ID 等）中提取基因位，决定数据落入哪个物理库，
+ * order / pay / program / user 各分片表共用同一套基因路由，保证同基因数据落在同一库
  */
 public class DatabaseGeneArithmetic implements ComplexKeysShardingAlgorithm<Long> {
     /**

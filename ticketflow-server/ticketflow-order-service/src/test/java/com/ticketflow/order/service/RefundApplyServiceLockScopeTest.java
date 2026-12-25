@@ -69,10 +69,10 @@ class RefundApplyServiceLockScopeTest {
     private PayClient payClient;
 
     @Mock
-    private PaidRefundService paidRefundSettleService;
+    private PaidRefundService paidRefundService;
 
     @Mock
-    private StateMachine orderStateMachine;
+    private StateMachine stateMachine;
 
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -104,7 +104,7 @@ class RefundApplyServiceLockScopeTest {
     @BeforeEach
     void setUp() throws Exception {
         service = new RefundApplyService(orderMapper, orderRefundApplyMapper, payClient,
-                paidRefundSettleService, orderStateMachine, transactionTemplate, idempotentExecutor,
+                paidRefundService, stateMachine, transactionTemplate, idempotentExecutor,
                 new SimpleMeterRegistry(), uidGenerator, serviceLockTool);
         RLock lock = mock(RLock.class);
         lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))
@@ -134,11 +134,11 @@ class RefundApplyServiceLockScopeTest {
             assertFalse(lockHeld.get(), "渠道查询发生时订单锁已被持有——锁内远程调用又回来了");
             return ApiResponse.ok(refundStatus(2));
         });
-        when(paidRefundSettleService.settlePaidRefund(any())).thenReturn(true);
+        when(paidRefundService.settlePaidRefund(any())).thenReturn(true);
 
         service.confirm(ORDER_NUMBER, APPLY_NO);
 
-        verify(paidRefundSettleService).settlePaidRefund(any());
+        verify(paidRefundService).settlePaidRefund(any());
     }
 
     @Test
@@ -166,7 +166,7 @@ class RefundApplyServiceLockScopeTest {
         service.confirm(ORDER_NUMBER, APPLY_NO);
 
         verify(serviceLockTool, never()).getLock(any(), anyString(), any());
-        verify(paidRefundSettleService, never()).settlePaidRefund(any());
+        verify(paidRefundService, never()).settlePaidRefund(any());
     }
 
     @Test
@@ -181,7 +181,7 @@ class RefundApplyServiceLockScopeTest {
 
         service.confirm(ORDER_NUMBER, APPLY_NO);
 
-        verify(paidRefundSettleService, never()).settlePaidRefund(any());
+        verify(paidRefundService, never()).settlePaidRefund(any());
     }
 
     @Test
@@ -189,7 +189,7 @@ class RefundApplyServiceLockScopeTest {
     void markSuccessInsideLock() {
         givenRefunding();
         when(payClient.refundStatus(any())).thenReturn(ApiResponse.ok(refundStatus(2)));
-        when(paidRefundSettleService.settlePaidRefund(any())).thenReturn(true);
+        when(paidRefundService.settlePaidRefund(any())).thenReturn(true);
         when(orderRefundApplyMapper.update(any(), any())).thenAnswer(invocation -> {
             assertEquals(true, lockHeld.get(), "申请单收尾必须在锁内");
             return 1;

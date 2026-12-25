@@ -8,7 +8,7 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.redisson.core.ConsumerTask;
+import com.ticketflow.redisson.delayqueue.ConsumerTask;
 import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.util.StringUtil;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Objects;
 
-import static com.ticketflow.constant.ProgramOrderConstant.DELAY_ORDER_CANCEL_TOPIC;
+import static com.ticketflow.constant.OrderCancelConstant.DELAY_ORDER_CANCEL_TOPIC;
 
 /**
  * 延迟队列消费者：超时未支付订单自动取消。

@@ -24,7 +24,7 @@ import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.constant.Constant;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.dto.OrderCreateCommand;
 import com.ticketflow.contract.domain.OrderCreateMq;
@@ -98,7 +98,7 @@ import static org.mockito.Mockito.*;
  * OrderService 核心订单生命周期测试：
  * 创建（doCreate/create/createByMq）、支付（pay/getPayDto）、支付检查（payCheck）、
  * 取消（cancel/initiateCancel）、状态流转（updateOrderRelatedData/checkOrderStatus）、
- * 座位缓存操作（syncProgramCache）、异步回调（alipayNotify）、
+ * 座位缓存操作（convergeProgramCache）、异步回调（alipayNotify）、
  * MQ 创建（createMq）、查询（get/selectList/simpleList/accountOrderCount/getCache）。
  *
  * 说明：
@@ -113,9 +113,9 @@ class OrderServiceTest {
     private UidGenerator uidGenerator;
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
-    private TicketUserService orderTicketUserService;
-    private TicketUserRecordService orderTicketUserRecordService;
-    private ProgramCacheReverseService orderProgramCacheReverseService;
+    private TicketUserService ticketUserService;
+    private TicketUserRecordService ticketUserRecordService;
+    private ProgramCacheReverseService programCacheReverseService;
     private RedisCache redisCache;
     private PayClient payClient;
     private UserClient userClient;
@@ -123,9 +123,9 @@ class OrderServiceTest {
     private ServiceLockTool serviceLockTool;
     private ProgramClient programClient;
     private OrderProgramMapper orderProgramMapper;
-    private ProgramSyncMapper orderProgramSyncMapper;
-    private ProgramSyncService orderProgramSyncService;
-    private RefundService orderRefundService;
+    private ProgramSyncMapper programSyncMapper;
+    private ProgramSyncService programSyncService;
+    private RefundService refundService;
     private RLock lock;
 
     private static final Long ORDER_NUMBER = 1001L;
@@ -154,9 +154,9 @@ class OrderServiceTest {
         uidGenerator = mock(UidGenerator.class);
         orderMapper = mock(OrderMapper.class);
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
-        orderTicketUserService = mock(TicketUserService.class);
-        orderTicketUserRecordService = mock(TicketUserRecordService.class);
-        orderProgramCacheReverseService = mock(ProgramCacheReverseService.class);
+        ticketUserService = mock(TicketUserService.class);
+        ticketUserRecordService = mock(TicketUserRecordService.class);
+        programCacheReverseService = mock(ProgramCacheReverseService.class);
         redisCache = mock(RedisCache.class);
         payClient = mock(PayClient.class);
         userClient = mock(UserClient.class);
@@ -166,12 +166,12 @@ class OrderServiceTest {
         serviceLockTool = mock(ServiceLockTool.class);
         programClient = mock(ProgramClient.class);
         orderProgramMapper = mock(OrderProgramMapper.class);
-        orderProgramSyncMapper = mock(ProgramSyncMapper.class);
-        orderProgramSyncService = mock(ProgramSyncService.class);
-        orderRefundService = mock(RefundService.class);
+        programSyncMapper = mock(ProgramSyncMapper.class);
+        programSyncService = mock(ProgramSyncService.class);
+        refundService = mock(RefundService.class);
         // 关闭退款默认成功（= 渠道已确认到账且本地已收尾）：退款细节由 RefundServiceTest 覆盖，
         // 本类只验证「编排是否把退款交给它、视图是否跟随结果」
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
         // createMq 用 TransactionTemplate 显式圈建单事务；单测里直接执行回调，等价于无事务语义
         TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
         when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
@@ -185,7 +185,7 @@ class OrderServiceTest {
 
         OrderQueryService orderQueryService =
                 new OrderQueryService(orderMapper, orderTicketUserMapper, userClient);
-        com.ticketflow.order.service.statemachine.StateMachine orderStateMachine =
+        com.ticketflow.order.service.statemachine.StateMachine stateMachine =
                 new com.ticketflow.order.service.statemachine.StateMachine();
         MeterRegistry meterRegistry = mock(MeterRegistry.class);
         TicketService ticketService = mock(TicketService.class);
@@ -193,14 +193,14 @@ class OrderServiceTest {
                 uidGenerator,
                 orderMapper,
                 orderTicketUserMapper,
-                orderTicketUserRecordService,
-                orderProgramCacheReverseService,
-                orderProgramSyncMapper,
-                orderProgramSyncService,
+                ticketUserRecordService,
+                programCacheReverseService,
+                programSyncMapper,
+                programSyncService,
                 ticketService,
                 redisCache,
                 orderQueryService,
-                orderStateMachine,
+                stateMachine,
                 // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败。
                 // 两种派发语义在测试里都退化为直接执行——测试关心的是"有没有被派发"，
                 // 池满时的差异（guaranteed 同步 / best-effort 丢弃）由 AsyncAfterCommitDispatcher 自己保证。
@@ -218,17 +218,17 @@ class OrderServiceTest {
         OrderCreateService orderCreateService = new OrderCreateService(
                 uidGenerator,
                 orderMapper,
-                orderTicketUserService,
-                orderTicketUserRecordService,
+                ticketUserService,
+                ticketUserRecordService,
                 orderProgramMapper,
                 programClient,
                 redisCache,
                 transactionTemplate);
-        PaymentService orderPaymentService = new PaymentService(
+        PaymentService paymentService = new PaymentService(
                 orderMapper,
                 orderQueryService,
                 orderLifecycleServiceMock,
-                orderRefundService,
+                refundService,
                 payClient,
                 orderProperties,
                 serviceLockTool,
@@ -236,9 +236,9 @@ class OrderServiceTest {
         orderService = new OrderService(
                 orderQueryService,
                 orderCreateService,
-                orderPaymentService,
+                paymentService,
                 orderLifecycleService,
-                orderProgramCacheReverseService,
+                programCacheReverseService,
                 redisCache);
     }
 
@@ -255,7 +255,7 @@ class OrderServiceTest {
         domain.setProgramTitle("节目");
         domain.setProgramPlace("场馆");
         domain.setOrderPrice(new BigDecimal("100.00"));
-        domain.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+        domain.setOrderVersion(OrderVersion.V2_VERSION.getValue());
         OrderTicketUserCreateDto ticketUserCreateDto = new OrderTicketUserCreateDto();
         ticketUserCreateDto.setSeatId(SEAT_ID);
         ticketUserCreateDto.setTicketCategoryId(TICKET_CATEGORY_ID);
@@ -287,12 +287,12 @@ class OrderServiceTest {
         assertEquals("电子票", orderCaptor.getValue().getDistributionMode());
 
         ArgumentCaptor<List<OrderTicketUser>> ticketUserCaptor = ArgumentCaptor.forClass(List.class);
-        verify(orderTicketUserService).saveBatch(ticketUserCaptor.capture());
+        verify(ticketUserService).saveBatch(ticketUserCaptor.capture());
         assertEquals(1, ticketUserCaptor.getValue().size());
         assertEquals(SEAT_ID, ticketUserCaptor.getValue().get(0).getSeatId());
 
         ArgumentCaptor<List<OrderTicketUserRecord>> recordCaptor = ArgumentCaptor.forClass(List.class);
-        verify(orderTicketUserRecordService).saveBatch(recordCaptor.capture());
+        verify(ticketUserRecordService).saveBatch(recordCaptor.capture());
         assertEquals(1, recordCaptor.getValue().size());
         assertEquals(RecordType.REDUCE.getCode(), recordCaptor.getValue().get(0).getRecordTypeCode());
         assertEquals(IDENTIFIER_ID, recordCaptor.getValue().get(0).getIdentifierId());
@@ -328,7 +328,7 @@ class OrderServiceTest {
         order.setIdentifierId(IDENTIFIER_ID);
         order.setOrderPrice(new BigDecimal("100.00"));
         order.setOrderStatus(orderStatus);
-        order.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+        order.setOrderVersion(OrderVersion.V2_VERSION.getValue());
         return order;
     }
 
@@ -480,7 +480,7 @@ class OrderServiceTest {
             TicketFlowFrameException e = assertThrows(TicketFlowFrameException.class,
                     () -> orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode())));
             assertEquals(BaseCode.ORDER_NOT_EXIST.getCode(), e.getCode());
-            verify(orderRefundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+            verify(refundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
         } finally {
             BaseParameterHolder.removeParameter(Constant.USER_ID);
         }
@@ -498,14 +498,14 @@ class OrderServiceTest {
     void payCheck取消订单且退款成功时视图置为退款状态() {
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(buildOrder(OrderStatus.CANCEL.getCode()));
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(paidTradeCheckVo()));
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
 
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
 
         // 退款细节（幂等键、到账确认、本地收尾）在 RefundService 内，这里只验证编排与视图
         assertEquals(OrderStatus.REFUND.getCode(), vo.getOrderStatus());
         assertNotNull(vo.getRefundOrderTime());
-        verify(orderRefundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
+        verify(refundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
                 PayChannel.ALIPAY.getValue());
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
     }
@@ -515,13 +515,13 @@ class OrderServiceTest {
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(buildOrder(OrderStatus.CANCEL.getCode()));
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(paidTradeCheckVo()));
         // 钱可能已经退出去了，也可能没有：视图必须保持已取消，让下一次轮询继续尝试
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(false);
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(false);
 
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
 
         assertEquals(OrderStatus.CANCEL.getCode(), vo.getOrderStatus());
         assertNull(vo.getRefundOrderTime());
-        verify(orderRefundService).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
     }
 
     @Test
@@ -536,7 +536,7 @@ class OrderServiceTest {
 
         // 抢票场景里绝大多数被取消的订单都没付过钱，不能“盲退”
         assertEquals(OrderStatus.CANCEL.getCode(), vo.getOrderStatus());
-        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
     }
 
@@ -642,7 +642,7 @@ class OrderServiceTest {
         // 并发仲裁不算失败：视图按数据库真实状态回显，且不能凭空捏造支付时间
         assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         assertEquals(new Date(1700000000000L), vo.getPayOrderTime());
-        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
     }
 
     @Test
@@ -657,7 +657,7 @@ class OrderServiceTest {
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
 
         // 钱到了、票没给：按支付回调同一套收尾逻辑立刻退款，不必等对账任务
-        verify(orderRefundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
+        verify(refundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
                 PayChannel.ALIPAY.getValue());
         assertEquals(OrderStatus.CANCEL.getCode(), vo.getOrderStatus());
     }
@@ -677,7 +677,7 @@ class OrderServiceTest {
     }
 
     private void stubUpdateOrderRelatedDataCommon(Integer orderStatus) {
-        stubUpdateOrderRelatedDataCommon(orderStatus, ProgramOrderVersion.V2_VERSION.getValue());
+        stubUpdateOrderRelatedDataCommon(orderStatus, OrderVersion.V2_VERSION.getValue());
     }
 
     private void stubUpdateOrderRelatedDataCommon(Integer orderStatus, Integer orderVersion) {
@@ -741,7 +741,7 @@ class OrderServiceTest {
 
     @Test
     void updateOrderRelatedData取消时写入增加记录并扣减账户订单数() {
-        stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), ProgramOrderVersion.V1_VERSION.getValue());
+        stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), OrderVersion.V1_VERSION.getValue());
         orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.CANCEL);
 
         ArgumentCaptor<Order> updateOrderCaptor = ArgumentCaptor.forClass(Order.class);
@@ -750,7 +750,7 @@ class OrderServiceTest {
         assertNotNull(updateOrderCaptor.getValue().getCancelOrderTime());
 
         ArgumentCaptor<List<OrderTicketUserRecord>> recordCaptor = ArgumentCaptor.forClass(List.class);
-        verify(orderTicketUserRecordService).saveBatch(recordCaptor.capture());
+        verify(ticketUserRecordService).saveBatch(recordCaptor.capture());
         OrderTicketUserRecord record = recordCaptor.getValue().get(0);
         assertEquals(RecordType.INCREASE.getCode(), record.getRecordTypeCode());
         assertEquals(IDENTIFIER_ID, record.getIdentifierId());
@@ -758,13 +758,13 @@ class OrderServiceTest {
 
         // 限购计数回退与座位/余票收敛都交给了 ProgramCacheReverseService（细节见其单测），
         // 这里只验证「编排在取消分支把两件事都交出去了、并且没绕过去直接调节目服务」
-        verify(orderProgramCacheReverseService).safeRollbackAccountOrderCount(USER_ID, PROGRAM_ID, 1);
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+        verify(programCacheReverseService).safeRollbackAccountOrderCount(USER_ID, PROGRAM_ID, 1);
+        verify(programCacheReverseService).convergeProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(OrderStatus.CANCEL), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
         // V1 也走 outbox：延迟消息只有一次机会，失败会让节目 DB 永久停在旧状态
-        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
-        verify(orderProgramSyncService).flushAfterCommit(any());
+        verify(programSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
+        verify(programSyncService).flushAfterCommit(any());
     }
 
     @Test
@@ -779,14 +779,14 @@ class OrderServiceTest {
         assertNotNull(updateOrderCaptor.getValue().getPayOrderTime());
 
         ArgumentCaptor<List<OrderTicketUserRecord>> recordCaptor = ArgumentCaptor.forClass(List.class);
-        verify(orderTicketUserRecordService).saveBatch(recordCaptor.capture());
+        verify(ticketUserRecordService).saveBatch(recordCaptor.capture());
         assertEquals(RecordType.CHANGE_STATUS.getCode(), recordCaptor.getValue().get(0).getRecordTypeCode());
 
         verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
 
         // 入队在事务内：状态 CAS 与"留下待同步记录"要么同时成立，要么都不成立
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
-        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
+        verify(programSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
         ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);
         assertEquals(PROGRAM_ID, enqueuedPayload.getProgramId());
         assertEquals(ORDER_NUMBER, enqueuedPayload.getOrderNumber());
@@ -796,9 +796,9 @@ class OrderServiceTest {
 
         // 真正的 Feign 收敛交给提交后的 outbox 执行端，OrderService 不直接调节目服务
         ArgumentCaptor<ProgramSyncPayload> flushCaptor = ArgumentCaptor.forClass(ProgramSyncPayload.class);
-        verify(orderProgramSyncService).flushAfterCommit(flushCaptor.capture());
+        verify(programSyncService).flushAfterCommit(flushCaptor.capture());
         assertEquals(ORDER_NUMBER, flushCaptor.getValue().getOrderNumber());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+        verify(programCacheReverseService).convergeProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
@@ -807,30 +807,30 @@ class OrderServiceTest {
     void updateOrderRelatedData支付时节目数据同步抛异常不影响已提交状态() {
         stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode());
         // 事务已提交后的同步失败：不能回滚订单，也不能把异常抛给调用方（否则支付回调会以为失败并重试）
-        doThrow(new RuntimeException("节目服务异常")).when(orderProgramSyncService).flushAfterCommit(any());
+        doThrow(new RuntimeException("节目服务异常")).when(programSyncService).flushAfterCommit(any());
 
         assertDoesNotThrow(() -> orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY));
 
         ArgumentCaptor<Order> updateOrderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(orderMapper).update(updateOrderCaptor.capture(), any(Wrapper.class));
         assertEquals(OrderStatus.PAY.getCode(), updateOrderCaptor.getValue().getOrderStatus());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+        verify(programCacheReverseService).convergeProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
 
     @Test
     void updateOrderRelatedDataV1支付时同样登记outbox() {
-        stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), ProgramOrderVersion.V1_VERSION.getValue());
+        stubUpdateOrderRelatedDataCommon(OrderStatus.NO_PAY.getCode(), OrderVersion.V1_VERSION.getValue());
 
         orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
 
         // V1 与 V2 共用 outbox：DB 收敛不依赖一次性延迟消息
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
-        verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
+        verify(programSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
         ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);
         assertEquals(SellStatus.SOLD.getCode(), enqueuedPayload.getSellStatus());
-        verify(orderProgramSyncService).flushAfterCommit(any());
-        verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
+        verify(programSyncService).flushAfterCommit(any());
+        verify(programCacheReverseService).convergeProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(OrderStatus.PAY), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
     }
@@ -846,13 +846,13 @@ class OrderServiceTest {
             orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.CANCEL);
             // 同步器激活：Lua 脚本不应立即执行，而是注册到 afterCommit 回调（事务提交后）
             verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
-            verify(orderProgramCacheReverseService, never()).syncProgramCache(any(), any(), anyMap(),
+            verify(programCacheReverseService, never()).convergeProgramCache(any(), any(), anyMap(),
                     any(), any(), any(), anyList());
-            verify(orderProgramCacheReverseService, never()).safeRollbackAccountOrderCount(any(), any(), anyInt());
+            verify(programCacheReverseService, never()).safeRollbackAccountOrderCount(any(), any(), anyInt());
             // 节目数据同步也只在事务提交后才推进，不能在状态还没落库时就去推 DB
-            verify(orderProgramSyncService, never()).flushAfterCommit(any());
+            verify(programSyncService, never()).flushAfterCommit(any());
             // 但入队必须在事务内完成，否则提交后崩溃会丢掉同步任务
-            verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
+            verify(programSyncMapper).enqueue(eq(ORDER_NUMBER), any(), anyString());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -947,8 +947,8 @@ class OrderServiceTest {
         assertTrue(Objects.equals(statusInDb.get(), OrderStatus.PAY.getCode())
                 || Objects.equals(statusInDb.get(), OrderStatus.CANCEL.getCode()));
         // 资源动作（座位收敛/回补）只能执行一次 —— 输家不能碰资源
-        verify(orderProgramCacheReverseService, times(1))
-                .syncProgramCache(any(), any(), anyMap(), any(), any(), any(), anyList());
+        verify(programCacheReverseService, times(1))
+                .convergeProgramCache(any(), any(), anyMap(), any(), any(), any(), anyList());
     }
 
     private Object runTransition(CountDownLatch start, OrderStatus target) throws Exception {
@@ -1037,7 +1037,7 @@ class OrderServiceTest {
     @Test
     void initiateCancel未支付订单走真实取消链路() {
         Order order = buildOrder(OrderStatus.NO_PAY.getCode());
-        order.setOrderVersion(ProgramOrderVersion.V1_VERSION.getValue());
+        order.setOrderVersion(OrderVersion.V1_VERSION.getValue());
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(order);
         when(orderTicketUserMapper.selectList(any(Wrapper.class))).thenReturn(buildOrderTicketUserList());
         when(uidGenerator.getUid()).thenReturn(9L);
@@ -1074,7 +1074,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(null));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
     }
 
     @Test
@@ -1117,13 +1117,13 @@ class OrderServiceTest {
         NotifyVo notifyVo = new NotifyVo();
         notifyVo.setPayResult(ALIPAY_NOTIFY_SUCCESS_RESULT);
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(notifyVo));
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
 
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
 
         assertEquals(ALIPAY_NOTIFY_SUCCESS_RESULT, result);
         // 退款细节（幂等键、到账确认、本地收尾）在 RefundService 内，这里只验证回调把结果如实映射成应答
-        verify(orderRefundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
+        verify(refundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
                 PayChannel.ALIPAY.getValue());
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
     }
@@ -1134,13 +1134,13 @@ class OrderServiceTest {
         NotifyVo notifyVo = new NotifyVo();
         notifyVo.setPayResult(ALIPAY_NOTIFY_SUCCESS_RESULT);
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.ok(notifyVo));
-        when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(false);
+        when(refundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(false);
 
         // 钱可能已退、本地没落：必须应答 failure，让支付宝按重试阶梯再来（同一 refundRequestId 不会二次退款）
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
 
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderRefundService).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
     }
 
@@ -1150,7 +1150,7 @@ class OrderServiceTest {
         when(payClient.notify(any(NotifyDto.class))).thenReturn(ApiResponse.error(10000, "验签失败"));
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
         assertEquals(ALIPAY_NOTIFY_FAILURE_RESULT, result);
-        verify(orderRefundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
+        verify(refundService, never()).refundClosedOrder(anyString(), any(BigDecimal.class), anyString());
     }
 
     @Test
@@ -1205,7 +1205,7 @@ class OrderServiceTest {
         orderCreateMq.setProgramId(PROGRAM_ID);
         orderCreateMq.setUserId(USER_ID);
         orderCreateMq.setOrderPrice(new BigDecimal("100.00"));
-        orderCreateMq.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+        orderCreateMq.setOrderVersion(OrderVersion.V2_VERSION.getValue());
         OrderTicketUserCreateDto ticketUserCreateDto = new OrderTicketUserCreateDto();
         ticketUserCreateDto.setSeatId(SEAT_ID);
         ticketUserCreateDto.setTicketCategoryId(TICKET_CATEGORY_ID);
@@ -1243,7 +1243,7 @@ class OrderServiceTest {
         verify(programClient).operateProgramData(captor.capture());
         assertEquals(SellStatus.NO_SOLD.getCode(), captor.getValue().getSellStatus());
         assertEquals(List.of(SEAT_ID), captor.getValue().getSeatIdList());
-        assertEquals(ProgramOrderVersion.V2_VERSION.getValue(), captor.getValue().getOrderVersion());
+        assertEquals(OrderVersion.V2_VERSION.getValue(), captor.getValue().getOrderVersion());
         assertEquals(TICKET_CATEGORY_ID, captor.getValue().getTicketCategoryCountDtoList().get(0).getTicketCategoryId());
     }
 

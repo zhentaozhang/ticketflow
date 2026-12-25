@@ -124,7 +124,7 @@ public class SingleFlight {
                     // 超时后必须明确失败，不能降级为「follower 自己执行 loader」：
                     // leader 一慢，所有 follower 同时转成 leader，一次击穿直接变成 N 次回源 ——
                     // 恰恰是本类存在的目的的反面。超时由调用方决定是否重试
-                    // （RedisCacheImpl 的回源路径已经有降级处理）。
+                    // （RedisCacheClient 的回源路径已经有降级处理）。
                     result = future.get(DEFAULT_FOLLOWER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 }
                 return (T) result;

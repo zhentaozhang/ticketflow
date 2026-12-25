@@ -25,7 +25,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
-import static com.ticketflow.core.DistributedLockConstants.PAY_BILL_RECONCILE_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.PAY_BILL_RECONCILE_TASK_LOCK;
 
 /**
  * 未支付账单主动查单任务：补上「回调丢了、账单永远停在未支付」这个口子。

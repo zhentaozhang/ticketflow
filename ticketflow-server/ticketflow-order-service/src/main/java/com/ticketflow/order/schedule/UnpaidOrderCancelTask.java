@@ -1,7 +1,7 @@
 package com.ticketflow.order.schedule;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.constant.ProgramOrderConstant;
+import com.ticketflow.constant.OrderCancelConstant;
 import com.ticketflow.contract.client.PayClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.order.dto.OrderCancelDto;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Objects;
 
-import static com.ticketflow.core.DistributedLockConstants.UNPAID_ORDER_CANCEL_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.UNPAID_ORDER_CANCEL_TASK_LOCK;
 
 /**
  * 超时未支付订单定时兜底关单任务（双轨制保障）。
@@ -44,7 +44,7 @@ import static com.ticketflow.core.DistributedLockConstants.UNPAID_ORDER_CANCEL_T
  * 定时（每 5 分钟）扫描创建时间超过超时窗口仍处于 NO_PAY 状态的订单，
  * 逐笔调用带分布式锁与 CAS 乐观锁保护的 {@link OrderService#cancel} 安全释放库存与座位。
  * <p>
- * 超时窗口由 {@link ProgramOrderConstant#DELAY_ORDER_CANCEL_TIME} 派生，
+ * 超时窗口由 {@link OrderCancelConstant#DELAY_ORDER_CANCEL_TIME} 派生，
  * 确保兜底任务与延迟队列使用同一失效口径，不引入第二套超时定义。
  */
 @Slf4j
@@ -53,7 +53,7 @@ import static com.ticketflow.core.DistributedLockConstants.UNPAID_ORDER_CANCEL_T
 public class UnpaidOrderCancelTask {
 
     /**
-     * 延迟队列的订单失效时长（分钟），默认 2，与 {@link ProgramOrderConstant#DELAY_ORDER_CANCEL_TIME} 一致。
+     * 延迟队列的订单失效时长（分钟），默认 2，与 {@link OrderCancelConstant#DELAY_ORDER_CANCEL_TIME} 一致。
      * <p>
      * 做成可配置是为了压测：每单落库后固定 2 分钟就会生成一条"取消"任务，250 rps 时
      * 取消流水线与建单抢同一批数据库连接（实测 4085 次连接池超时全部来自取消消费者）。
@@ -61,15 +61,15 @@ public class UnpaidOrderCancelTask {
      * <b>必须与 program 侧的 ticketflow.order.cancel-delay-minutes 同值</b>，否则两条轨道窗口错位。
      */
     @Value("${ticketflow.order.cancel-delay-minutes:2}")
-    private int cancelDelayMinutes = (int) (ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME_UNIT
-            .toMinutes(ProgramOrderConstant.DELAY_ORDER_CANCEL_TIME));
+    private int cancelDelayMinutes = (int) (OrderCancelConstant.DELAY_ORDER_CANCEL_TIME_UNIT
+            .toMinutes(OrderCancelConstant.DELAY_ORDER_CANCEL_TIME));
 
     /**
      * 判定为超时未支付的窗口（分钟）= 延迟队列失效时长 + 兜底容差。
      * 兜底任务必须晚于延迟队列介入，避免同一时刻重复关单。
      */
     int timeoutMinutes() {
-        return cancelDelayMinutes + ProgramOrderConstant.ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES;
+        return cancelDelayMinutes + OrderCancelConstant.ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES;
     }
 
     private static final String[] LOCK_KEYS = {"all"};

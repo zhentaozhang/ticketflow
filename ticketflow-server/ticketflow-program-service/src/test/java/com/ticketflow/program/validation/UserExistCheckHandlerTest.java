@@ -2,7 +2,7 @@ package com.ticketflow.program.validation;
 
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.TicketUserListDto;

@@ -45,11 +45,11 @@ class RefundSettleServiceTest {
 
     private static final Long ORDER_NUMBER = 10001L;
 
-    private RefundSettleService orderRefundSettleService;
+    private RefundSettleService refundSettleService;
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
     private TicketService ticketService;
-    private StateMachine orderStateMachine;
+    private StateMachine stateMachine;
     private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
@@ -58,9 +58,9 @@ class RefundSettleServiceTest {
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
         ticketService = mock(TicketService.class);
         meterRegistry = new SimpleMeterRegistry();
-        orderStateMachine = new StateMachine();
-        orderRefundSettleService = new RefundSettleService(
-                orderMapper, orderTicketUserMapper, ticketService, orderStateMachine, meterRegistry);
+        stateMachine = new StateMachine();
+        refundSettleService = new RefundSettleService(
+                orderMapper, orderTicketUserMapper, ticketService, stateMachine, meterRegistry);
     }
 
     @Test
@@ -68,7 +68,7 @@ class RefundSettleServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenReturn(1);
         when(orderTicketUserMapper.update(any(OrderTicketUser.class), any(Wrapper.class))).thenReturn(3);
 
-        assertTrue(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertTrue(refundSettleService.settleRefund(ORDER_NUMBER));
 
         // 主表：已退单 + 退款时间 + 对账已处理，且必须是带条件的更新
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
@@ -97,7 +97,7 @@ class RefundSettleServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenReturn(0);
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(buildOrder(OrderStatus.REFUND.getCode()));
 
-        assertTrue(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertTrue(refundSettleService.settleRefund(ORDER_NUMBER));
 
         // 幂等命中不需要再动子表（上一次已经写过了）
         verify(orderTicketUserMapper, never()).update(any(OrderTicketUser.class), any(Wrapper.class));
@@ -111,7 +111,7 @@ class RefundSettleServiceTest {
         when(orderMapper.selectOne(any(Wrapper.class))).thenReturn(buildOrder(OrderStatus.CANCEL.getCode()));
 
         // 钱已退但本地既没推进也不是已退单：必须报失败让渠道/对账下一轮再来，不能静默吞掉
-        assertFalse(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertFalse(refundSettleService.settleRefund(ORDER_NUMBER));
         verify(orderTicketUserMapper, never()).update(any(OrderTicketUser.class), any(Wrapper.class));
         assertEquals(1.0, settleCounter(Metrics.RESULT_ERROR));
     }
@@ -121,7 +121,7 @@ class RefundSettleServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenReturn(0);
         when(orderMapper.selectOne(any(Wrapper.class))).thenThrow(new RuntimeException("db down"));
 
-        assertFalse(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertFalse(refundSettleService.settleRefund(ORDER_NUMBER));
         assertEquals(1.0, settleCounter(Metrics.RESULT_ERROR));
     }
 
@@ -131,7 +131,7 @@ class RefundSettleServiceTest {
         when(orderTicketUserMapper.update(any(OrderTicketUser.class), any(Wrapper.class))).thenReturn(0);
 
         // 主表已推进、钱已退：不能因为子表 0 行就抛异常回滚掉主表状态
-        assertTrue(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertTrue(refundSettleService.settleRefund(ORDER_NUMBER));
         assertEquals(1.0, settleCounter(Metrics.RESULT_SUCCESS));
     }
 
@@ -156,7 +156,7 @@ class RefundSettleServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenReturn(1);
         when(orderTicketUserMapper.update(any(OrderTicketUser.class), any(Wrapper.class))).thenReturn(1);
 
-        assertTrue(orderRefundSettleService.settleRefund(ORDER_NUMBER));
+        assertTrue(refundSettleService.settleRefund(ORDER_NUMBER));
 
         verify(ticketService).voidTicketsByOrderNumbers(java.util.List.of(ORDER_NUMBER));
     }

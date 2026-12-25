@@ -1,6 +1,6 @@
 package com.ticketflow.program.service;
 
-import com.ticketflow.redis.RedisCacheImpl;
+import com.ticketflow.redis.RedisCacheClient;
 import com.ticketflow.security.AdmissionPassSigner;
 import com.ticketflow.program.vo.WaitingRoomVo;
 import com.ticketflow.program.waitingroom.WaitingRoomService;
@@ -55,7 +55,7 @@ class WaitingRoomFlowIT {
     void setUp() {
         redisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
         signer = new AdmissionPassSigner("v1", "it-secret");
-        RedisCacheImpl redisCache = new RedisCacheImpl(redisTemplate);
+        RedisCacheClient redisCache = new RedisCacheClient(redisTemplate);
         service = new WaitingRoomService(redisCache, signer);
         ReflectionTestUtils.setField(service, "waitingRoomEnabled", true);
         ReflectionTestUtils.setField(service, "directPassMaxInFlight", 0L);

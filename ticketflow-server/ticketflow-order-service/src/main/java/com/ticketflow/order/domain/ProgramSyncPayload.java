@@ -48,7 +48,7 @@ public class ProgramSyncPayload {
      */
     private Integer orderStatus;
 
-    /** 创建订单时的版本（ProgramOrderVersion） */
+    /** 创建订单时的版本（OrderVersion） */
     private Integer orderVersion;
 
     /** 票档维度的座位数量（节目服务据此扣减/归还余量） */

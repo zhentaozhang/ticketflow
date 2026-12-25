@@ -1,6 +1,6 @@
 package com.ticketflow.redisson.util;
 
-import com.ticketflow.redisson.constant.LockInfoType;
+import com.ticketflow.redisson.constant.LockInfoHandleType;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.lock.LockType;
@@ -40,7 +40,7 @@ public class ServiceLockTool {
      * @param keys     锁的标识
      */
     public RLock getLock(LockType lockType, String name, String[] keys) {
-        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoType.SERVICE_LOCK);
+        LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoHandleType.SERVICE_LOCK);
         String lockName = lockInfoHandle.buildLockName(name, keys);
         ServiceLocker lock = serviceLockFactory.getLock(lockType);
         return lock.getLock(lockName);

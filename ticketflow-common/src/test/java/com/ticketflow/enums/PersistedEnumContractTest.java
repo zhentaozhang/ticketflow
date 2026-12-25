@@ -34,7 +34,7 @@ class PersistedEnumContractTest {
     /**
      * 所有会落库的状态枚举的码值，按枚举名分组。
      * <p>
-     * 只放真正落库的枚举：{@code VerifyCaptcha}/{@code ProgramOrderVersion} 这类
+     * 只放真正落库的枚举：{@code VerifyCaptcha}/{@code OrderVersion} 这类
      * 只用于内存判断或字符串标识，不受这几条约束。
      */
     private static Map<String, List<Integer>> persistedEnumCodes() {
@@ -122,7 +122,7 @@ class PersistedEnumContractTest {
     @Test
     @DisplayName("RecordType 的排序序关系保持 reduce < changeStatus < increase")
     void recordTypeKeepsOrderingAfterRenumber() {
-        // OrderTaskService 用 Comparator.comparingInt(RecordType.getCodeByValue(...)) 排补偿顺序。
+        // OrderReconciliationService 用 Comparator.comparingInt(RecordType.getCodeByValue(...)) 排补偿顺序。
         // 码值 1/2/3 的相对大小必须保持 reduce < changeStatus < increase，否则补偿会被按错误顺序重放。
         int reduce = RecordType.REDUCE.getCode();
         int changeStatus = RecordType.CHANGE_STATUS.getCode();

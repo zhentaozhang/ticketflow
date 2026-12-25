@@ -1,6 +1,6 @@
 package com.ticketflow.program.schedule;
 
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.ticketflow.core.DistributedLockConstants.ES_INDEX_RETRY_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.ES_INDEX_RETRY_TASK_LOCK;
 
 /**
  * 节目 ES 索引失败补偿任务。
@@ -40,7 +40,7 @@ public class SearchIndexRetryTask {
 
     private static final String[] LOCK_KEYS = {"all"};
 
-    private final SearchIndexService programSearchIndexService;
+    private final SearchIndexService searchIndexService;
     private final RedisCache redisCache;
     private final ServiceLockTool serviceLockTool;
     private final MeterRegistry meterRegistry;
@@ -94,7 +94,7 @@ public class SearchIndexRetryTask {
                 failed++;
                 continue;
             }
-            if (programSearchIndexService.indexProgram(programId)) {
+            if (searchIndexService.indexProgram(programId)) {
                 success++;
                 BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_RETRY_TOTAL,
                         Metrics.RESULT, Metrics.RESULT_SUCCESS);

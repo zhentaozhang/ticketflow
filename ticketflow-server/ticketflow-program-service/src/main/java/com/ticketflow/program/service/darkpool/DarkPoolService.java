@@ -6,7 +6,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.ticketflow.program.cache.local.LocalCacheSeatTopology;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
 import com.ticketflow.redis.RedisCache;

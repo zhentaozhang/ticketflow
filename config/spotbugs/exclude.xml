@@ -25,15 +25,15 @@
       反而变浅。因此这一族统一豁免 EI_EXPOSE_REP2。
     -->
     <Match>
-        <Class name="com.ticketflow.redisson.context.DelayQueueBasePart"/>
+        <Class name="com.ticketflow.redisson.delayqueue.DelayQueueBasePart"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="com.ticketflow.redisson.context.DelayQueueContext"/>
+        <Class name="com.ticketflow.redisson.delayqueue.DelayQueueContext"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="com.ticketflow.redisson.event.DelayQueueInitHandler"/>
+        <Class name="com.ticketflow.redisson.delayqueue.DelayQueueInitHandler"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
@@ -53,7 +53,7 @@
       构造器注入容器单例在这里是唯一正确写法，EI_EXPOSE_REP2 恒为误报。
     -->
     <Match>
-        <Class name="com.ticketflow.captcha.service.CaptchaCacheServiceRedisImpl"/>
+        <Class name="com.ticketflow.captcha.service.CaptchaCacheServiceRedis"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
@@ -98,7 +98,7 @@
       全部摊到构造器上，换不来隔离。EI_EXPOSE_REP2 恒为误报。
     -->
     <Match>
-        <Class name="com.ticketflow.redisson.core.DelayConsumerQueue"/>
+        <Class name="com.ticketflow.redisson.delayqueue.DelayConsumerQueue"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
@@ -126,7 +126,7 @@
       注册表由 Spring 容器管理、没有拷贝语义，不属于调用方数据泄漏。
     -->
     <Match>
-        <Class name="com.ticketflow.base.ThreadPoolFactory"/>
+        <Class name="com.ticketflow.threadpool.ThreadPoolFactory"/>
         <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
     </Match>
     <!-- 指标绑定器持有容器唯一的 MeterRegistry，无拷贝语义。 -->

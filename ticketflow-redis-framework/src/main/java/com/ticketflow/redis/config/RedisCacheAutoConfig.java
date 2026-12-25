@@ -1,7 +1,7 @@
 package com.ticketflow.redis.config;
 
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.redis.RedisCacheImpl;
+import com.ticketflow.redis.RedisCacheClient;
 import com.ticketflow.redis.session.UserSessionStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Redis缓存自动配置。将RedisCacheImpl注册为Spring Bean，提供统一缓存操作入口。
+ * Redis 缓存自动配置。将 RedisCacheClient 注册为 Spring Bean，提供统一缓存操作入口。
  */
 @Slf4j
 public class RedisCacheAutoConfig {
@@ -31,8 +31,8 @@ public class RedisCacheAutoConfig {
     private static final Set<String> PLACEHOLDER_SECRETS = Set.of("REPLACE_ME", "CHANGE_ME", "TODO", "PLACEHOLDER");
 
     @Bean
-    public RedisCacheImpl redisCache(@Qualifier("redisToolStringRedisTemplate") StringRedisTemplate stringRedisTemplate){
-        return new RedisCacheImpl(stringRedisTemplate);
+    public RedisCacheClient redisCache(@Qualifier("redisToolStringRedisTemplate") StringRedisTemplate stringRedisTemplate){
+        return new RedisCacheClient(stringRedisTemplate);
     }
 
     /**

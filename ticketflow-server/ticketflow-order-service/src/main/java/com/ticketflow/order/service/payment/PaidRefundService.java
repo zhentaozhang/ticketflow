@@ -48,11 +48,11 @@ public class PaidRefundService {
 
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
-    private final ProgramCacheReverseService orderProgramCacheReverseService;
-    private final ProgramSyncMapper orderProgramSyncMapper;
-    private final ProgramSyncService orderProgramSyncService;
+    private final ProgramCacheReverseService programCacheReverseService;
+    private final ProgramSyncMapper programSyncMapper;
+    private final ProgramSyncService programSyncService;
     private final TicketService ticketService;
-    private final StateMachine orderStateMachine;
+    private final StateMachine stateMachine;
     private final MeterRegistry meterRegistry;
 
     /**
@@ -63,7 +63,7 @@ public class PaidRefundService {
         // 状态机是"非法迁移"的唯一答案来源：这里先断言再 CAS。
         // 必须先断言，不能只靠 SQL 的 eq(order_status=REFUNDING) 兜底——
         // 否则状态机表里 REFUNDING→REFUND 的边形同虚设，加新边不会生效、改错也不会失败。
-        orderStateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.REFUND.getCode());
+        stateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.REFUND.getCode());
         Date now = DateUtils.now();
         int rows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getOrderNumber, order.getOrderNumber())
@@ -105,17 +105,17 @@ public class PaidRefundService {
         // 反向 Lua 需要靠 orderStatus 区分迁移路径。
         payload.setOrderStatus(OrderStatus.REFUND.getCode());
         String payloadJson = JSON.toJSONString(payload);
-        orderProgramSyncMapper.enqueue(order.getOrderNumber(), now, payloadJson);
+        programSyncMapper.enqueue(order.getOrderNumber(), now, payloadJson);
 
         Runnable afterCommit = () -> {
             try {
-                orderProgramCacheReverseService.safeRollbackAccountOrderCount(
+                programCacheReverseService.safeRollbackAccountOrderCount(
                         order.getUserId(), order.getProgramId(), ticketUsers.size());
-                orderProgramCacheReverseService.syncProgramCache(
+                programCacheReverseService.convergeProgramCache(
                         order.getProgramId(), order.getOrderNumber(), seatMap, OrderStatus.REFUND,
                         order.getIdentifierId(),
                         order.getUserId(), seatUserList);
-                orderProgramSyncService.flushAfterCommit(payload);
+                programSyncService.flushAfterCommit(payload);
             } catch (Exception e) {
                 log.error("退票后座位/限购收敛失败，交由 outbox 与对账重试 orderNumber : {}",
                         order.getOrderNumber(), e);

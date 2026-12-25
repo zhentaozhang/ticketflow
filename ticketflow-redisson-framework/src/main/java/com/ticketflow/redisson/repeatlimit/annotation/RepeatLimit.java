@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * 防重复执行注解——基于 Redisson 分布式锁实现幂等。
  * <p>
- * 在指定 time 内，相同的 name+keys 只会执行一次，
+ * 在指定 durationTime 内，相同的 name+keys 只会执行一次，
  * 后续请求直接抛出异常或返回
  * <p>
  * 支持类级声明：类注解作为默认配置，方法级注解优先覆盖（同 @Transactional 语义）。
@@ -47,7 +47,7 @@ public @interface RepeatLimit {
     long durationTime() default 0L;
 
     /**
-     * 当消息执行已经出发防重复执行的限制时，提示信息
+     * 当请求触发防重复执行限制时的提示信息
      *
      */
     String message() default "提交频繁，请稍后重试";

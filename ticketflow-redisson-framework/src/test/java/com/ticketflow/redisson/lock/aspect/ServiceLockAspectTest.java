@@ -6,7 +6,7 @@ import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.lock.ServiceLocker;
 import com.ticketflow.redisson.lock.annotation.ServiceLock;
 import com.ticketflow.redisson.lock.ServiceLockFactory;
-import com.ticketflow.redisson.lock.LockTimeOutStrategy;
+import com.ticketflow.redisson.lock.LockTimeoutStrategy;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ class ServiceLockAspectTest {
         when(serviceLock.lockType()).thenReturn(LockType.Reentrant);
         when(serviceLock.waitTime()).thenReturn(10L);
         when(serviceLock.timeUnit()).thenReturn(TimeUnit.SECONDS);
-        when(serviceLock.lockTimeoutStrategy()).thenReturn(LockTimeOutStrategy.FAIL);
+        when(serviceLock.lockTimeoutStrategy()).thenReturn(LockTimeoutStrategy.FAIL);
 
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
 

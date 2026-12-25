@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-import static com.ticketflow.core.DistributedLockConstants.TICKET_ISSUE_RECONCILE_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.TICKET_ISSUE_RECONCILE_LOCK;
 
 /**
  * 已支付订单补票任务。

@@ -4,7 +4,7 @@ import cn.hutool.core.collection.CollectionUtil;
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.contract.dto.ProgramRecordTaskUpdateDto;
 import com.ticketflow.enums.BaseCode;
@@ -18,7 +18,7 @@ import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
-import com.ticketflow.order.service.order.OrderTaskService;
+import com.ticketflow.order.service.order.OrderReconciliationService;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.contract.vo.ProgramRecordTaskVo;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.ticketflow.core.DistributedLockConstants.RECONCILIATION_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.RECONCILIATION_TASK_LOCK;
 
 /**
  * Redis ↔ DB 数据对账定时任务（每 1 分钟执行一次，见 {@link #reconciliationTask()}）。
@@ -47,7 +47,7 @@ import static com.ticketflow.core.DistributedLockConstants.RECONCILIATION_TASK_L
 @RequiredArgsConstructor
 public class ReconciliationTask {
 
-    private final OrderTaskService orderTaskService;
+    private final OrderReconciliationService orderTaskService;
     private final ProgramClient programClient;
     private final RedisCache redisCache;
     private final MeterRegistry meterRegistry;
@@ -196,7 +196,7 @@ public class ReconciliationTask {
         List<ProgramRecordTaskVo> all = new ArrayList<>();
         // 游标必须跨轮持久化：若每轮都从 lastId=0 取前 MAX_PAGES×PAGE_SIZE 行，
         // 积压超过 5000 条时第 5001 条之后永远扫不到（后段饥饿），而每轮都在重扫前 5000 条白烧 Feign。
-        // 与 OrderTaskService 的做法保持一致：Redis 里存主键游标，扫到末尾回绕。
+        // 与 OrderReconciliationService 的做法保持一致：Redis 里存主键游标，扫到末尾回绕。
         RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(RedisKeyManage.RECONCILIATION_CURSOR, TASK_CURSOR_SUFFIX);
         long lastId = readCursor(cursorKey);
         for (int page = 0; page < MAX_PAGES; page++) {

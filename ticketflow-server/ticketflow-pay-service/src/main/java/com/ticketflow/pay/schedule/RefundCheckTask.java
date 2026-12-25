@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Objects;
 
-import static com.ticketflow.core.DistributedLockConstants.REFUND_CHECK_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.REFUND_CHECK_TASK_LOCK;
 
 /**
  * 退款状态确认定时任务（默认每5分钟）。

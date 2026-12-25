@@ -1,8 +1,8 @@
 package com.ticketflow.redisson.config;
 
-import com.ticketflow.redisson.constant.LockInfoType;
-import com.ticketflow.redisson.handle.RedissonDataHandle;
-import com.ticketflow.redisson.locallock.LocalLockCache;
+import com.ticketflow.redisson.constant.LockInfoHandleType;
+import com.ticketflow.redisson.handler.RedissonBucketClient;
+import com.ticketflow.redisson.lock.LocalLockCache;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import com.ticketflow.redisson.lockinfo.RepeatLimitLockInfoHandle;
@@ -13,12 +13,12 @@ import org.springframework.context.annotation.Bean;
 /**
  * 防重复执行自动配置——注册 RepeatLimitAspect。
  * <p>
- * 按 LockInfoType.REPEAT_EXECUTE_LIMIT 注册 RepeatLimitLockInfoHandle
- * 到 LockInfoHandleFactory，同时注入 LocalLockCache / RedissonDataHandle
+ * 按 LockInfoHandleType.REPEAT_EXECUTE_LIMIT 注册 RepeatLimitLockInfoHandle
+ * 到 LockInfoHandleFactory，同时注入 LocalLockCache / RedissonBucketClient
  */
 public class RepeatLimitAutoConfiguration {
 
-    @Bean(LockInfoType.REPEAT_EXECUTE_LIMIT)
+    @Bean(LockInfoHandleType.REPEAT_EXECUTE_LIMIT)
     public LockInfoHandle repeatExecuteLimitHandle() {
         return new RepeatLimitLockInfoHandle();
     }
@@ -27,7 +27,7 @@ public class RepeatLimitAutoConfiguration {
     public RepeatLimitAspect repeatExecuteLimitAspect(LocalLockCache localLockCache,
                                                              LockInfoHandleFactory lockInfoHandleFactory,
                                                              ServiceLockFactory serviceLockFactory,
-                                                             RedissonDataHandle redissonDataHandle) {
+                                                             RedissonBucketClient redissonDataHandle) {
         return new RepeatLimitAspect(localLockCache, lockInfoHandleFactory, serviceLockFactory, redissonDataHandle);
     }
 }

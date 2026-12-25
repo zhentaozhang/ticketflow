@@ -13,7 +13,7 @@ import com.ticketflow.contract.dto.ProgramOperateDataDto;
 import com.ticketflow.contract.dto.TicketCategoryCountDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.order.mapper.ProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderMapper;
@@ -61,12 +61,12 @@ import static org.mockito.Mockito.when;
  */
 class ProgramSyncServiceTest {
 
-    private ProgramSyncService orderProgramSyncService;
-    private ProgramSyncMapper orderProgramSyncMapper;
+    private ProgramSyncService programSyncService;
+    private ProgramSyncMapper programSyncMapper;
     private OrderMapper orderMapper;
     private ProgramClient programClient;
     private RedisCache redisCache;
-    private ProgramCacheReverseService orderProgramCacheReverseService;
+    private ProgramCacheReverseService programCacheReverseService;
     private SimpleMeterRegistry meterRegistry;
 
     private static final Long ORDER_NUMBER = 1001L;
@@ -90,23 +90,23 @@ class ProgramSyncServiceTest {
 
     @BeforeEach
     void setUp() {
-        orderProgramSyncMapper = mock(ProgramSyncMapper.class);
+        programSyncMapper = mock(ProgramSyncMapper.class);
         orderMapper = mock(OrderMapper.class);
         programClient = mock(ProgramClient.class);
         redisCache = mock(RedisCache.class);
-        orderProgramCacheReverseService = mock(ProgramCacheReverseService.class);
+        programCacheReverseService = mock(ProgramCacheReverseService.class);
         meterRegistry = new SimpleMeterRegistry();
         // 单测里没有事务管理器，用直通实现（有事务时执行、无事务时也执行）——
         // outbox 单表下每条收尾只有一条 UPDATE，不需要事务模板。
-        orderProgramSyncService = new ProgramSyncService(orderProgramSyncMapper, orderMapper, programClient, redisCache,
-                orderProgramCacheReverseService, meterRegistry);
+        programSyncService = new ProgramSyncService(programSyncMapper, orderMapper, programClient, redisCache,
+                programCacheReverseService, meterRegistry);
     }
 
     private ProgramSyncPayload buildPayload(Integer sellStatus) {
         Map<Long, List<Long>> seatMap = new HashMap<>();
         seatMap.put(TICKET_CATEGORY_ID, List.of(SEAT_ID));
         return ProgramSyncPayload.of(PROGRAM_ID, ORDER_NUMBER, USER_ID, IDENTIFIER_ID, sellStatus,
-                ProgramOrderVersion.V2_VERSION.getValue(), seatMap);
+                OrderVersion.V2_VERSION.getValue(), seatMap);
     }
 
     /**
@@ -172,11 +172,11 @@ class ProgramSyncServiceTest {
         stubRedisConverged(SellStatus.SOLD.getCode());
         when(programClient.operateProgramData(any(ProgramOperateDataDto.class))).thenReturn(ApiResponse.ok(true));
 
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
 
-        verify(orderProgramSyncMapper).markDone(ORDER_NUMBER);
-        verify(orderProgramSyncMapper, never()).markRetry(any(), any(), any(), any());
-        verify(orderProgramSyncMapper, never()).markDead(any(), any(), any());
+        verify(programSyncMapper).markDone(ORDER_NUMBER);
+        verify(programSyncMapper, never()).markRetry(any(), any(), any(), any());
+        verify(programSyncMapper, never()).markDead(any(), any(), any());
         assertEquals(1.0, meterRegistry.counter("ticketflow_order_program_sync_total", "result", "success").count());
     }
 
@@ -184,12 +184,12 @@ class ProgramSyncServiceTest {
     void flushAfterCommitRedis未收敛时不推进数据库只退避() {
         stubRedisNotConverged();
 
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
 
         // 关键断言：Redis 是权威源，它没收敛就绝不能把 DB 推到前面
         verify(programClient, never()).operateProgramData(any());
-        verify(orderProgramSyncMapper, never()).markDone(any());
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+        verify(programSyncMapper, never()).markDone(any());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
         assertEquals(1.0,
                 meterRegistry.counter("ticketflow_order_program_sync_total", "result", "not_converged").count());
     }
@@ -206,10 +206,10 @@ class ProgramSyncServiceTest {
         // owner 空、avail=0、sold=0：既不可售也非已售且无归属 → 未收敛
         stubBitsetState(null, false, false);
 
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
 
-        verify(orderProgramSyncMapper, never()).markDone(any());
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+        verify(programSyncMapper, never()).markDone(any());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
     }
 
     /**
@@ -221,10 +221,10 @@ class ProgramSyncServiceTest {
     void 锁区座位属于其它订单时按无需同步收尾() {
         stubBitsetState(String.valueOf(ORDER_NUMBER + 7), false, false);
 
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.NO_SOLD.getCode()));
 
-        verify(orderProgramSyncMapper).markDone(ORDER_NUMBER);
-        verify(orderProgramSyncMapper, never()).markRetry(any(), any(), any(), any());
+        verify(programSyncMapper).markDone(ORDER_NUMBER);
+        verify(programSyncMapper, never()).markRetry(any(), any(), any(), any());
         assertEquals(1.0,
                 meterRegistry.counter("ticketflow_order_program_sync_total", "result", "occupied").count());
     }
@@ -236,13 +236,13 @@ class ProgramSyncServiceTest {
         ProgramSyncPayload payload = buildPayload(SellStatus.NO_SOLD.getCode());
         payload.setOrderStatus(com.ticketflow.enums.OrderStatus.REFUND.getCode());
 
-        orderProgramSyncService.flushAfterCommit(payload);
+        programSyncService.flushAfterCommit(payload);
 
-        verify(orderProgramCacheReverseService).syncProgramCache(
+        verify(programCacheReverseService).convergeProgramCache(
                 eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(com.ticketflow.enums.OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
         verify(programClient, never()).operateProgramData(any());
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
     }
 
     @Test
@@ -255,9 +255,9 @@ class ProgramSyncServiceTest {
         ProgramSyncPayload payload = buildPayload(SellStatus.NO_SOLD.getCode());
         payload.setOrderStatus(null);
 
-        orderProgramSyncService.flushAfterCommit(payload);
+        programSyncService.flushAfterCommit(payload);
 
-        verify(orderProgramCacheReverseService).syncProgramCache(
+        verify(programCacheReverseService).convergeProgramCache(
                 eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
                 eq(OrderStatus.REFUND), eq(IDENTIFIER_ID), eq(USER_ID), anyList());
     }
@@ -269,10 +269,10 @@ class ProgramSyncServiceTest {
                 .thenReturn(ApiResponse.error(500, "响应丢失"));
         stubSeatStatusApplied(SellStatus.SOLD.getCode());
 
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
 
-        verify(orderProgramSyncMapper).markDone(ORDER_NUMBER);
-        verify(orderProgramSyncMapper, never()).markRetry(any(), any(), any(), any());
+        verify(programSyncMapper).markDone(ORDER_NUMBER);
+        verify(programSyncMapper, never()).markRetry(any(), any(), any(), any());
         assertEquals(1.0, meterRegistry.counter("ticketflow_order_program_sync_total", "result", "verified").count());
     }
 
@@ -283,80 +283,80 @@ class ProgramSyncServiceTest {
                 .thenThrow(new RuntimeException("program服务不可用"));
 
         // 事务已经提交，这里绝不能再把异常抛回调用方
-        orderProgramSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
+        programSyncService.flushAfterCommit(buildPayload(SellStatus.SOLD.getCode()));
 
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
-        verify(orderProgramSyncMapper, never()).markDone(any());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(1), any(Date.class), anyString());
+        verify(programSyncMapper, never()).markDone(any());
     }
 
     // ==================== 重试任务 ====================
 
     @Test
     void syncDueOrders无到期记录时直接返回零且不调用节目服务() {
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(new ArrayList<>());
+        when(programSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(new ArrayList<>());
 
-        assertEquals(0, orderProgramSyncService.syncDueOrders());
+        assertEquals(0, programSyncService.syncDueOrders());
         verify(programClient, never()).operateProgramData(any());
     }
 
     @Test
     void syncDueOrdersRedis未收敛时只退避不推送() {
         stubRedisNotConverged();
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
+        when(programSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
                 List.of(buildRecord(1, JSON.toJSONString(buildPayload(SellStatus.SOLD.getCode())))));
 
-        assertEquals(0, orderProgramSyncService.syncDueOrders());
+        assertEquals(0, programSyncService.syncDueOrders());
         verify(programClient, never()).operateProgramData(any());
         // 第 2 次尝试失败：退避 60 秒
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(2), any(Date.class), anyString());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(2), any(Date.class), anyString());
     }
 
     @Test
     void syncDueOrders推送成功后标记已同步() {
         stubRedisConverged(SellStatus.SOLD.getCode());
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
+        when(programSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
                 List.of(buildRecord(1, JSON.toJSONString(buildPayload(SellStatus.SOLD.getCode())))));
         when(programClient.operateProgramData(any(ProgramOperateDataDto.class))).thenReturn(ApiResponse.ok(true));
 
-        assertEquals(1, orderProgramSyncService.syncDueOrders());
-        verify(orderProgramSyncMapper).markDone(ORDER_NUMBER);
+        assertEquals(1, programSyncService.syncDueOrders());
+        verify(programSyncMapper).markDone(ORDER_NUMBER);
     }
 
     @Test
     void syncDueOrders推送失败且未生效时登记重试() {
         stubRedisConverged(SellStatus.SOLD.getCode());
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
+        when(programSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
                 List.of(buildRecord(2, JSON.toJSONString(buildPayload(SellStatus.SOLD.getCode())))));
         when(programClient.operateProgramData(any(ProgramOperateDataDto.class)))
                 .thenReturn(ApiResponse.error(500, "失败"));
         when(programClient.selectSeatSellStatus(any())).thenReturn(ApiResponse.ok(List.of()));
 
-        assertEquals(0, orderProgramSyncService.syncDueOrders());
-        verify(orderProgramSyncMapper).markRetry(eq(ORDER_NUMBER), eq(3), any(Date.class), anyString());
-        verify(orderProgramSyncMapper, never()).markDone(any());
+        assertEquals(0, programSyncService.syncDueOrders());
+        verify(programSyncMapper).markRetry(eq(ORDER_NUMBER), eq(3), any(Date.class), anyString());
+        verify(programSyncMapper, never()).markDone(any());
     }
 
     @Test
     void syncDueOrders达到最大重试次数时转死信() {
         stubRedisConverged(SellStatus.SOLD.getCode());
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
+        when(programSyncMapper.selectDue(any(Date.class), anyInt())).thenReturn(
                 List.of(buildRecord(5, JSON.toJSONString(buildPayload(SellStatus.SOLD.getCode())))));
         when(programClient.operateProgramData(any(ProgramOperateDataDto.class)))
                 .thenReturn(ApiResponse.error(500, "失败"));
         when(programClient.selectSeatSellStatus(any())).thenReturn(ApiResponse.ok(List.of()));
 
-        assertEquals(0, orderProgramSyncService.syncDueOrders());
-        verify(orderProgramSyncMapper).markDead(eq(ORDER_NUMBER), eq(6), anyString());
-        verify(orderProgramSyncMapper, never()).markRetry(any(), any(), any(), any());
+        assertEquals(0, programSyncService.syncDueOrders());
+        verify(programSyncMapper).markDead(eq(ORDER_NUMBER), eq(6), anyString());
+        verify(programSyncMapper, never()).markRetry(any(), any(), any(), any());
     }
 
     @Test
     void syncDueOrderspayload无法解析时直接转死信() {
-        when(orderProgramSyncMapper.selectDue(any(Date.class), anyInt()))
+        when(programSyncMapper.selectDue(any(Date.class), anyInt()))
                 .thenReturn(List.of(buildRecord(1, "{不是合法json")));
 
-        assertEquals(0, orderProgramSyncService.syncDueOrders());
-        verify(orderProgramSyncMapper).markDead(eq(ORDER_NUMBER), anyInt(), anyString());
+        assertEquals(0, programSyncService.syncDueOrders());
+        verify(programSyncMapper).markDead(eq(ORDER_NUMBER), anyInt(), anyString());
         verify(programClient, never()).operateProgramData(any());
     }
 
@@ -364,10 +364,10 @@ class ProgramSyncServiceTest {
 
     @Test
     void scanTerminalWithoutSync发现未登记同步的终态订单时上报() {
-        when(orderProgramSyncMapper.selectTerminalWithoutSync(anyInt(), any(Date.class), any(Date.class), anyInt()))
+        when(programSyncMapper.selectTerminalWithoutSync(anyInt(), any(Date.class), any(Date.class), anyInt()))
                 .thenReturn(List.of(ORDER_NUMBER));
 
-        assertEquals(1, orderProgramSyncService.scanTerminalWithoutSync());
+        assertEquals(1, programSyncService.scanTerminalWithoutSync());
         assertEquals(1.0, meterRegistry.counter("ticketflow_order_program_sync_total", "result", "unsynced").count());
         // 这类订单没有 payload，无法自动重放，只能上报
         verify(programClient, never()).operateProgramData(any());
@@ -375,12 +375,12 @@ class ProgramSyncServiceTest {
 
     @Test
     void scanTerminalWithoutSync扫描窗口只覆盖最近两小时() {
-        when(orderProgramSyncMapper.selectTerminalWithoutSync(anyInt(), any(Date.class), any(Date.class), anyInt()))
+        when(programSyncMapper.selectTerminalWithoutSync(anyInt(), any(Date.class), any(Date.class), anyInt()))
                 .thenReturn(new ArrayList<>());
 
-        assertEquals(0, orderProgramSyncService.scanTerminalWithoutSync());
-        verify(orderProgramSyncMapper).selectTerminalWithoutSync(
-                eq(ProgramOrderVersion.V2_VERSION.getValue()), any(Date.class), any(Date.class), eq(50));
+        assertEquals(0, programSyncService.scanTerminalWithoutSync());
+        verify(programSyncMapper).selectTerminalWithoutSync(
+                eq(OrderVersion.V2_VERSION.getValue()), any(Date.class), any(Date.class), eq(50));
     }
 
     // ==================== payload 与 DTO 转换 ====================
@@ -412,7 +412,7 @@ class ProgramSyncServiceTest {
         assertEquals(PROGRAM_ID, dto.getProgramId());
         assertEquals(ORDER_NUMBER, dto.getOrderNumber());
         assertEquals(SellStatus.SOLD.getCode(), dto.getSellStatus());
-        assertEquals(ProgramOrderVersion.V2_VERSION.getValue(), dto.getOrderVersion());
+        assertEquals(OrderVersion.V2_VERSION.getValue(), dto.getOrderVersion());
         assertEquals(List.of(SEAT_ID), dto.getSeatIdList());
         assertFalse(dto.getSeatIdList().isEmpty());
         assertTrue(dto.getTicketCategoryCountDtoList().size() == 1);

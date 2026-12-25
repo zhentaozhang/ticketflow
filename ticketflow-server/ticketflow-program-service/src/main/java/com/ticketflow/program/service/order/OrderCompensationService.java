@@ -5,16 +5,16 @@ import com.ticketflow.program.service.program.ShowTimeService;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
-import com.ticketflow.program.cache.operate.RollbackCacheOperate;
+import com.ticketflow.program.cache.operate.ProgramCacheRollbackOperate;
 import com.ticketflow.constant.AccountOrderCountScript;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.DiscardOrder;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.program.entity.ProgramShowTime;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.DiscardOrderReason;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
@@ -54,9 +54,9 @@ public class OrderCompensationService {
     private static final long PROGRAM_HASH_MIN_EXPIRE_SECONDS = 1800L;
     private static final long PROGRAM_RECORD_RETAIN_SECONDS = 604800L;
 
-    private final RollbackCacheOperate programCacheRollbackOperate;
+    private final ProgramCacheRollbackOperate programCacheRollbackOperate;
     private final RedisCache redisCache;
-    private final ShowTimeService programShowTimeService;
+    private final ShowTimeService showTimeService;
     private final MeterRegistry meterRegistry;
 
     public void rollbackAfterPostDeductFailure(ProgramOrderCreateDto programOrderCreateDto,
@@ -97,7 +97,7 @@ public class OrderCompensationService {
             mq.setOrderNumber(orderNumber);
             mq.setProgramId(programId);
             mq.setUserId(userId);
-            mq.setOrderVersion(ProgramOrderVersion.V2_VERSION.getValue());
+            mq.setOrderVersion(OrderVersion.V2_VERSION.getValue());
             mq.setOrderTicketUserCreateDtoList(seatVoList.stream().map(seat -> {
                 OrderTicketUserCreateDto dto = new OrderTicketUserCreateDto();
                 dto.setSeatId(seat.getId());
@@ -260,7 +260,7 @@ public class OrderCompensationService {
         data[1] = String.valueOf(programId);
         data[2] = String.valueOf(orderNumber);
         data[3] = JSON.toJSONString(groups);
-        long migrated = programCacheRollbackOperate.programCacheOperate(keys, data);
+        long migrated = programCacheRollbackOperate.rollback(keys, data);
         if (migrated < 0) {
             throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY.getCode(),
                     "座位回滚脚本未执行（脚本缺失或返回异常），保留待对账");
@@ -280,7 +280,7 @@ public class OrderCompensationService {
 
     private long resolveProgramHashExpireSeconds(Long programId) {
         try {
-            ProgramShowTime programShowTime = programShowTimeService.getShowTime(programId);
+            ProgramShowTime programShowTime = showTimeService.getShowTime(programId);
             return Math.max(CacheTtlUtil.calculateExpireSeconds(programShowTime.getShowTime()),
                     PROGRAM_HASH_MIN_EXPIRE_SECONDS);
         } catch (Exception e) {

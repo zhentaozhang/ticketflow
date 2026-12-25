@@ -38,7 +38,7 @@ public class AdminService {
     private final TicketCategoryMapper ticketCategoryMapper;
     private final SeatMapper seatMapper;
     private final ProgramService programService;
-    private final SearchIndexService programSearchIndexService;
+    private final SearchIndexService searchIndexService;
     private final BloomFilterHandler bloomFilterHandler;
     private final UidGenerator uidGenerator;
 
@@ -58,7 +58,7 @@ public class AdminService {
         // 且重启也修不回来（过滤器非空 → 跳过重建）。
         runAfterCommit(() -> {
             addToBloomFilter(program.getId());
-            programSearchIndexService.indexProgram(program.getId());
+            searchIndexService.indexProgram(program.getId());
         });
         return program;
     }
@@ -71,7 +71,7 @@ public class AdminService {
         // 标题/艺人/价格区间等字段都可能变，ES 文档要跟着刷新，否则搜索页展示旧数据。
         runAfterCommit(() -> {
             addToBloomFilter(program.getId());
-            programSearchIndexService.indexProgram(program.getId());
+            searchIndexService.indexProgram(program.getId());
         });
         return programMapper.selectById(program.getId());
     }
@@ -93,7 +93,7 @@ public class AdminService {
         }
         programService.evictProgramMetadataAfterCommit(programId);
         // 下架要把文档从索引里摘掉（indexProgram 内部按 programStatus 判断是 upsert 还是 delete）。
-        runAfterCommit(() -> programSearchIndexService.indexProgram(programId));
+        runAfterCommit(() -> searchIndexService.indexProgram(programId));
         return true;
     }
 

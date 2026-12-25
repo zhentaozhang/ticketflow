@@ -34,7 +34,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 
-import static com.ticketflow.core.DistributedLockConstants.DATA_RETENTION_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.DATA_RETENTION_TASK_LOCK;
 
 /**
  * 数据生命周期治理：清理对账/流水、归档终态订单。
@@ -66,7 +66,7 @@ public class DataRetentionTask {
     private final OrderTicketUserMapper orderTicketUserMapper;
     private final OrderTicketUserRecordMapper orderTicketUserRecordMapper;
     private final OrderProgramMapper orderProgramMapper;
-    private final ProgramSyncMapper orderProgramSyncMapper;
+    private final ProgramSyncMapper programSyncMapper;
     private final ServiceLockTool serviceLockTool;
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate transactionTemplate;
@@ -213,7 +213,7 @@ public class DataRetentionTask {
         // 剔掉 sync_status in (1,3)（待同步 / 死信）的订单号。这一步必须按分片键 IN 精确路由，
         // 放在 SQL 里做关联子查询会在 ShardingSphere 改写后变得不可控。
         List<Long> candidateNumbers = batch.stream().map(Order::getOrderNumber).toList();
-        List<Long> unconverged = orderProgramSyncMapper.selectUnconverged(candidateNumbers);
+        List<Long> unconverged = programSyncMapper.selectUnconverged(candidateNumbers);
         if (!unconverged.isEmpty()) {
             java.util.Set<Long> unconvergedSet = new java.util.HashSet<>(unconverged);
             List<Order> converged = batch.stream()
@@ -273,11 +273,11 @@ public class DataRetentionTask {
         int deleted = 0;
         int limit = Math.max(1, batchSize);
         while (true) {
-            List<Long> orderNumbers = orderProgramSyncMapper.selectSyncedOrderNumbersBefore(before, limit);
+            List<Long> orderNumbers = programSyncMapper.selectSyncedOrderNumbersBefore(before, limit);
             if (orderNumbers == null || orderNumbers.isEmpty()) {
                 break;
             }
-            int rows = orderProgramSyncMapper.deleteSyncedByOrderNumbers(orderNumbers);
+            int rows = programSyncMapper.deleteSyncedByOrderNumbers(orderNumbers);
             deleted += rows;
             if (orderNumbers.size() < limit || rows <= 0) {
                 break;

@@ -5,7 +5,7 @@ import com.ticketflow.program.service.program.TicketCategoryService;
 
 import cn.hutool.core.collection.CollectionUtil;
 import com.ticketflow.program.cache.local.LocalCacheSeatTopology;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.dto.SeatListDto;
 import com.ticketflow.program.entity.ProgramShowTime;
 import com.ticketflow.enums.BaseCode;
@@ -47,7 +47,7 @@ public class SeatService {
 
     private final RedisCache redisCache;
     private final LocalCacheSeatTopology localCacheSeatTopology;
-    private final ShowTimeService programShowTimeService;
+    private final ShowTimeService showTimeService;
     private final TicketCategoryService ticketCategoryService;
 
     /**
@@ -151,7 +151,7 @@ public class SeatService {
             throw new TicketFlowFrameException(BaseCode.PROGRAM_NOT_ALLOW_CHOOSE_SEAT);
         }
         ProgramShowTime programShowTime =
-                programShowTimeService.getShowTime(seatListDto.getProgramId());
+                showTimeService.getShowTime(seatListDto.getProgramId());
         List<TicketCategoryVo> ticketCategoryVoList = ticketCategoryService
                 .listTicketCategoryByProgramId(programVo.getId(), programShowTime.getShowTime());
 

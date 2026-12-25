@@ -8,11 +8,11 @@ import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.base.BusinessThreadPool;
+import com.ticketflow.threadpool.BusinessThreadPool;
 import com.ticketflow.contract.client.OrderClient;
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.util.CacheTtlUtil;
 import com.ticketflow.program.concurrency.HotKeyDetector;
 import com.ticketflow.concurrency.SingleFlight;
@@ -91,8 +91,8 @@ import java.util.stream.Collectors;
 
 import static com.ticketflow.constant.Constant.CODE;
 import static com.ticketflow.constant.Constant.USER_ID;
-import static com.ticketflow.core.DistributedLockConstants.GET_PROGRAM_GROUP_LOCK;
-import static com.ticketflow.core.DistributedLockConstants.GET_PROGRAM_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.GET_PROGRAM_GROUP_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.GET_PROGRAM_LOCK;
 import static com.ticketflow.util.DateUtils.FORMAT_DATE;
 
 /**
@@ -120,7 +120,7 @@ public class ProgramService {
     @Value("${token.expire.time:40}")
     private Long tokenExpireTime = 40L;
 
-    private final ShowTimeService programShowTimeService;
+    private final ShowTimeService showTimeService;
     private final TicketCategoryService ticketCategoryService;
     private final ProgramCategoryService programCategoryService;
     private final ProgramEs programEs;
@@ -407,7 +407,7 @@ public class ProgramService {
     private ProgramVo getDetailV2(ProgramGetDto programGetDto, boolean isHot) {
         // 1. 多级缓存查询场次时间 + 节目详情
         ProgramShowTime programShowTime =
-                programShowTimeService.getShowTime(programGetDto.getId());
+                showTimeService.getShowTime(programGetDto.getId());
 
         ProgramVo cachedProgramVo = getWithCache(programGetDto.getId(), programShowTime.getShowTime());
 
@@ -489,7 +489,7 @@ public class ProgramService {
      */
     public ProgramVo getProgramAndShowLocalOnly(Long programId) {
         ProgramShowTime programShowTime =
-                programShowTimeService.getShowTimeLocalOnly(programId);
+                showTimeService.getShowTimeLocalOnly(programId);
         if (Objects.isNull(programShowTime)) {
             throw new TicketFlowFrameException(BaseCode.PROGRAM_SHOW_TIME_NOT_EXIST);
         }

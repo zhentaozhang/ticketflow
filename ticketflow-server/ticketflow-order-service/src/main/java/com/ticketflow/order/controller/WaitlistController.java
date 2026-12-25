@@ -22,20 +22,20 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WaitlistController {
 
-    private final WaitlistService waitlistOrderService;
+    private final WaitlistService waitlistService;
 
     @PostMapping("/create")
     public ApiResponse<Long> create(@RequestBody WaitlistCreateDto dto) {
-        return ApiResponse.ok(waitlistOrderService.create(RequestIdentity.requireUserId(), dto));
+        return ApiResponse.ok(waitlistService.create(RequestIdentity.requireUserId(), dto));
     }
 
     @PostMapping("/cancel")
     public ApiResponse<Boolean> cancel(@RequestBody WaitlistCancelDto dto) {
-        return ApiResponse.ok(waitlistOrderService.cancel(RequestIdentity.requireUserId(), dto));
+        return ApiResponse.ok(waitlistService.cancel(RequestIdentity.requireUserId(), dto));
     }
 
     @PostMapping("/list")
     public ApiResponse<List<WaitlistOrder>> list() {
-        return ApiResponse.ok(waitlistOrderService.list(RequestIdentity.requireUserId()));
+        return ApiResponse.ok(waitlistService.list(RequestIdentity.requireUserId()));
     }
 }

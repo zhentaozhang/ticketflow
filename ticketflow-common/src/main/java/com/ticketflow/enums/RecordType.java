@@ -10,7 +10,7 @@ import java.util.Objects;
  * 0 还与 Java 的 int 默认值同形，写入时一旦漏赋值就会被误读成某个具体类型，
  * 是一条静默错分类路径。统一从 1 起编，与其它状态枚举一致。
  * <p>
- * <b>补偿顺序</b>：{@code OrderTaskService} 按 {@link #getReplayOrder()} 排序
+ * <b>补偿顺序</b>：{@code OrderReconciliationService} 按 {@link #getReplayOrder()} 排序
  * （扣减 → 改状态 → 增加）。这个顺序是业务流程属性，与 {@link #code} 无关，
  * 必须显式声明，不能依赖 code 数值的相对大小。
  * <p>

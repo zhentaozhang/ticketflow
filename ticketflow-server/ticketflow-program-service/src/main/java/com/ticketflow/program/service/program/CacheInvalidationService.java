@@ -5,7 +5,7 @@ import com.ticketflow.program.cache.local.LocalCacheProgram;
 import com.ticketflow.program.cache.local.LocalCacheProgramGroup;
 import com.ticketflow.program.cache.local.LocalCacheProgramShowTime;
 import com.ticketflow.program.cache.local.LocalCacheTicketCategory;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.entity.Program;
 import com.ticketflow.program.entity.Seat;
 import com.ticketflow.program.entity.TicketCategory;

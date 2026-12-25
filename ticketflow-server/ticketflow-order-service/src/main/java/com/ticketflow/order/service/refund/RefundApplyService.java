@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
 
 /**
  * 用户主动退票闭环：申请 → 审核 → 渠道退款 → 订单/座位/限购收敛。
@@ -79,8 +79,8 @@ public class RefundApplyService {
     private final OrderMapper orderMapper;
     private final OrderRefundApplyMapper orderRefundApplyMapper;
     private final PayClient payClient;
-    private final PaidRefundService paidRefundSettleService;
-    private final StateMachine orderStateMachine;
+    private final PaidRefundService paidRefundService;
+    private final StateMachine stateMachine;
     private final TransactionTemplate transactionTemplate;
     private final IdempotentExecutor idempotentExecutor;
     private final MeterRegistry meterRegistry;
@@ -111,7 +111,7 @@ public class RefundApplyService {
             log.info("退票申请幂等命中 orderNumber : {} applyNo : {}", order.getOrderNumber(), existing.getApplyNo());
             return toVo(existing);
         }
-        orderStateMachine.assertCurrent(order.getOrderStatus(), OrderStatus.PAY);
+        stateMachine.assertCurrent(order.getOrderStatus(), OrderStatus.PAY);
 
         Date now = DateUtils.now();
         OrderRefundApply apply = new OrderRefundApply();
@@ -201,7 +201,7 @@ public class RefundApplyService {
                 Order latest = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
                         .eq(Order::getOrderNumber, order.getOrderNumber()));
                 if (Objects.nonNull(latest) && Objects.nonNull(latest.getOrderStatus())) {
-                    orderStateMachine.assertTransitOrSame(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode());
+                    stateMachine.assertTransitOrSame(latest.getOrderStatus(), OrderStatus.REFUNDING.getCode());
                 }
                 int orderRows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                         .eq(Order::getOrderNumber, order.getOrderNumber())
@@ -301,7 +301,7 @@ public class RefundApplyService {
                 return toVo(reload(orderNumber, applyNo));
             }
             if (refundStatus == 2) {
-                if (paidRefundSettleService.settlePaidRefund(latest)) {
+                if (paidRefundService.settlePaidRefund(latest)) {
                     markApplySuccess(apply);
                 }
             } else {
@@ -390,7 +390,7 @@ public class RefundApplyService {
     private void revertOrderToPay(Order order, OrderRefundApply apply) {
         // REFUNDING→PAY 是状态机里明确允许的"退款失败回退"边，这里同样要断言，
         // 否则这条边只靠 SQL 条件兜底，永远不会被状态机表验证。
-        orderStateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.PAY.getCode());
+        stateMachine.assertTransitOrSame(order.getOrderStatus(), OrderStatus.PAY.getCode());
         Date now = DateUtils.now();
         int rows = orderMapper.update(null, Wrappers.lambdaUpdate(Order.class)
                 .eq(Order::getOrderNumber, order.getOrderNumber())

@@ -4,7 +4,7 @@ import com.ticketflow.order.service.ticket.TicketService;
 
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.order.dto.WaitlistCancelDto;
 import com.ticketflow.order.dto.WaitlistCreateDto;

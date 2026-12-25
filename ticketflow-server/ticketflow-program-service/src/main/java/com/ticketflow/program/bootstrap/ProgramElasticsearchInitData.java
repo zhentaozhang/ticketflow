@@ -4,7 +4,7 @@ import com.ticketflow.program.entity.TicketCategoryAggregate;
 import com.ticketflow.program.search.ProgramDocumentParamName;
 import com.ticketflow.program.search.SearchIndexService;
 
-import com.ticketflow.base.BusinessThreadPool;
+import com.ticketflow.threadpool.BusinessThreadPool;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
@@ -32,7 +32,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
 
     private final BusinessEsHandle businessEsHandle;
     private final ProgramService programService;
-    private final SearchIndexService programSearchIndexService;
+    private final SearchIndexService searchIndexService;
     private final MeterRegistry meterRegistry;
 
     /**
@@ -97,7 +97,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
         for (Long programId : allProgramIdList) {
             ProgramVo programVo = programService.getDetailFromDb(programId);
             // 字段映射与增量刷新（SearchIndexService）共用一份，避免两处漂移
-            programDocList.add(programSearchIndexService.buildDocument(
+            programDocList.add(searchIndexService.buildDocument(
                     programVo, ticketCategoryMap.get(programVo.getId())));
         }
         // 批量写入（Bulk API 每 500 条一批）

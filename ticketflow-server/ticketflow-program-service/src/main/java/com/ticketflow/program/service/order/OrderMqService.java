@@ -3,7 +3,7 @@ package com.ticketflow.program.service.order;
 import com.ticketflow.program.service.program.ProgramService;
 
 import com.alibaba.fastjson.JSON;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.domain.PendingOrder;
 import com.ticketflow.program.domain.PurchaseSeat;

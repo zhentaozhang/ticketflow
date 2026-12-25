@@ -3,7 +3,7 @@ package com.ticketflow.program.service.inventory;
 import cn.hutool.core.collection.CollectionUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.ProgramOperateDataDto;
 import com.ticketflow.contract.dto.ReduceRemainNumberDto;
 import com.ticketflow.contract.dto.SeatSellStatusDto;
@@ -12,7 +12,7 @@ import com.ticketflow.program.entity.OrderLockRecord;
 import com.ticketflow.program.entity.Seat;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.mapper.OrderLockRecordMapper;
@@ -38,7 +38,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.RepeatLimitConstants.PAY_OR_CANCEL_PROGRAM_ORDER;
+import static com.ticketflow.constant.RepeatLimitBizNames.PAY_OR_CANCEL_PROGRAM_ORDER;
 
 /**
  * 节目库存与座位状态迁移。
@@ -186,7 +186,7 @@ public class InventoryService {
         }
         // 只支持 V2：非 V2（含 orderVersion 为空/传错）一律显式拒绝，
         // 不能分流到不查锁座凭据、不校验 owner 的简化分支，否则"版本对不上"会变成"用另一套语义操作座位"。
-        if (!ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion)) {
+        if (!OrderVersion.V2_VERSION.getValue().equals(orderVersion)) {
             throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
         }
         OrderLockRecord lockRecord = orderNumber != null

@@ -24,7 +24,7 @@ import com.ticketflow.program.entity.ProgramRecordTask;
 import com.ticketflow.program.entity.ProgramShowTime;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.mapper.ProgramRecordTaskMapper;
@@ -32,8 +32,8 @@ import com.ticketflow.program.messaging.outbound.DelayOrderCancelSend;
 import com.ticketflow.program.messaging.outbound.CreateOrderSend;
 import com.ticketflow.program.cache.operate.CreateOrderCacheData;
 import com.ticketflow.program.cache.operate.CreateOrderCacheOperate;
-import com.ticketflow.program.cache.operate.RollbackCacheOperate;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.program.cache.operate.ProgramCacheRollbackOperate;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.util.ServiceLockTool;
@@ -67,13 +67,13 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
 
-    private OrderService programOrderService;
+    private OrderService orderService;
     private OrderRecordService recordService;
     private OrderCompensationService compensationService;
 
     private String createV2Order(ProgramOrderCreateDto dto, Integer orderVersion) {
-        CreateOrderTemporaryData temporaryData = programOrderService.prepareProgramCacheForCreate(dto);
-        return programOrderService.createNewAsyncAfterLock(dto, temporaryData, orderVersion);
+        CreateOrderTemporaryData temporaryData = orderService.prepareProgramCacheForCreate(dto);
+        return orderService.createNewAsyncAfterLock(dto, temporaryData, orderVersion);
     }
 
     @BeforeEach
@@ -89,15 +89,15 @@ class OrderServiceTest {
         localCacheSeatTopology = org.mockito.Mockito.mock(com.ticketflow.program.cache.local.LocalCacheSeatTopology.class);
         seatBitsetService = org.mockito.Mockito.mock(SeatBitsetService.class);
         OrderCacheService cacheService = new OrderCacheService(
-                uidGenerator, redisCache, programCacheCreateOrderOperate, programService,
-                programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
+                uidGenerator, redisCache, createOrderCacheOperate, programService,
+                showTimeService, ticketCategoryService, seatService, autoMatchSeatService,
                 serviceLockTool, seatBitsetService, localCacheSeatTopology);
         compensationService = new OrderCompensationService(
-                programCacheRollbackOperate, redisCache, programShowTimeService, meterRegistry);
+                programCacheRollbackOperate, redisCache, showTimeService, meterRegistry);
         OrderMqService mqService = new OrderMqService(
                 createOrderSend, programService, redisCache, compensationService);
         recordService = new OrderRecordService(uidGenerator, programRecordTaskMapper);
-        programOrderService = new OrderService(
+        orderService = new OrderService(
                 cacheService, mqService, compensationService, recordService,
                 autoMatchSeatService, delayOrderCancelSend, meterRegistry);
         // 限购配置 fail-closed 后，节目缓存缺失会直接拒绝下单；
@@ -127,19 +127,19 @@ class OrderServiceTest {
     }
 
     @Mock private UidGenerator uidGenerator;
-    @Mock private RollbackCacheOperate programCacheRollbackOperate;
-    @Mock private CreateOrderCacheOperate programCacheCreateOrderOperate;
+    @Mock private ProgramCacheRollbackOperate programCacheRollbackOperate;
+    @Mock private CreateOrderCacheOperate createOrderCacheOperate;
     private com.ticketflow.program.cache.local.LocalCacheSeatTopology localCacheSeatTopology;
     private SeatBitsetService seatBitsetService;
     @Mock private DelayOrderCancelSend delayOrderCancelSend;
     @Mock private CreateOrderSend createOrderSend;
     @Mock private ProgramService programService;
-    @Mock private ShowTimeService programShowTimeService;
+    @Mock private ShowTimeService showTimeService;
     @Mock private TicketCategoryService ticketCategoryService;
     @Mock private SeatService seatService;
     @Mock private ProgramRecordTaskMapper programRecordTaskMapper;
     @Mock private com.ticketflow.redis.RedisCache redisCache;
-    @Mock private com.ticketflow.redisson.locallock.LocalLockCache localLockCache;
+    @Mock private com.ticketflow.redisson.lock.LocalLockCache localLockCache;
     @Mock private MeterRegistry meterRegistry;
     @Mock private ServiceLockTool serviceLockTool;
     @Mock private RLock seatIndexLock;
@@ -232,7 +232,7 @@ class OrderServiceTest {
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
 
-            List<TicketCategoryVo> result = programOrderService.getTicketCategoryList(dto, new Date());
+            List<TicketCategoryVo> result = orderService.getTicketCategoryList(dto, new Date());
 
             assertEquals(1, result.size());
             assertEquals(TICKET_CATEGORY_ID, result.get(0).getId());
@@ -246,7 +246,7 @@ class OrderServiceTest {
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
 
-            List<TicketCategoryVo> result = programOrderService.getTicketCategoryList(dto, new Date());
+            List<TicketCategoryVo> result = orderService.getTicketCategoryList(dto, new Date());
 
             assertEquals(1, result.size());
             assertEquals(TICKET_CATEGORY_ID, result.get(0).getId());
@@ -260,7 +260,7 @@ class OrderServiceTest {
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.getTicketCategoryList(dto, new Date()));
+                    () -> orderService.getTicketCategoryList(dto, new Date()));
             assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST.getCode(), ex.getCode());
         }
 
@@ -273,7 +273,7 @@ class OrderServiceTest {
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.getTicketCategoryList(dto, new Date()));
+                    () -> orderService.getTicketCategoryList(dto, new Date()));
             assertEquals(BaseCode.TICKET_CATEGORY_NOT_EXIST.getCode(), ex.getCode());
         }
     }
@@ -287,7 +287,7 @@ class OrderServiceTest {
         void withSeatSelection_Success() {
             ProgramOrderCreateDto dto = createDtoWithSeats(2);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -305,11 +305,11 @@ class OrderServiceTest {
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
             luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
 
             CreateOrderTemporaryData result =
-                    programOrderService.prepareProgramCacheForCreate(dto);
+                    orderService.prepareProgramCacheForCreate(dto);
 
             assertNotNull(result);
             assertEquals(888L, result.getIdentifierId().longValue());
@@ -324,7 +324,7 @@ class OrderServiceTest {
         void withSeatSelection_WhenCacheSegmentMissing_RebuildsAndRetries() {
             ProgramOrderCreateDto dto = createDtoWithSeats(2);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -337,15 +337,15 @@ class OrderServiceTest {
             successResult.setPurchaseSeatList(Arrays.asList(
                     createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
                     createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID)));
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(notReadyResult)
                     .thenReturn(successResult);
 
             CreateOrderTemporaryData result =
-                    programOrderService.prepareProgramCacheForCreate(dto);
+                    orderService.prepareProgramCacheForCreate(dto);
 
             assertEquals(2, result.getPurchaseSeatList().size());
-            verify(programCacheCreateOrderOperate, times(2)).programCacheOperate(anyList(), any());
+            verify(createOrderCacheOperate, times(2)).createOrder(anyList(), any());
             // 重建走 ensureTicketCategoryCache：入口兜底一次 + 重建一次，每个票档都要重新探测/加载
             verify(seatBitsetService, atLeast(2)).ensureInitialized(PROGRAM_ID, TICKET_CATEGORY_ID);
             verify(ticketCategoryService, atLeast(2)).getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID);
@@ -358,7 +358,7 @@ class OrderServiceTest {
         void withSeatSelection_WhenCacheStillMissingAfterRebuild_ThrowsCacheNotReady() {
             ProgramOrderCreateDto dto = createDtoWithSeats(2);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -366,13 +366,13 @@ class OrderServiceTest {
 
             CreateOrderCacheData notReadyResult = new CreateOrderCacheData();
             notReadyResult.setCode(BaseCode.CACHE_NOT_READY.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(notReadyResult);
 
             TicketFlowFrameException exception = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.prepareProgramCacheForCreate(dto));
+                    () -> orderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.CACHE_NOT_READY.getCode(), exception.getCode());
-            verify(programCacheCreateOrderOperate, times(2)).programCacheOperate(anyList(), any());
+            verify(createOrderCacheOperate, times(2)).createOrder(anyList(), any());
         }
 
         @Test
@@ -384,7 +384,7 @@ class OrderServiceTest {
             dto.setTicketCount(2);
             dto.setTicketUserIdList(List.of(2000L, 2001L));
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -405,17 +405,17 @@ class OrderServiceTest {
             luaResult.setPurchaseSeatList(List.of(
                     createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
                     createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID)));
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
 
             CreateOrderTemporaryData result =
-                    programOrderService.prepareProgramCacheForCreate(dto);
+                    orderService.prepareProgramCacheForCreate(dto);
 
             assertNotNull(result);
             assertEquals(2, result.getPurchaseSeatList().size());
             ArgumentCaptor<List<String>> keysCaptor = ArgumentCaptor.forClass(List.class);
             ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
-            verify(programCacheCreateOrderOperate).programCacheOperate(keysCaptor.capture(), dataCaptor.capture());
+            verify(createOrderCacheOperate).createOrder(keysCaptor.capture(), dataCaptor.capture());
             // 不选座时 Lua 负责校验 + 锁定（自动配座由 Lua 位图段扫描）：keys 首位标识为 "1"
             assertEquals("1", keysCaptor.getValue().get(0));
             // Lua 参数携带应用层匹配出的相邻座位（50,51），而非在 Redis 内全量匹配
@@ -440,7 +440,7 @@ class OrderServiceTest {
             dto.setTicketCount(2);
             dto.setTicketUserIdList(List.of(2000L, 2001L));
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -457,13 +457,13 @@ class OrderServiceTest {
                     .thenReturn(topologyWithGap());
             CreateOrderCacheData occupyResult = new CreateOrderCacheData();
             occupyResult.setCode(BaseCode.SEAT_OCCUPY.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(occupyResult);
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.prepareProgramCacheForCreate(dto));
+                    () -> orderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.SEAT_OCCUPY.getCode(), ex.getCode());
-            verify(programCacheCreateOrderOperate, times(1)).programCacheOperate(anyList(), any());
+            verify(createOrderCacheOperate, times(1)).createOrder(anyList(), any());
         }
 
         @Test
@@ -475,7 +475,7 @@ class OrderServiceTest {
             dto.setTicketCount(2);
             dto.setTicketUserIdList(List.of(2000L, 2001L));
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -494,17 +494,17 @@ class OrderServiceTest {
             successResult.setPurchaseSeatList(List.of(
                     createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
                     createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID)));
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(successResult);
 
             CreateOrderTemporaryData result =
-                    programOrderService.prepareProgramCacheForCreate(dto);
+                    orderService.prepareProgramCacheForCreate(dto);
 
             assertNotNull(result);
             assertEquals(2, result.getPurchaseSeatList().size());
             assertEquals(List.of(50L, 51L),
                     result.getPurchaseSeatList().stream().map(PurchaseSeat::getId).toList());
-            verify(programCacheCreateOrderOperate, times(1)).programCacheOperate(anyList(), any());
+            verify(createOrderCacheOperate, times(1)).createOrder(anyList(), any());
         }
 
         @Test
@@ -516,7 +516,7 @@ class OrderServiceTest {
             dto.setTicketCount(2);
             dto.setTicketUserIdList(List.of(2000L, 2001L));
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -532,11 +532,11 @@ class OrderServiceTest {
                     .thenReturn(topology(50L, 51L));
             CreateOrderCacheData occupyResult = new CreateOrderCacheData();
             occupyResult.setCode(BaseCode.SEAT_OCCUPY.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(occupyResult);
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.prepareProgramCacheForCreate(dto));
+                    () -> orderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.SEAT_OCCUPY.getCode(), ex.getCode());
         }
 
@@ -592,7 +592,7 @@ class OrderServiceTest {
         void whenLuaFails_ThrowsException() {
             ProgramOrderCreateDto dto = createDtoWithSeats(1);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -606,11 +606,11 @@ class OrderServiceTest {
 
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SEAT_LOCK.getCode());
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> programOrderService.prepareProgramCacheForCreate(dto));
+                    () -> orderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.SEAT_LOCK.getCode(), ex.getCode());
         }
     }
@@ -634,7 +634,7 @@ class OrderServiceTest {
                     createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID),
                     createSeatVo(2L, 1, 2, TICKET_CATEGORY_ID),
                     createSeatVo(3L, 1, 3, TICKET_CATEGORY_ID));
-            List<SeatVo> matched = programOrderService.matchAdjacentSeatsInRowMap(rows, 2);
+            List<SeatVo> matched = orderService.matchAdjacentSeatsInRowMap(rows, 2);
             assertEquals(2, matched.size());
             assertEquals(1L, matched.get(0).getId().longValue());
             assertEquals(2L, matched.get(1).getId().longValue());
@@ -647,7 +647,7 @@ class OrderServiceTest {
                     createSeatVo(2L, 1, 2, TICKET_CATEGORY_ID),
                     createSeatVo(3L, 2, 1, TICKET_CATEGORY_ID),
                     createSeatVo(4L, 2, 2, TICKET_CATEGORY_ID));
-            List<SeatVo> matched = programOrderService.matchAdjacentSeatsInRowMap(rows, 2);
+            List<SeatVo> matched = orderService.matchAdjacentSeatsInRowMap(rows, 2);
             assertEquals(2, matched.size());
             assertEquals(1L, matched.get(0).getId().longValue());
         }
@@ -659,7 +659,7 @@ class OrderServiceTest {
                     createSeatVo(2L, 1, 2, TICKET_CATEGORY_ID),
                     createSeatVo(4L, 1, 5, TICKET_CATEGORY_ID),
                     createSeatVo(5L, 1, 6, TICKET_CATEGORY_ID));
-            List<SeatVo> matched = programOrderService.matchAdjacentSeatsInRowMap(rows, 2);
+            List<SeatVo> matched = orderService.matchAdjacentSeatsInRowMap(rows, 2);
             assertEquals(2, matched.size());
             assertEquals(1L, matched.get(0).getId().longValue());
             assertEquals(2L, matched.get(1).getId().longValue());
@@ -670,7 +670,7 @@ class OrderServiceTest {
             Map<String, List<SeatVo>> rows = rowMap(
                     createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID),
                     createSeatVo(2L, 2, 2, TICKET_CATEGORY_ID));
-            assertTrue(programOrderService.matchAdjacentSeatsInRowMap(rows, 2).isEmpty());
+            assertTrue(orderService.matchAdjacentSeatsInRowMap(rows, 2).isEmpty());
         }
 
         @Test
@@ -678,12 +678,12 @@ class OrderServiceTest {
             Map<String, List<SeatVo>> rows = rowMap(
                     createSeatVo(1L, 1, 1, TICKET_CATEGORY_ID),
                     createSeatVo(2L, 1, 2, TICKET_CATEGORY_ID));
-            assertTrue(programOrderService.matchAdjacentSeatsInRowMap(rows, 3).isEmpty());
+            assertTrue(orderService.matchAdjacentSeatsInRowMap(rows, 3).isEmpty());
         }
 
         @Test
         void emptyInput_ReturnsEmpty() {
-            assertTrue(programOrderService.matchAdjacentSeatsInRowMap(new LinkedHashMap<>(), 2).isEmpty());
+            assertTrue(orderService.matchAdjacentSeatsInRowMap(new LinkedHashMap<>(), 2).isEmpty());
         }
     }
 
@@ -696,7 +696,7 @@ class OrderServiceTest {
         void success_SendsKafkaAndReturnsOrderNumber() {
             ProgramOrderCreateDto dto = createDtoWithSeats(1);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -713,7 +713,7 @@ class OrderServiceTest {
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
             luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
 
             when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
@@ -730,7 +730,7 @@ class OrderServiceTest {
                 return null;
             }).when(createOrderSend).sendMessage(anyString(), any(), any());
 
-            String result = createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue());
+            String result = createV2Order(dto, OrderVersion.V2_VERSION.getValue());
 
             assertNotNull(result);
             verify(createOrderSend).sendMessage(anyString(), any(), any());
@@ -741,7 +741,7 @@ class OrderServiceTest {
         void whenKafkaSendFails_RollsBackCacheAndThrows() {
             ProgramOrderCreateDto dto = createDtoWithSeats(1);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -761,7 +761,7 @@ class OrderServiceTest {
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
             luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
             when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
                     .thenReturn(createProgramVo());
@@ -776,17 +776,17 @@ class OrderServiceTest {
             when(redisCache.getForHash(any(), anyString(), eq(String.class))).thenReturn("1001");
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
-                    () -> createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue()));
+                    () -> createV2Order(dto, OrderVersion.V2_VERSION.getValue()));
 
             // Kafka 发送失败：回滚 Redis 缓存（释放已锁座位、恢复余票）
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
+            verify(programCacheRollbackOperate).rollback(anyList(), any());
         }
 
         @Test
         void buildCreateOrderParamFailure_rollsBackLuaDeduction() {
             ProgramOrderCreateDto dto = createDtoWithSeats(1);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -806,7 +806,7 @@ class OrderServiceTest {
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
             luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
 
             // Lua 已成功扣减；构建订单参数时节目缓存缺失
@@ -814,17 +814,17 @@ class OrderServiceTest {
                     .thenThrow(new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST));
 
             assertThrows(TicketFlowFrameException.class,
-                    () -> createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue()));
+                    () -> createV2Order(dto, OrderVersion.V2_VERSION.getValue()));
 
             // 必须回滚 Lua 已经扣掉的余票/座位，否则 1 张永久锁死
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
+            verify(programCacheRollbackOperate).rollback(anyList(), any());
         }
 
         @Test
         void sendTimeout_DegradesToAcceptedAndWritesPending() {
             ProgramOrderCreateDto dto = createDtoWithSeats(1);
 
-            when(programShowTimeService.getShowTime(PROGRAM_ID))
+            when(showTimeService.getShowTime(PROGRAM_ID))
                     .thenReturn(createShowTime());
             when(ticketCategoryService.listTicketCategoryByProgramId(eq(PROGRAM_ID), any()))
                     .thenReturn(List.of(createTicketCategory(TICKET_CATEGORY_ID)));
@@ -840,7 +840,7 @@ class OrderServiceTest {
             CreateOrderCacheData luaResult = new CreateOrderCacheData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
             luaResult.setPurchaseSeatList(purchaseSeats);
-            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+            when(createOrderCacheOperate.createOrder(anyList(), any()))
                     .thenReturn(luaResult);
             when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
                     .thenReturn(createProgramVo());
@@ -850,7 +850,7 @@ class OrderServiceTest {
 
             ArgumentCaptor<RedisKeyBuild> pendingKeyCaptor = ArgumentCaptor.forClass(RedisKeyBuild.class);
             ArgumentCaptor<PendingOrder> pendingCaptor = ArgumentCaptor.forClass(PendingOrder.class);
-            String result = createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue());
+            String result = createV2Order(dto, OrderVersion.V2_VERSION.getValue());
 
             assertNotNull(result);
             // 降级路径：写入 PENDING 待确认队列（不做缓存回滚，回滚由对账任务裁决）
@@ -859,7 +859,7 @@ class OrderServiceTest {
                     pendingKeyCaptor.getValue());
             assertEquals(result, String.valueOf(pendingCaptor.getValue().getOrderCreateMq().getOrderNumber()));
             // 未走发送失败回滚路径
-            verify(programCacheRollbackOperate, never()).programCacheOperate(anyList(), any());
+            verify(programCacheRollbackOperate, never()).rollback(anyList(), any());
         }
     }
 
@@ -899,7 +899,7 @@ class OrderServiceTest {
             assertInstanceOf(TicketFlowFrameException.class, ex.getCause());
             assertEquals(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
                     ((TicketFlowFrameException) ex.getCause()).getCode());
-            verify(programCacheRollbackOperate, never()).programCacheOperate(anyList(), any());
+            verify(programCacheRollbackOperate, never()).rollback(anyList(), any());
         }
 
         @Test
@@ -915,7 +915,7 @@ class OrderServiceTest {
             lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
             method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any(String[].class));
+            verify(programCacheRollbackOperate).rollback(anyList(), any(String[].class));
         }
 
         @Test
@@ -932,7 +932,7 @@ class OrderServiceTest {
             lenient().when(redisCache.multiGetForHashWithNulls(any(), anyList(), eq(String.class))).thenReturn(dense);
             method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.CANCEL);
 
-            verify(programCacheRollbackOperate).programCacheOperate(anyList(), any());
+            verify(programCacheRollbackOperate).rollback(anyList(), any());
         }
     }
 
@@ -947,7 +947,7 @@ class OrderServiceTest {
                     .getDeclaredField("PROGRAM_RECORD_TASK_EXECUTOR");
             field.setAccessible(true);
             java.util.concurrent.ThreadPoolExecutor executor = (java.util.concurrent.ThreadPoolExecutor) field.get(null);
-            assertInstanceOf(com.ticketflow.base.ContextAwareThreadPoolExecutor.class, executor);
+            assertInstanceOf(com.ticketflow.threadpool.ContextAwareThreadPoolExecutor.class, executor);
             assertInstanceOf(java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy.class, executor.getRejectedExecutionHandler());
         }
 

@@ -2,7 +2,7 @@ package com.ticketflow.order.service.order;
 
 import com.ticketflow.order.service.waitlist.WaitlistService;
 
-import com.ticketflow.order.cache.operate.CacheRollbackOperate;
+import com.ticketflow.order.cache.operate.ProgramCacheConvergeOperate;
 
 import cn.hutool.core.collection.CollectionUtil;
 import com.alibaba.fastjson.JSON;
@@ -12,7 +12,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.constant.AccountOrderCountScript;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.domain.LuaSeatUser;
 import com.ticketflow.order.domain.SeatIdAndTicketUserIdDomain;
@@ -73,9 +73,9 @@ public class ProgramCacheReverseService {
     private final OrderMapper orderMapper;
     private final ProgramClient programClient;
     private final RedisCache redisCache;
-    private final CacheRollbackOperate orderProgramCacheRollbackOperate;
+    private final ProgramCacheConvergeOperate programCacheConvergeOperate;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private WaitlistService waitlistOrderService;
+    private WaitlistService waitlistService;
 
     /**
      * 安全回减用户维度的限购计数（Lua 原子执行，下限 0 且保留原 TTL）。
@@ -106,7 +106,7 @@ public class ProgramCacheReverseService {
      * DB 侧收敛统一交给 outbox（{@link ProgramSyncService}），
      * V1/V2 在 Redis 收敛上没有分支差异。
      */
-    public void syncProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
+    public void convergeProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
                                  OrderStatus orderStatus, Long identifierId, Long userId,
                                  List<SeatIdAndTicketUserIdDomain> seatIdAndTicketUserIdDomainList) {
         if (CollectionUtil.isEmpty(seatMap)) {
@@ -135,8 +135,8 @@ public class ProgramCacheReverseService {
                         || CollectionUtil.isEmpty(response.getData())) {
                     continue;
                 }
-                if (waitlistOrderService != null) {
-                    waitlistOrderService.markFulfilled(response.getData(), programId, entry.getKey());
+                if (waitlistService != null) {
+                    waitlistService.markFulfilled(response.getData(), programId, entry.getKey());
                 }
             } catch (Exception e) {
                 log.warn("释放座位进入暗池失败 programId : {} ticketCategoryId : {}", programId, entry.getKey(), e);
@@ -377,7 +377,7 @@ public class ProgramCacheReverseService {
         data[8] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP);
         data[9] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP);
         data[10] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY);
-        orderProgramCacheRollbackOperate.programCacheReverseOperate(keys, data);
+        programCacheConvergeOperate.converge(keys, data);
     }
 
 

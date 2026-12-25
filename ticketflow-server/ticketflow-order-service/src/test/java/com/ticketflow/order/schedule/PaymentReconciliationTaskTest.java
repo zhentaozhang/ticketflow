@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
  */
 class PaymentReconciliationTaskTest {
 
-    private RefundService orderRefundService;
+    private RefundService refundService;
     private OrderMapper orderMapper;
     private MeterRegistry meterRegistry;
     private ServiceLockTool serviceLockTool;
@@ -48,14 +48,14 @@ class PaymentReconciliationTaskTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        orderRefundService = mock(RefundService.class);
+        refundService = mock(RefundService.class);
         orderMapper = mock(OrderMapper.class);
         meterRegistry = mock(MeterRegistry.class);
         serviceLockTool = mock(ServiceLockTool.class);
         roundLock = mock(RLock.class);
         when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(mock(Counter.class));
 
-        paymentReconciliationTask = new PaymentReconciliationTask(orderRefundService, orderMapper, meterRegistry, serviceLockTool);
+        paymentReconciliationTask = new PaymentReconciliationTask(refundService, orderMapper, meterRegistry, serviceLockTool);
         // 多实例互斥锁：默认拿得到，走正常对账链路
         when(serviceLockTool.getLock(any(), anyString(), any())).thenReturn(roundLock);
         when(roundLock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(true);
@@ -78,7 +78,7 @@ class PaymentReconciliationTaskTest {
                 eq(Metrics.RESULT), eq(Metrics.RESULT_SKIPPED));
         // 关键：这一轮不能去问渠道（否则多实例会把同一批订单问 N 遍）
         verify(orderMapper, never()).selectList(any());
-        verify(orderRefundService, never()).reconcilePayment(any());
+        verify(refundService, never()).reconcilePayment(any());
         verify(roundLock, never()).unlock();
     }
 
@@ -87,11 +87,11 @@ class PaymentReconciliationTaskTest {
         // 三轮扫描：新鲜窗 → 窗口外存量 → 退款未确认；这里只有新鲜窗有单
         when(orderMapper.selectList(any()))
                 .thenReturn(List.of(buildCancelledOrder()), List.of(), List.of());
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
+        verify(refundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
                 ReconciliationStatus.RECONCILIATION_SUCCESS);
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq("not_paid"));
@@ -101,11 +101,11 @@ class PaymentReconciliationTaskTest {
     void 渠道已支付并退款成功时标记对账完成并上报资损信号() {
         // 第一段扫「未对账」的取消单，第二段扫「退款未确认」的单：这里第二轮为空
         when(orderMapper.selectList(any())).thenReturn(List.of(buildCancelledOrder()), List.of());
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUNDED);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUNDED);
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
+        verify(refundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
                 ReconciliationStatus.RECONCILIATION_SUCCESS);
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq("refunded"));
@@ -114,14 +114,14 @@ class PaymentReconciliationTaskTest {
     @Test
     void 核对失败时不标记对账完成留给下一轮重试() {
         when(orderMapper.selectList(any())).thenReturn(List.of(buildCancelledOrder()));
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUND_FAILED);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUND_FAILED);
 
         paymentReconciliationTask.paymentReconciliation();
 
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq("refund_failed"));
         // 没标记 -> 下一轮还会被扫出来重试
-        verify(orderRefundService, never()).markPaymentReconciled(any(), any());
+        verify(refundService, never()).markPaymentReconciled(any(), any());
     }
 
     @Test
@@ -130,14 +130,14 @@ class PaymentReconciliationTaskTest {
         Order second = buildCancelledOrder();
         second.setOrderNumber(2002L);
         when(orderMapper.selectList(any())).thenReturn(List.of(first, second), List.of(), List.of());
-        when(orderRefundService.reconcilePayment(first)).thenThrow(new RuntimeException("渠道超时"));
-        when(orderRefundService.reconcilePayment(second)).thenReturn(PaymentReconcileResult.NOT_PAID);
+        when(refundService.reconcilePayment(first)).thenThrow(new RuntimeException("渠道超时"));
+        when(refundService.reconcilePayment(second)).thenReturn(PaymentReconcileResult.NOT_PAID);
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, timeout(3000)).markPaymentReconciled(2002L,
+        verify(refundService, timeout(3000)).markPaymentReconciled(2002L,
                 ReconciliationStatus.RECONCILIATION_SUCCESS);
-        verify(orderRefundService, never()).markPaymentReconciled(eq(ORDER_NUMBER), any());
+        verify(refundService, never()).markPaymentReconciled(eq(ORDER_NUMBER), any());
     }
 
     // ==================== 第二段：退款已受理但未确认到账的重试 ====================
@@ -148,17 +148,17 @@ class PaymentReconciliationTaskTest {
                 .thenReturn(List.of())      // 第一段 A：新鲜窗，没有新取消的单
                 .thenReturn(List.of())      // 第一段 B：窗口外存量也排空了
                 .thenReturn(List.of(buildCancelledOrder()));  // 第二段：退款未确认的单
-        when(orderRefundService.reconfirmRefund(any(Order.class))).thenReturn(false);
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUND_FAILED);
+        when(refundService.reconfirmRefund(any(Order.class))).thenReturn(false);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.REFUND_FAILED);
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, timeout(3000)).reconfirmRefund(any(Order.class));
-        verify(orderRefundService, timeout(3000)).reconcilePayment(any(Order.class));
+        verify(refundService, timeout(3000)).reconfirmRefund(any(Order.class));
+        verify(refundService, timeout(3000)).reconcilePayment(any(Order.class));
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq("refund_refund_failed"));
         // 没确认到账就不能标记完成，否则这单再也不会被扫出来
-        verify(orderRefundService, never()).markPaymentReconciled(any(), any());
+        verify(refundService, never()).markPaymentReconciled(any(), any());
     }
 
     @Test
@@ -167,14 +167,14 @@ class PaymentReconciliationTaskTest {
                 .thenReturn(List.of())
                 .thenReturn(List.of())
                 .thenReturn(List.of(buildCancelledOrder()));
-        when(orderRefundService.reconfirmRefund(any(Order.class))).thenReturn(true);
+        when(refundService.reconfirmRefund(any(Order.class))).thenReturn(true);
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
+        verify(refundService, timeout(3000)).markPaymentReconciled(ORDER_NUMBER,
                 ReconciliationStatus.RECONCILIATION_SUCCESS);
         // 已确认到账就不要再碰渠道的退款写接口
-        verify(orderRefundService, never()).reconcilePayment(any());
+        verify(refundService, never()).reconcilePayment(any());
     }
 
     @Test
@@ -186,7 +186,7 @@ class PaymentReconciliationTaskTest {
 
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq(Metrics.RESULT_UNCONFIRMED));
-        verify(orderRefundService, never()).reconcilePayment(any());
+        verify(refundService, never()).reconcilePayment(any());
     }
 
     // ==================== 第一段 B：窗口外存量补扫 ====================
@@ -200,12 +200,12 @@ class PaymentReconciliationTaskTest {
                 .thenReturn(List.of())               // 新鲜窗空
                 .thenReturn(List.of(oldOrder),      // 存量：6 小时前取消、一直没对账
                         List.of());                  // 退款未确认段
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
 
         paymentReconciliationTask.paymentReconciliation();
 
         // 关键：窗口外的单照样被核对、照样标记完成（否则它就是静默差异）
-        verify(orderRefundService, timeout(3000)).markPaymentReconciled(3003L,
+        verify(refundService, timeout(3000)).markPaymentReconciled(3003L,
                 ReconciliationStatus.RECONCILIATION_SUCCESS);
         verify(meterRegistry, timeout(3000)).counter(eq(Metrics.PAYMENT_RECONCILE_TOTAL),
                 eq(Metrics.RESULT), eq("backlog_not_paid"));
@@ -221,12 +221,12 @@ class PaymentReconciliationTaskTest {
             fresh.add(order);
         }
         when(orderMapper.selectList(any())).thenReturn(fresh, List.of());
-        when(orderRefundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
+        when(refundService.reconcilePayment(any(Order.class))).thenReturn(PaymentReconcileResult.NOT_PAID);
 
         paymentReconciliationTask.paymentReconciliation();
 
         // 只处理了新鲜窗那 50 笔，存量段没有启动（否则总笔数会超过 50）
-        verify(orderRefundService, timeout(3000).times(50)).reconcilePayment(any());
+        verify(refundService, timeout(3000).times(50)).reconcilePayment(any());
     }
 
     @Test
@@ -235,6 +235,6 @@ class PaymentReconciliationTaskTest {
 
         paymentReconciliationTask.paymentReconciliation();
 
-        verify(orderRefundService, never()).reconcilePayment(any());
+        verify(refundService, never()).reconcilePayment(any());
     }
 }

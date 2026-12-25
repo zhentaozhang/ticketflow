@@ -1,6 +1,6 @@
 package com.ticketflow.scheduling;
 
-import com.ticketflow.base.ThreadPoolFactory;
+import com.ticketflow.threadpool.ThreadPoolFactory;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import io.micrometer.core.instrument.MeterRegistry;

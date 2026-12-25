@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Objects;
 
-import static com.ticketflow.core.DistributedLockConstants.PAYMENT_RECONCILE_TASK_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.PAYMENT_RECONCILE_TASK_LOCK;
 
 /**
  * 支付对账定时任务：兜住"回调丢了但钱到了"的资损口子。
@@ -84,7 +84,7 @@ public class PaymentReconciliationTask {
     @Value("${ticketflow.payment-reconcile-task.backlog-days:30}")
     private int backlogDays;
 
-    private final RefundService orderRefundService;
+    private final RefundService refundService;
     private final OrderMapper orderMapper;
     private final MeterRegistry meterRegistry;
     private final ServiceLockTool serviceLockTool;
@@ -186,9 +186,9 @@ public class PaymentReconciliationTask {
         int refunded = 0;
         for (Order order : candidates) {
             try {
-                PaymentReconcileResult result = orderRefundService.reconcilePayment(order);
+                PaymentReconcileResult result = refundService.reconcilePayment(order);
                 if (result.isSettled()) {
-                    orderRefundService.markPaymentReconciled(order.getOrderNumber(),
+                    refundService.markPaymentReconciled(order.getOrderNumber(),
                             ReconciliationStatus.RECONCILIATION_SUCCESS);
                 }
                 if (Objects.equals(result, PaymentReconcileResult.REFUNDED)) {
@@ -231,8 +231,8 @@ public class PaymentReconciliationTask {
         for (Order order : candidates) {
             try {
                 // 先只查退款单状态（无渠道写操作）：已确认到账的直接收尾
-                if (orderRefundService.reconfirmRefund(order)) {
-                    orderRefundService.markPaymentReconciled(order.getOrderNumber(),
+                if (refundService.reconfirmRefund(order)) {
+                    refundService.markPaymentReconciled(order.getOrderNumber(),
                             ReconciliationStatus.RECONCILIATION_SUCCESS);
                     confirmed++;
                     BusinessMetrics.increment(meterRegistry, Metrics.PAYMENT_RECONCILE_TOTAL,
@@ -240,9 +240,9 @@ public class PaymentReconciliationTask {
                     continue;
                 }
                 // 还没确认到账：必要时重新驱动一次渠道退款（幂等键保证不会退第二次款）
-                PaymentReconcileResult result = orderRefundService.reconcilePayment(order);
+                PaymentReconcileResult result = refundService.reconcilePayment(order);
                 if (Objects.equals(result, PaymentReconcileResult.REFUNDED)) {
-                    orderRefundService.markPaymentReconciled(order.getOrderNumber(),
+                    refundService.markPaymentReconciled(order.getOrderNumber(),
                             ReconciliationStatus.RECONCILIATION_SUCCESS);
                     confirmed++;
                 }

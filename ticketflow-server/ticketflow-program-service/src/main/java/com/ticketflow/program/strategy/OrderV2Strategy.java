@@ -1,9 +1,9 @@
 package com.ticketflow.program.strategy;
 
-import com.ticketflow.core.RepeatLimitConstants;
+import com.ticketflow.constant.RepeatLimitBizNames;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.CompositeCheckType;
-import com.ticketflow.enums.ProgramOrderVersion;
+import com.ticketflow.enums.OrderVersion;
 import com.ticketflow.composite.CompositeContainer;
 import com.ticketflow.redisson.repeatlimit.annotation.RepeatLimit;
 import com.ticketflow.program.observability.ProgramQpsMeter;
@@ -14,12 +14,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_V2;
+import static com.ticketflow.constant.DistributedLockConstants.PROGRAM_ORDER_CREATE_V2;
 
 /**
  * V2 订单创建策略——异步 + Kafka。
  * <p>
- * 最高性能版本。使用 BaseProgramOrder.localLockExecute() 在票档本地锁内完成 Lua 扣减，
+ * 最高性能版本。使用 OrderLocalLockTemplate.executeWithLocalLock() 在票档本地锁内完成 Lua 扣减，
  * 锁外调用 OrderService.createNewAsyncAfterLock()：
  * 校验通过后 → 将订单创建消息发往 Kafka → 异步消费完成 DB 写入。
  * <p>
@@ -30,10 +30,10 @@ import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_
 @RequiredArgsConstructor
 public class OrderV2Strategy implements OrderStrategy {
 
-    private final OrderService programOrderService;
-    private final BaseProgramOrder baseProgramOrder;
+    private final OrderService orderService;
+    private final OrderLocalLockTemplate baseProgramOrder;
     private final CompositeContainer compositeContainer;
-    private final OrderIdempotencyService orderRequestIdempotencyService;
+    private final OrderIdempotencyService orderIdempotencyService;
     private final ProgramQpsMeter programQpsMeter;
     /**
      * 创建订单（V2 异步 Kafka 版本）
@@ -50,7 +50,7 @@ public class OrderV2Strategy implements OrderStrategy {
      * @return 订单编号
      */
     @RepeatLimit(
-            name = RepeatLimitConstants.CREATE_PROGRAM_ORDER,
+            name = RepeatLimitBizNames.CREATE_PROGRAM_ORDER,
             keys = {"#programOrderCreateDto.userId", "#programOrderCreateDto.programId"})  // ① 防重
     @Override
     public String createOrder(ProgramOrderCreateDto programOrderCreateDto) {
@@ -59,7 +59,7 @@ public class OrderV2Strategy implements OrderStrategy {
         programQpsMeter.record(programOrderCreateDto.getProgramId());
         // ① 幂等闸：同一个 requestId 只会真正下一次单，重复请求直接拿到原订单号。
         //    放在最外层：双击/重试的重复请求连校验链和缓存预热都不该再跑一遍。
-        return orderRequestIdempotencyService.execute(
+        return orderIdempotencyService.execute(
                 programOrderCreateDto.getUserId(), programOrderCreateDto.getRequestId(),
                 () -> doCreateOrder(programOrderCreateDto));
     }
@@ -68,13 +68,13 @@ public class OrderV2Strategy implements OrderStrategy {
         compositeContainer.execute(CompositeCheckType.PROGRAM_ORDER_CREATE_CHECK.getValue(), programOrderCreateDto); // ② 复合校验链
         // ③ 锁外：先确保座位/余票缓存就绪。冷缓存时这一步要读整张座位表写进 Redis，
         //    是重活；放在锁内会让第一批请求占满锁，后面的请求全部 tryLock(3s) 失败。
-        programOrderService.ensureProgramCacheReady(programOrderCreateDto);
+        orderService.ensureProgramCacheReady(programOrderCreateDto);
         // ④ 扣减：③ 刚校验过缓存，这里传 true 跳过重复探测（省一次 4-key pipeline 往返）
-        CreateOrderTemporaryData createOrderTemporaryData = baseProgramOrder.localLockExecute(
+        CreateOrderTemporaryData createOrderTemporaryData = baseProgramOrder.executeWithLocalLock(
                 PROGRAM_ORDER_CREATE_V2, programOrderCreateDto,
-                () -> programOrderService.prepareProgramCacheForCreate(programOrderCreateDto, true));
-        return programOrderService.createNewAsyncAfterLock(programOrderCreateDto, createOrderTemporaryData,
-                ProgramOrderVersion.V2_VERSION.getValue()); // ⑤ 锁外：发 Kafka + 投递延迟取消
+                () -> orderService.prepareProgramCacheForCreate(programOrderCreateDto, true));
+        return orderService.createNewAsyncAfterLock(programOrderCreateDto, createOrderTemporaryData,
+                OrderVersion.V2_VERSION.getValue()); // ⑤ 锁外：发 Kafka + 投递延迟取消
     }
 
     /**
@@ -84,6 +84,6 @@ public class OrderV2Strategy implements OrderStrategy {
      */
     @Override
     public String version() {
-        return ProgramOrderVersion.V2_VERSION.getVersion();
+        return OrderVersion.V2_VERSION.getVersion();
     }
 }

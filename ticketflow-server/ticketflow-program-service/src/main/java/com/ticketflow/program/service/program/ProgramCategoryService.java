@@ -7,7 +7,7 @@ import cn.hutool.core.collection.CollectionUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.program.dto.ParentProgramCategoryDto;
 import com.ticketflow.program.dto.ProgramCategoryDto;
 import com.ticketflow.program.entity.ProgramCategory;
@@ -28,7 +28,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.DistributedLockConstants.PROGRAM_CATEGORY_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.PROGRAM_CATEGORY_LOCK;
 
 /**
  * 节目分类服务。

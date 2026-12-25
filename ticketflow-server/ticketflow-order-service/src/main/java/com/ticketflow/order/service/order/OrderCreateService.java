@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.contract.client.ProgramClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.dto.OrderCreateCommand;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
@@ -42,7 +42,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.RepeatLimitConstants.CREATE_PROGRAM_ORDER_MQ;
+import static com.ticketflow.constant.RepeatLimitBizNames.CREATE_PROGRAM_ORDER_MQ;
 
 /**
  * 订单落库与异步建单入口。
@@ -78,8 +78,8 @@ public class OrderCreateService {
     }
     private final UidGenerator uidGenerator;
     private final OrderMapper orderMapper;
-    private final TicketUserService orderTicketUserService;
-    private final TicketUserRecordService orderTicketUserRecordService;
+    private final TicketUserService ticketUserService;
+    private final TicketUserRecordService ticketUserRecordService;
     private final OrderProgramMapper orderProgramMapper;
     private final ProgramClient programClient;
     private final RedisCache redisCache;
@@ -123,8 +123,8 @@ public class OrderCreateService {
         }
         // 主订单、购票人明细、流水、订单节目在同一事务内落库
         orderMapper.insert(order);
-        orderTicketUserService.saveBatch(orderTicketUserList);
-        orderTicketUserRecordService.saveBatch(orderTicketUserRecordList);
+        ticketUserService.saveBatch(orderTicketUserList);
+        ticketUserRecordService.saveBatch(orderTicketUserRecordList);
         OrderProgram orderProgram = new OrderProgram();
         orderProgram.setId(uidGenerator.getUid());
         orderProgram.setProgramId(order.getProgramId());

@@ -61,7 +61,7 @@ public class RefundService {
 
     private final PayClient payClient;
     private final OrderMapper orderMapper;
-    private final RefundSettleService orderRefundSettleService;
+    private final RefundSettleService refundSettleService;
     /** 退款/对账指标（registry 缺失时 {@link BusinessMetrics} 静默降级） */
     private final MeterRegistry meterRegistry;
 
@@ -208,7 +208,7 @@ public class RefundService {
         }
         boolean settled;
         try {
-            settled = orderRefundSettleService.settleRefund(orderNumber);
+            settled = refundSettleService.settleRefund(orderNumber);
         } catch (Exception e) {
             log.error("退款确认到账但本地收尾异常，待渠道/对账重试 orderNumber : {}", orderNumber, e);
             return false;

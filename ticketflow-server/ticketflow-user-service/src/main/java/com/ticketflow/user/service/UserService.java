@@ -7,7 +7,7 @@ import com.ticketflow.idgenerator.UidGenerator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.dto.GetChannelDataByCodeDto;
 import com.ticketflow.user.dto.UserAuthenticationDto;
 import com.ticketflow.contract.dto.UserGetAndTicketUserListDto;
@@ -62,7 +62,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.ticketflow.core.DistributedLockConstants.REGISTER_USER_LOCK;
+import static com.ticketflow.constant.DistributedLockConstants.REGISTER_USER_LOCK;
 
 /**
  * 用户服务核心逻辑。

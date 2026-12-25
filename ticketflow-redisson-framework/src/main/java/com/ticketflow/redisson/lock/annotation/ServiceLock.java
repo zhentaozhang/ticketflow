@@ -1,7 +1,7 @@
 package com.ticketflow.redisson.lock.annotation;
 
 import com.ticketflow.redisson.lock.LockType;
-import com.ticketflow.redisson.lock.LockTimeOutStrategy;
+import com.ticketflow.redisson.lock.LockTimeoutStrategy;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * name:    业务名（分布式锁 key 前缀）
  * keys:    SpEL 表达式，支持 #paramName 引用方法参数
- * lockType:  Reentrant / Fair / Read / Write
+ * lockType:  Reentrant（默认）/ Write
  * waitTime:  获取锁等待时间，超时执行 lockTimeoutStrategy
  * lockTimeoutStrategy: 超时策略（目前仅 FAIL）
  * <p>
@@ -64,7 +64,7 @@ public @interface ServiceLock {
     /**
      * 加锁超时的处理策略
      *
-     * @return LockTimeOutStrategy
+     * @return LockTimeoutStrategy
      */
-    LockTimeOutStrategy lockTimeoutStrategy() default LockTimeOutStrategy.FAIL;
+    LockTimeoutStrategy lockTimeoutStrategy() default LockTimeoutStrategy.FAIL;
 }

@@ -1,11 +1,11 @@
 package com.ticketflow.redisson.config;
 
 
-import com.ticketflow.redisson.context.DelayQueueBasePart;
-import com.ticketflow.redisson.context.DelayQueueContext;
+import com.ticketflow.redisson.delayqueue.DelayQueueBasePart;
+import com.ticketflow.redisson.delayqueue.DelayQueueContext;
 import com.ticketflow.core.DeadLetterListener;
-import com.ticketflow.redisson.event.DeadLetterListenerBinder;
-import com.ticketflow.redisson.event.DelayQueueInitHandler;
+import com.ticketflow.redisson.delayqueue.DeadLetterListenerBinder;
+import com.ticketflow.redisson.delayqueue.DelayQueueInitHandler;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

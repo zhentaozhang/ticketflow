@@ -55,19 +55,19 @@ class RefundServiceTest {
     private static final Long ORDER_NUMBER = 1001L;
     private static final BigDecimal ORDER_PRICE = new BigDecimal("100.00");
 
-    private RefundService orderRefundService;
+    private RefundService refundService;
     private PayClient payClient;
     private OrderMapper orderMapper;
-    private RefundSettleService orderRefundSettleService;
+    private RefundSettleService refundSettleService;
     private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
         payClient = mock(PayClient.class);
         orderMapper = mock(OrderMapper.class);
-        orderRefundSettleService = mock(RefundSettleService.class);
+        refundSettleService = mock(RefundSettleService.class);
         meterRegistry = new SimpleMeterRegistry();
-        orderRefundService = new RefundService(payClient, orderMapper, orderRefundSettleService, meterRegistry);
+        refundService = new RefundService(payClient, orderMapper, refundSettleService, meterRegistry);
     }
 
     // ==================== 发起关闭退款 refundClosedOrder ====================
@@ -76,9 +76,9 @@ class RefundServiceTest {
     void refundClosedOrder退款确认到账时完成本地收尾() {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         stubRefundStatusConfirmed();
-        when(orderRefundSettleService.settleRefund(anyLong())).thenReturn(true);
+        when(refundSettleService.settleRefund(anyLong())).thenReturn(true);
 
-        assertTrue(orderRefundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
+        assertTrue(refundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
                 PayChannel.ALIPAY.getValue()));
 
         ArgumentCaptor<RefundDto> refundCaptor = ArgumentCaptor.forClass(RefundDto.class);
@@ -88,17 +88,17 @@ class RefundServiceTest {
         assertEquals("延迟订单关闭", refundCaptor.getValue().getReason());
         // 幂等键必须稳定：同一订单 + 金额的重试要复用同一 outRefundNo，否则渠道会二次退款
         assertEquals("closed-refund:1001:100.00", refundCaptor.getValue().getRefundRequestId());
-        verify(orderRefundSettleService).settleRefund(ORDER_NUMBER);
+        verify(refundSettleService).settleRefund(ORDER_NUMBER);
     }
 
     @Test
     void refundClosedOrder渠道拒绝退款时返回失败且不碰本地订单() {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.error(500, "退款失败"));
 
-        assertFalse(orderRefundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
+        assertFalse(refundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
                 PayChannel.ALIPAY.getValue()));
 
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
         // 也不应该去查退款单：钱根本没退出去
         verify(payClient, never()).refundStatus(any(RefundStatusDto.class));
     }
@@ -109,11 +109,11 @@ class RefundServiceTest {
         // 渠道受理了退款，但退款单还是 0 态：钱不一定已经退给用户
         stubRefundStatusUnconfirmed();
 
-        assertFalse(orderRefundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
+        assertFalse(refundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
                 PayChannel.ALIPAY.getValue()));
 
         // 绝不能置已退单：受理当到账就是资损
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
         // 订单保持已取消 + 打上对账异常标记，让对账任务继续把它拎出来重试
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(orderMapper).update(orderCaptor.capture(), any(Wrapper.class));
@@ -127,21 +127,21 @@ class RefundServiceTest {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         stubRefundStatusConfirmed();
         // 钱已经退出去，本地却没推进成功：必须返回失败让调用方重试（应答成功会让这笔退款永久丢掉重试入口）
-        when(orderRefundSettleService.settleRefund(anyLong())).thenReturn(false);
+        when(refundSettleService.settleRefund(anyLong())).thenReturn(false);
 
-        assertFalse(orderRefundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
+        assertFalse(refundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
                 PayChannel.ALIPAY.getValue()));
 
-        verify(orderRefundSettleService).settleRefund(ORDER_NUMBER);
+        verify(refundSettleService).settleRefund(ORDER_NUMBER);
     }
 
     @Test
     void refundClosedOrder本地收尾抛异常时返回失败而不外抛() {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         stubRefundStatusConfirmed();
-        when(orderRefundSettleService.settleRefund(anyLong())).thenThrow(new RuntimeException("数据库抖动"));
+        when(refundSettleService.settleRefund(anyLong())).thenThrow(new RuntimeException("数据库抖动"));
 
-        assertFalse(orderRefundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
+        assertFalse(refundService.refundClosedOrder(String.valueOf(ORDER_NUMBER), ORDER_PRICE,
                 PayChannel.ALIPAY.getValue()));
     }
 
@@ -150,20 +150,20 @@ class RefundServiceTest {
     @Test
     void reconfirmRefund退款单已确认到账时完成本地收尾() {
         stubRefundStatusConfirmed();
-        when(orderRefundSettleService.settleRefund(anyLong())).thenReturn(true);
+        when(refundSettleService.settleRefund(anyLong())).thenReturn(true);
 
-        assertTrue(orderRefundService.reconfirmRefund(buildOrder()));
+        assertTrue(refundService.reconfirmRefund(buildOrder()));
 
-        verify(orderRefundSettleService).settleRefund(ORDER_NUMBER);
+        verify(refundSettleService).settleRefund(ORDER_NUMBER);
     }
 
     @Test
     void reconfirmRefund退款单仍未确认时不收尾并保留对账重试入口() {
         stubRefundStatusUnconfirmed();
 
-        assertFalse(orderRefundService.reconfirmRefund(buildOrder()));
+        assertFalse(refundService.reconfirmRefund(buildOrder()));
 
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
         // 退款单号由「订单号 + 原支付金额」推导，重试时不依赖任何本地存储
         ArgumentCaptor<RefundStatusDto> refundStatusCaptor = ArgumentCaptor.forClass(RefundStatusDto.class);
         verify(payClient).refundStatus(refundStatusCaptor.capture());
@@ -178,7 +178,7 @@ class RefundServiceTest {
         Order order = buildOrder();
         order.setPayOrderType(null);
 
-        assertEquals(PaymentReconcileResult.NO_CHANNEL, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.NO_CHANNEL, refundService.reconcilePayment(order));
 
         verify(payClient, never()).tradeCheck(any());
         verify(payClient, never()).refund(any());
@@ -190,7 +190,7 @@ class RefundServiceTest {
         order.setPayOrderType(PayChannel.ALIPAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo(false)));
 
-        assertEquals(PaymentReconcileResult.NOT_PAID, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.NOT_PAID, refundService.reconcilePayment(order));
 
         // 抢票场景里绝大多数被取消的订单都是没付过钱的，不能“盲退”
         verify(payClient, never()).refund(any());
@@ -203,16 +203,16 @@ class RefundServiceTest {
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo(true)));
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         stubRefundStatusConfirmed();
-        when(orderRefundSettleService.settleRefund(anyLong())).thenReturn(true);
+        when(refundSettleService.settleRefund(anyLong())).thenReturn(true);
 
-        assertEquals(PaymentReconcileResult.REFUNDED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.REFUNDED, refundService.reconcilePayment(order));
 
         ArgumentCaptor<RefundDto> refundCaptor = ArgumentCaptor.forClass(RefundDto.class);
         verify(payClient).refund(refundCaptor.capture());
         assertEquals(String.valueOf(ORDER_NUMBER), refundCaptor.getValue().getOrderNumber());
         assertEquals(PayChannel.ALIPAY.getValue(), refundCaptor.getValue().getChannel());
         // 退款成功后由本地收尾 bean 把订单推进到已退单（CAS + 子表 + 退款时间 + 对账标记）
-        verify(orderRefundSettleService).settleRefund(ORDER_NUMBER);
+        verify(refundSettleService).settleRefund(ORDER_NUMBER);
     }
 
     @Test
@@ -222,12 +222,12 @@ class RefundServiceTest {
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo(true)));
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         stubRefundStatusConfirmed();
-        when(orderRefundSettleService.settleRefund(anyLong())).thenReturn(false);
+        when(refundSettleService.settleRefund(anyLong())).thenReturn(false);
 
         // 钱已退但本地没落：报 REFUND_FAILED，订单保持已取消 + 待对账，下一轮继续（退款幂等键防二次退款）
-        assertEquals(PaymentReconcileResult.REFUND_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.REFUND_FAILED, refundService.reconcilePayment(order));
 
-        verify(orderRefundSettleService).settleRefund(ORDER_NUMBER);
+        verify(refundSettleService).settleRefund(ORDER_NUMBER);
     }
 
     @Test
@@ -237,11 +237,11 @@ class RefundServiceTest {
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo(true)));
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.error(500, "退款失败"));
 
-        assertEquals(PaymentReconcileResult.REFUND_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.REFUND_FAILED, refundService.reconcilePayment(order));
 
         // 退款失败不置退款状态（保持已取消，下一轮还会被扫到重试）
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
     }
 
     @Test
@@ -250,7 +250,7 @@ class RefundServiceTest {
         order.setPayOrderType(PayChannel.ALIPAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.error(500, "渠道不可用"));
 
-        assertEquals(PaymentReconcileResult.CHECK_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.CHECK_FAILED, refundService.reconcilePayment(order));
 
         verify(payClient, never()).refund(any());
     }
@@ -261,7 +261,7 @@ class RefundServiceTest {
         order.setPayOrderType(PayChannel.ALIPAY.getCode());
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenThrow(new RuntimeException("超时"));
 
-        assertEquals(PaymentReconcileResult.CHECK_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.CHECK_FAILED, refundService.reconcilePayment(order));
 
         verify(payClient, never()).refund(any());
     }
@@ -274,9 +274,9 @@ class RefundServiceTest {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         when(payClient.refundStatus(any(RefundStatusDto.class))).thenReturn(ApiResponse.error(500, "pay服务不可用"));
 
-        assertEquals(PaymentReconcileResult.REFUND_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.REFUND_FAILED, refundService.reconcilePayment(order));
 
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
     }
 
     @Test
@@ -287,16 +287,16 @@ class RefundServiceTest {
         when(payClient.refund(any(RefundDto.class))).thenReturn(ApiResponse.ok("refund"));
         when(payClient.refundStatus(any(RefundStatusDto.class))).thenThrow(new RuntimeException("超时"));
 
-        assertEquals(PaymentReconcileResult.REFUND_FAILED, orderRefundService.reconcilePayment(order));
+        assertEquals(PaymentReconcileResult.REFUND_FAILED, refundService.reconcilePayment(order));
 
-        verify(orderRefundSettleService, never()).settleRefund(anyLong());
+        verify(refundSettleService, never()).settleRefund(anyLong());
     }
 
     // ==================== 对账状态落库 markPaymentReconciled ====================
 
     @Test
     void markPaymentReconciled写入对账状态与编辑时间() {
-        orderRefundService.markPaymentReconciled(ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL);
+        refundService.markPaymentReconciled(ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL);
 
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(orderMapper).update(orderCaptor.capture(), any(Wrapper.class));
@@ -310,7 +310,7 @@ class RefundServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenThrow(new RuntimeException("数据库抖动"));
 
         // 对账状态只影响“会不会重复核对一遍”，写不进去不能影响资金结果
-        orderRefundService.markPaymentReconciled(ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL);
+        refundService.markPaymentReconciled(ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL);
     }
 
     // ==================== 辅助 ====================

@@ -1,6 +1,6 @@
 package com.ticketflow.order.schedule;
 
-import com.ticketflow.core.DistributedLockConstants;
+import com.ticketflow.constant.DistributedLockConstants;
 import com.ticketflow.order.entity.OrderRefundApply;
 import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
@@ -28,7 +28,7 @@ public class RefundApplyConfirmTask {
 
     private static final String[] LOCK_KEYS = {"all"};
 
-    private final RefundApplyService orderRefundApplyService;
+    private final RefundApplyService refundApplyService;
     private final ServiceLockTool serviceLockTool;
 
     @Value("${ticketflow.refund-apply.confirm-batch-size:50}")
@@ -42,7 +42,7 @@ public class RefundApplyConfirmTask {
             return;
         }
         try {
-            List<OrderRefundApply> applyList = orderRefundApplyService.listRefunding(batchSize);
+            List<OrderRefundApply> applyList = refundApplyService.listRefunding(batchSize);
             if (applyList.isEmpty()) {
                 return;
             }
@@ -50,13 +50,13 @@ public class RefundApplyConfirmTask {
                 try {
                     // 带上 order_number（分片键）：确认是每 2 分钟一轮的批量入口，
                     // 只按 apply_no 查会广播到 16 张物理表。
-                    orderRefundApplyService.confirm(apply.getOrderNumber(), apply.getApplyNo());
+                    refundApplyService.confirm(apply.getOrderNumber(), apply.getApplyNo());
                 } catch (Exception e) {
                     // 单笔异常保留退款中，下轮重试；但必须推进退避时间。
                     // 不推进的话这条会被下一轮立刻重新取到，持续占住本批名额之一——
                     // 若它是"数据本身有问题"导致的永久失败，就等于长期挤占后面能推进的申请。
                     log.error("退票确认异常，已退避到下轮 applyNo : {}", apply.getApplyNo(), e);
-                    orderRefundApplyService.markConfirmAttemptFailed(
+                    refundApplyService.markConfirmAttemptFailed(
                             apply.getOrderNumber(), apply.getApplyNo());
                 }
             }
