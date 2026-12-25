@@ -116,7 +116,7 @@ class AlipayStrategyHandlerTest {
 
     // ==================== 渠道子码映射 ====================
     // 这些用例守的是「用户点『我已支付』必报错」那条最高频故障：
-    // 未付款时支付宝返回 ACQ.TRADE_NOT_EXIST，旧实现当成查询失败 → 直接抛异常。
+    // 未付款时支付宝返回 ACQ.TRADE_NOT_EXIST，必须判为明确的未支付，不能当查询失败抛异常。
 
     @Test
     void queryTrade_交易不存在_返回未支付而不是失败() throws Exception {

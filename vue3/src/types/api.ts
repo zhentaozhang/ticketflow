@@ -150,8 +150,8 @@ export interface SeatInfo {
   /**
    * 售卖状态：1 未售卖 / 2 锁定 / 3 已售卖（SellStatus）
    *
-   * 后端字段是 Integer，JSON 里是数字；声明成 string | number 是为了兼容
-   * 历史字符串响应（mock 一度也给字符串），比较必须走 codeEquals 归一化。
+   * 后端字段是 Integer，JSON 里是数字；声明成 string | number 是为兼容
+   * 部分接口返回字符串的情况，比较必须走 codeEquals 归一化。
    */
   sellStatus: string | number;
   ticketCategoryId?: string | number;

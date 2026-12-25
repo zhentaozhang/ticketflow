@@ -47,7 +47,7 @@ import static com.ticketflow.core.RepeatExecuteLimitConstants.CREATE_PROGRAM_ORD
 /**
  * 订单落库与异步建单入口。
  * <p>
- * Feign 预扣和本地建单事务的边界保持原样：远程扣减在事务外，订单落库由
+ * Feign 预扣和本地建单事务的边界：远程扣减在事务外，订单落库由
  * {@link TransactionTemplate} 显式圈定；建单失败后的反向恢复只做补偿，不覆盖原始异常。
  */
 @Slf4j
@@ -58,13 +58,12 @@ public class OrderCreateService {
     /**
      * 确定性业务失败判定。
      * <p>
-     * <b>由错误码类别派生</b>，不再手写码集合：类别 05（并发争抢/限流/限额）与 06（外部依赖暂不可用）
+     * <b>由错误码类别派生</b>，不手写码集合：类别 05（并发争抢/限流/限额）与 06（外部依赖暂不可用）
      * 会在几百毫秒到几秒内自愈，其余类别重试不改变结果。
      * <p>
-     * 这条派生与旧的 18 项手写 {@code NON_RETRYABLE_ORDER_CODES} 语义完全等价：
-     * 旧清单刻意排除的 {@code CACHE_NOT_READY}（缓存重建窗口）与 {@code SERVICE_LOCK_FAIL}（并发争抢）
-     * 在新编码里分别归 DEPENDENCY / CONCURRENCY，派生结果仍是「可重试」，不会把可恢复故障变成用户丢单。
-     * 等价性由 {@code BaseCodeContractTest#retryableDerivationMatchesLegacySemantics} 守住。
+     * {@code CACHE_NOT_READY}（缓存重建窗口）归 DEPENDENCY、{@code SERVICE_LOCK_FAIL}（并发争抢）归 CONCURRENCY，
+     * 派生结果都是「可重试」，不会把可恢复故障变成用户丢单。
+     * 这条判定边界由 {@code BaseCodeContractTest#retryableDerivationMatchesLegacySemantics} 守住。
      */
     private static boolean isNonRetryable(TicketFlowFrameException e) {
         if (Objects.isNull(e.getCode())) {

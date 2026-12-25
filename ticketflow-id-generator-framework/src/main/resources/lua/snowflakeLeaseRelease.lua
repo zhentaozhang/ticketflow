@@ -1,8 +1,8 @@
--- snowflakeLeaseRelease.lua — 雪花算法 workerId/datacenterId 槽位租约原子主动释放
--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
--- ARGV[1] : slot 编号 (0 ~ 1023)
--- ARGV[2] : instanceId (当前实例唯一标识)
--- 返回 : 1 = 释放成功，0 = 释放失败（非持有者或已被删除）
+--- snowflakeLeaseRelease.lua — 雪花算法 workerId/datacenterId 槽位租约原子主动释放
+--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
+--- ARGV[1] : slot 编号 (0 ~ 1023)
+--- ARGV[2] : instanceId (当前实例唯一标识)
+--- 返回 : 1 = 释放成功，0 = 释放失败（非持有者或已被删除）
 
 local lease_key = KEYS[1]
 local slot = ARGV[1]

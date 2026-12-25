@@ -75,8 +75,8 @@ public class ProgramOrderCreateParamCheckHandler extends AbstractProgramCheckHan
                 throw new TicketFlowFrameException(BaseCode.TICKET_COUNT_ERROR);
             }
             // 自动匹配（不选座）同样必须保证「购票人数量 >= 票数」：
-            // 以前只在选座分支比对 size，自动匹配分支完全没约束，导致下游按 index 取购票人时
-            // 抛 IndexOutOfBoundsException —— 库存已扣、用户拿到 500、且没有任何业务码可归因。
+            // 否则下游按 index 取购票人会抛 IndexOutOfBoundsException —— 库存已扣、用户拿到 500、
+            // 且没有任何业务码可归因。
             if (ticketUserIdList.size() < programOrderCreateDto.getTicketCount()) {
                 throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
             }

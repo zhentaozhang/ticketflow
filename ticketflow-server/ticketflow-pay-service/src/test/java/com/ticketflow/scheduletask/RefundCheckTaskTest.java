@@ -60,7 +60,7 @@ class RefundCheckTaskTest {
         ReflectionTestUtils.setField(refundCheckTask, "refundBillReconciler",
                 new RefundBillReconciler(refundBillMapper, payBillMapper));
         when(payStrategyContext.get(anyString())).thenReturn(payStrategyHandler);
-        // 退款单回写已改为 CAS：默认让条件更新命中 1 行
+        // 退款单回写走 CAS：默认让条件更新命中 1 行
         when(refundBillMapper.update(any(RefundBill.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
     }
 

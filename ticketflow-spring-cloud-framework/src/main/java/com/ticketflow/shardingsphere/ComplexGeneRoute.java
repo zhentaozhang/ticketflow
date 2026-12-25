@@ -10,7 +10,7 @@ import java.util.function.LongUnaryOperator;
 /**
  * 复合分片键的统一解析：把 `IN (...)` 里的每个值都解析成基因值，供分库/分表算法做 union 路由。
  * <p>
- * 历史实现用 {@code stream().findFirst()} 只取第一个分片键，导致 `order_number IN (...)`、
+ * 必须解析 {@code IN (...)} 里的每个值：只取第一个分片键会让 `order_number IN (...)`、
  * `program_id IN (...)` 这类跨基因的批量查询只路由到一张表/一个库，其余分片的数据被静默丢弃
  * （后台订单列表只看到 1/8，对账补偿只看到 1/16）。
  * <p>

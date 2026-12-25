@@ -189,7 +189,7 @@ class PaymentReconciliationTaskTest {
         verify(orderRefundService, never()).reconcilePayment(any());
     }
 
-    // ==================== 第一段 B：窗口外存量补扫（不再是「过了窗口就永久放弃」） ====================
+    // ==================== 第一段 B：窗口外存量补扫 ====================
 
     @Test
     void 窗口外未对账的取消单也会被补扫并标记完成() {

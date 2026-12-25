@@ -169,8 +169,8 @@ public class ProgramOrderCacheService {
         Long orderNumber = uidGenerator.getOrderNumber(dto.getUserId());
 
         // KEYS 必须与 programDataCreateOrderResolution.lua 头部的 KEYS[1..9] 顺序完全一致：
-        // [1] 座位模式（恒为 1）、[2] 未售座位哈希、[3] 锁定座位哈希、[4] 节目 id、[5] 流水哈希、
-        // [6] 流水标识（类型_identifierId_userId）、[7] 流水类型、[8] 限购 key、[9] 锁座归属哈希模板。
+        // [1] type（恒为 1）、[2..3] 未使用占位、[4] 节目 id、[5] 流水哈希、
+        // [6] 流水标识（类型_identifierId_userId）、[7] 流水类型、[8] 限购 key、[9] 未使用占位。
         // 这是纯位置协议，顺序漂移会让扣减静默作用到别的 key 上，改动时必须两边同步。
         Map<Long, SeatLayoutTopology> topologyByCategory = new HashMap<>();
         for (TicketCategoryVo ticketCategory : ticketCategories) {
@@ -239,7 +239,9 @@ public class ProgramOrderCacheService {
 
         // data 下标与 ARGV 一一对应（data[i] → ARGV[i+1]）：0 票档数据、1 座位数据（两个分支各自赋值）、
         // 2 购票人 id、3 限购数（0 表示不限购）、4 本次购买数、5 座位/余票 TTL、6 流水 TTL、
-        // 7 订单号、8 座位图版本号 key、9 用户 id。5/6 只在 Lua 新建 hash 时补设，已有 key 不会被续期。
+        // 7 订单号、8 座位图版本号 key、9 用户 id、10 可售位图模板、11 已售位图模板、
+        // 12 票档 owner_cat 模板、13 座位图版本 key 模板。
+        // 5/6 只在 Lua 新建 hash 时补设，已有 key 不会被续期。
         data[0] = JSON.toJSONString(remainNumberData);
         data[2] = JSON.toJSONString(ticketUserIdList.stream().map(String::valueOf).toList());
         data[3] = String.valueOf(perAccountLimit);

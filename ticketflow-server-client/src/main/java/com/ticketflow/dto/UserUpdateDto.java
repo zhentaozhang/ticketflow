@@ -9,8 +9,8 @@ import java.io.Serializable;
 /**
  * 用户更新 dto。
  * <p>
- * <b>只保留"普通资料"字段</b>。手机号、真实姓名、身份证号曾经也在这里，而 update 走的是
- * "copyProperties + updateById"，等于给了这三个字段一条绕过全部业务约束的旁路：
+ * <b>只保留"普通资料"字段</b>。update 走的是 "copyProperties + updateById"，
+ * 手机号、真实姓名、身份证号若放在这里，等于给了它们一条绕过全部业务约束的旁路：
  * <ul>
  *   <li>手机号：只改 d_user.mobile，不动 d_user_mobile 映射表 —— 用户"改了号还是用旧号登录"，
  *       新号若已被他人占用还会撞 uk_mobile 直接 500；正确入口是 /user/update/mobile；</li>

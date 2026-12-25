@@ -9,11 +9,9 @@ import java.util.Set;
 /**
  * 全局错误码（{@code MMCCNN} 六位结构码）。
  * <p>
- * <b>为什么是结构化的</b>：老版本是一段从 40001 起往下发的流水号，编号只反映"什么时候加进来"，
- * 不反映"是什么"。后果是三处手写清单不得不靠人维护——
- * {@code OrderCreateService.NON_RETRYABLE_ORDER_CODES}（18 项，已随本次改造删除）、
- * 前端 {@code SESSION_INVALID_CODES}（跨 5xx/4xx/1xxx 三个段的 3 个字面量）、
- * 以及 11 个 Lua 裸数字。现在"哪个服务""客户端该怎么办"都能从码里算出来。
+ * <b>为什么是结构化的</b>：流水号编号只反映"什么时候加进来"，不反映"是什么"，
+ * 前端、调用方与 Lua 只能靠手写清单维护哪些码属于哪个服务、客户端该怎么办。
+ * 结构化后"哪个服务""客户端该怎么办"都能从码里算出来。
  *
  * <pre>
  * MM  CC  NN
@@ -169,7 +167,7 @@ public enum BaseCode {
     PROGRAM_NOT_EXIST(300202, "节目不存在", "program.program.not_found",
             Module.PROGRAM, Category.NOT_FOUND),
     SEAT_NOT_EXIST(300203, "座位不存在", "program.seat.not_found", Module.PROGRAM, Category.NOT_FOUND),
-    /** 票档不存在。历史上有 {@code TICKET_CATEGORY_NOT_EXIST} 与 {@code _V2} 两个码表达同一语义，已合并到本条。 */
+    /** 票档不存在。 */
     TICKET_CATEGORY_NOT_EXIST(300204, "票档不存在", "program.ticket_category.not_found",
             Module.PROGRAM, Category.NOT_FOUND),
     PROGRAM_SHOW_TIME_NOT_EXIST(300205, "节目演出时间不存在", "program.show_time.not_found",
@@ -185,9 +183,8 @@ public enum BaseCode {
      * 入参里的 sellStatus 非法（既不是"已售卖"也不是"未售卖"）。
      * <p>
      * 归 PARAM 而不是 CONFLICT：这是调用方传错了值，重试同一份入参永远不会成功。
-     * 原来它与下面的 {@link #SEAT_STATUS_NOT_ALLOWED} 共用一个码，
-     * 于是"你传错了"和"座位现在不是这个状态"在日志与告警里无法区分——
-     * 前者要改代码/调用方，后者是并发仲裁的正常结果。
+     * 与下面的 {@link #SEAT_STATUS_NOT_ALLOWED} 区分："你传错了"要改代码/调用方，
+     * "座位现在不是这个状态"是并发仲裁的正常结果，两者在日志与告警里必须可区分。
      */
     SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD(300115, "座位操作状态只能是售卖或者未售卖",
             "program.seat.operate_status_invalid", Module.PROGRAM, Category.PARAM),
@@ -255,7 +252,7 @@ public enum BaseCode {
      * <p>
      * <b>归 CONFLICT 而不是 CONCURRENCY</b>：它属于并发仲裁的正常结果、且重试不会成功
      * （调用方必须按订单最新状态决定后续动作，例如支付回调发现订单已被取消就转退款）。
-     * 归 CONCURRENCY 会让 {@link Category#isRetryable()} 把它判成可重试，与旧的 18 项手写清单语义冲突。
+     * 归 CONCURRENCY 会让 {@link Category#isRetryable()} 把它判成可重试，与该错误重试不会成功的语义冲突。
      */
     ORDER_STATUS_CHANGED(400309, "订单状态已被其他流程变更", "order.status.concurrent_change",
             Module.ORDER, Category.CONFLICT),
@@ -342,7 +339,7 @@ public enum BaseCode {
     /* ==================== 90 系统级兜底 ==================== */
 
     /**
-     * 系统级兜底错误（取代历史上的 {@code -1} 与 {@code -100} 两套）。
+     * 系统级兜底错误。
      * <p>
      * 不实现 {@code Reasoned} 的失败一律映射到本码。
      */
@@ -445,7 +442,7 @@ public enum BaseCode {
     }
 
     /**
-     * 是否值得重试（由类别派生，取代手写的"可重试码集合"）。
+     * 是否值得重试（由类别派生，无需手写可重试码集合）。
      * <p>
      * 只有"并发争抢/限额"与"外部依赖暂不可用"会自愈；参数错、资源不存在、状态冲突重试都不会变。
      */

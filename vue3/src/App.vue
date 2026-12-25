@@ -1,6 +1,5 @@
 <template>
-  <!-- 全量引入时 locale 通过 app.use(ElementPlus, { locale }) 下发；
-       改为按需后没有插件实例，需要用 ElConfigProvider 提供中文语言包，
+  <!-- Element Plus 按需引入后没有插件实例，必须用 ElConfigProvider 提供中文语言包，
        否则日期选择器、分页等内置文案会退回英文。 -->
   <el-config-provider :locale="zhCn">
     <!--

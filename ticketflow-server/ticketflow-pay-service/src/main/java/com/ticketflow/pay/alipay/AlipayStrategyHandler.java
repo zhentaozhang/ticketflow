@@ -192,7 +192,7 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
                 }
             } else {
                 // ACQ.TRADE_NOT_EXIST：用户还没扫码/从未创建交易，支付宝侧根本没有这笔单。
-                // 这是一个「明确的未支付」结论，不是查询失败。旧实现把它落进 else → success=false，
+                // 这是一个「明确的未支付」结论，不是查询失败。若落进 else → success=false，
                 // 调用方只能报错，用户点「我已支付」收到的是错误而不是「未支付」——
                 // 这是当前最高频的用户可见故障面。
                 String subCode = response.getSubCode();

@@ -86,8 +86,7 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
             releaseScript.setResultType(Long.class);
 
         } catch (Exception e) {
-            // 脚本加载失败以前只记日志 → assignScript 为 null → 静默走另一套分配算法。
-            // "脚本没加载成功"绝不能降级成"换一套 ID 分配"，直接失败。
+            // 脚本加载失败必须直接启动失败：不能降级成 assignScript 为 null 后静默走另一套分配算法。
             throw new IllegalStateException("Failed to init snowflake redis scripts", e);
         }
     }
@@ -95,8 +94,8 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
     /**
      * 获取 WorkId 与 DataCenterId。
      * <p>
-     * <b>只走租约，失败即启动失败</b>。以前失败会回退到另一套 {@code snowflake_work_id} /
-     * {@code snowflake_data_center_id} 自增，那套完全不读 {@code snowflake:slots:lease}：
+     * <b>只走租约，失败即启动失败</b>。不能回退到另一套 {@code snowflake_work_id} /
+     * {@code snowflake_data_center_id} 自增：那套完全不读 {@code snowflake:slots:lease}，
      * 两个命名空间互不知情，实例 A 持 slot=5、实例 B 回退拿到 workId=5，
      * 同毫秒同 sequence 就是重复 ID。宁可起不来，也不要带着可能碰撞的 workerId 发号。
      */

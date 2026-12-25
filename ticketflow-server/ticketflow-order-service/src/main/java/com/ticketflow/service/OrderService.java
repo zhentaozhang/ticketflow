@@ -31,7 +31,7 @@ import static com.ticketflow.core.RedisKeyManage.ORDER_MQ;
  * 订单模块对外 Facade。
  * <p>
  * 查询、建单、支付、生命周期分别由独立 Bean 承担；本类只保留稳定入口，避免控制器、
- * Kafka 消费者和延时任务依赖多个内部服务。原方法上的锁、事务和状态机约束已原样迁移。
+ * Kafka 消费者和延时任务依赖多个内部服务。锁、事务和状态机约束由各内部服务保证。
  */
 @Slf4j
 @Service

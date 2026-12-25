@@ -22,8 +22,8 @@ import java.util.function.Supplier;
  * V2 策略使用的消息通道——ProgramOrderV2Strategy 调用 createNewAsyncAfterLock()
  * 发送到此 Kafka topic，由消费端异步处理订单持久化。
  * <p>
- * 两个 sendMessage 重载只在「有没有分区 key」上不同，发送与回调绑定共用 {@link #doSend}：
- * 原来这段 try/catch + whenComplete 写了两遍，改其中一处（例如重试策略）很容易漏掉另一处。
+ * 两个 sendMessage 重载只在「有没有分区 key」上不同，发送与回调绑定共用 {@link #doSend}，
+ * 避免两处各写一份 try/catch + whenComplete、改其中一处（如重试策略）漏掉另一处。
  * <p>
  * 支持异步回调（SuccessCallback / FailureCallback）用于记录消息发送日志
  */

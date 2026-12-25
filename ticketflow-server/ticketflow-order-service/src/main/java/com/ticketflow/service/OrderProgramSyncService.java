@@ -48,11 +48,11 @@ import java.util.concurrent.TimeUnit;
  * 订单行自己的 outbox（{@code d_order.program_sync_*}），由本地事务保证"状态改了必然入队"，
  * 再由定时任务负责最终送达。
  * <p>
- * <b>三条不可违反的规则</b>（都是在生产实现里踩过的坑）：
+ * <b>三条不可违反的规则</b>：
  * <ol>
- *   <li><b>只重放幂等的 Lua。</b> 新 Lua 以座位归属/SOLD 源区和目标区存在性判重，
+ *   <li><b>只重放幂等的 Lua。</b> 当前 Lua 以座位归属/SOLD 源区和目标区存在性判重，
  *       重复执行不会二次回补余票；outbox 才能在 Redis 未收敛时主动补跑反向同步。
- *       历史版本的无条件 HINCRBY 脚本不得重放。</li>
+ *       无条件的 HINCRBY 脚本不得重放。</li>
  *   <li><b>Redis 先于 DB。</b> Redis 是权威源，它没收敛就绝不允许把 DB 推到前面——
  *       否则 DB 会写进 Redis 尚未承认的状态。未收敛一律退避重试。</li>
  *   <li><b>"失败"要先复核。</b> 推送超时可能只是响应丢了，DB 其实已经改成功。
@@ -89,7 +89,7 @@ public class OrderProgramSyncService {
 
     /**
      * 差异扫描的批大小。和上面的排空批量分开：
-     * 扫描只是「发现异常并上报」，不需要放大，保持原来的 50 条口径。
+     * 扫描只是「发现异常并上报」，不需要放大，固定 50 条一批。
      */
     private static final int SCAN_BATCH_SIZE = 50;
 

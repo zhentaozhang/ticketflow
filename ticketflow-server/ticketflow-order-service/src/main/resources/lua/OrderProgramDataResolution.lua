@@ -1,27 +1,27 @@
 --- OrderProgramDataResolution.lua — 支付/取消/退款后的位图座位与余票收敛（Bitset 权威）
 ---
---- KEYS[1]: operate_order_status (2=未支付取消, 3=支付, 4=已支付退款)
---- KEYS[2]: 节目 id
---- KEYS[3]: 节目操作流水 hash key 模板
---- KEYS[4]: 流水标识（identifierId_userId）
---- KEYS[5]: 流水类型
---- ARGV[1]: 保留（旧解除锁定座位列表，忽略）
---- ARGV[2]: 座位数据 JSON [{seatDataList: [seatId, seatJson, ...]}]
---- ARGV[3]: 票档数据 JSON [{programTicketRemainNumberHashKey, ticketCategoryId, count}]
---- ARGV[4]: 座位-购票人映射 JSON [{seatId, ticketUserId}]
---- ARGV[5]: 座位缓存有效秒
---- ARGV[6]: 流水 hash 有效期（秒）
---- ARGV[7]: orderNumber
---- ARGV[8]: 座位图版本号 key 模板
---- ARGV[9]: avail_bm key 模板
---- ARGV[10]: sold_bm key 模板
---- ARGV[11]: 票档 owner_cat key 模板
+--- KEYS[1] : operate_order_status (2=未支付取消, 3=支付, 4=已支付退款)
+--- KEYS[2] : 节目 id
+--- KEYS[3] : 节目操作流水 hash key 模板
+--- KEYS[4] : 流水标识（identifierId_userId）
+--- KEYS[5] : 流水类型
+--- ARGV[1] : 未使用（固定占位，保持 ARGV 下标对齐）
+--- ARGV[2] : 座位数据 JSON [{seatDataList: [seatId, seatJson, ...]}]
+--- ARGV[3] : 票档数据 JSON [{programTicketRemainNumberHashKey, ticketCategoryId, count}]
+--- ARGV[4] : 座位-购票人映射 JSON [{seatId, ticketUserId}]
+--- ARGV[5] : 座位缓存有效秒
+--- ARGV[6] : 流水 hash 有效期（秒）
+--- ARGV[7] : orderNumber
+--- ARGV[8] : 座位图版本号 key 模板
+--- ARGV[9] : avail_bm key 模板
+--- ARGV[10] : sold_bm key 模板
+--- ARGV[11] : 票档 owner_cat key 模板
 ---
 --- 权威座位状态：
 --- 支付(3)：owner_cat == orderNumber → avail=0, sold=1, 清 owner；
 --- 取消(2)：owner_cat == orderNumber → sold=0, avail=1, 清 owner；
 --- 退款(4)：sold_bm==1 且 owner 为空或本单 → sold=0, avail=1, 清 owner。
---- 余票只按真正迁移的座位数回补（取消/退款）。Hash 三区已退役。
+--- 余票只按真正迁移的座位数回补（取消/退款）。
 
 local operate_status = tonumber(KEYS[1])
 local program_id = KEYS[2]

@@ -120,8 +120,8 @@ public final class ScheduledRoundRunner {
     /**
      * 轮次结果埋点：{@code ticketflow_scheduled_round_total{task=..., result=success|skipped|error}}。
      * <p>
-     * 这是"任务是否还在运行"的唯一统一口径。以前 success 完全没人打，
-     * 看板只能写 {@code absent_over_time(...)}，既分不清"没跑"和"跑了但没产出"。
+     * 这是"任务是否还在运行"的唯一统一口径。success 必须与 skipped/error 一样逐轮记录，
+     * 否则看板只能写 {@code absent_over_time(...)}，分不清"没跑"和"跑了但没产出"。
      */
     private void recordRound(String result) {
         BusinessMetrics.increment(registry(), Metrics.SCHEDULED_ROUND_TOTAL,

@@ -13,10 +13,10 @@ package com.ticketflow.enums;
  * <p>
  * <b>为什么是 4 不是 0</b>：{@code 0} 是 Java {@code Integer} 之外的 int 默认值语义来源，
  * 而这一列在甘特图/报表里大量「按数值升序」展示。保留 1/2/3 的既有相对顺序，
- * 把「有问题」追加到 4，可以做到：存量 1/2/3 的行**无需迁移**，只有 -1 的行需要改写。
+ * 把「有问题」追加到 4，存量 1/2/3 的行**无需迁移**。
  * <p>
- * 4 这个取值只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}、{@code ticketflow_customize.sql}），
- * 当前库没有存量 -1 的行需要改写。
+ * 4 这个取值只出现在原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}、{@code ticketflow_customize.sql}），
+ * 当前库不存在存量 -1 的行。
  * 取值语义与顺序无关，判断一律走 {@link #getRc(Integer)} 或枚举常量，不要写数字。
  */
 public enum ReconciliationStatus {

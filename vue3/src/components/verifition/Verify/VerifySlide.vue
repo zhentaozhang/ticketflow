@@ -90,10 +90,8 @@
 /**
  * 滑块验证码。
  *
- * 由 `<script type="text/babel">` + Options API 迁移为 `<script setup lang="ts">`：
- * - 去掉 `getCurrentInstance().proxy.$el`，改为模板 ref；
- * - 去掉 `proxy.$parent.$emit/clickShow`，验证结果改为 `emit('success', token)`；
- * - 图标从 4 张 base64 PNG 改为 Element Plus 图标。
+ * 根节点用模板 ref；验证结果通过 emit('success', token) 抛出；
+ * 图标使用 Element Plus 图标组件。
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { Check, Close, Refresh, Right } from '@element-plus/icons-vue'

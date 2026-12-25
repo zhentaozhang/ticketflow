@@ -28,9 +28,9 @@ public class UserLoginDto {
     /**
      * 验证码凭据 id（由 /user/captcha/check/need 下发）。
      * <p>
-     * 登录也有验证码，且默认强制（{@code ticketflow.captcha.always-verify=1}）。
-     * 以前只有注册校验验证码，登录只有「错误计数超过阈值就拒」——那是失败后惩罚，
-     * 挡不住撞库：攻击者换手机号继续试，每个号都没超过阈值，全程不需要人机校验。
+     * 登录验证码默认强制（{@code ticketflow.captcha.always-verify=1}）：
+     * 仅靠「错误计数超过阈值就拒」是失败后惩罚，挡不住撞库——攻击者换手机号继续试，
+     * 每个号都没超过阈值，全程不需要人机校验。
      */
     @Schema(description = "验证码凭据id，调用 /user/captcha/check/need 获取")
     private String captchaId;

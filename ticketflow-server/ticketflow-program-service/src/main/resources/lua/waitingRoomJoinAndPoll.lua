@@ -1,9 +1,12 @@
 --- waitingRoomJoinAndPoll.lua — 虚拟排队室取号 / 查询 / 通行证一次性消费
---- KEYS[1]: seq, KEYS[2]: user_seq hash, KEYS[3]: cursor, KEYS[4]: used_bm
---- ARGV[1]: action (enter|poll|consume)
---- ARGV[2]: userId
---- ARGV[3]: seqNo（consume 时使用）
---- 返回 JSON: {"code":0,"seq":..,"cursor":..,"admitted":true/false}
+--- KEYS[1] : seq
+--- KEYS[2] : user_seq hash
+--- KEYS[3] : cursor
+--- KEYS[4] : used_bm
+--- ARGV[1] : action (enter|poll|consume)
+--- ARGV[2] : userId
+--- ARGV[3] : seqNo（consume 时使用）
+--- 返回 : JSON {"code":0,"seq":..,"cursor":..,"admitted":true/false}
 
 local seq_key = KEYS[1]
 local user_seq_key = KEYS[2]

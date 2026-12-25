@@ -1,28 +1,30 @@
 --- programDataCreateOrderResolution.lua — 下单锁座 + 余票扣减（Bitset 位图权威）
 ---
---- KEYS[1]: type（恒为 1）
---- KEYS[4]: program_id
---- KEYS[5]: 记录 hash key 模板
---- KEYS[6]: 记录标识
---- KEYS[7]: 记录类型
---- KEYS[8]: 单账号限购 key
---- ARGV[1]: 票档/数量列表 JSON
---- ARGV[2]: 座位数据 JSON（显式座位或 autoMode 全量目录）
---- ARGV[3]: 购票人 id 列表 JSON
---- ARGV[4]: 单账号限购数量（0 表示不限购）
---- ARGV[5]: 本次购买数量
---- ARGV[6]: 座位/余票 hash 有效期（秒）
---- ARGV[7]: 流水 hash 有效期（秒）
---- ARGV[8]: orderNumber
---- ARGV[9]: 座位图版本号 key 模板（%s/%s）
---- ARGV[10]: userId
---- ARGV[11]: avail_bm key 模板（%s/%s = programId/ticketCategoryId）
---- ARGV[12]: sold_bm key 模板
---- ARGV[13]: 票档 owner_cat key 模板
---- ARGV[14]: 坐位版本 key 模板（保留兼容，同 ARGV[9]）
+--- KEYS[1] : type（恒为 1）
+--- KEYS[2..3] : 未使用（固定占位）
+--- KEYS[4] : program_id
+--- KEYS[5] : 记录 hash key 模板
+--- KEYS[6] : 记录标识
+--- KEYS[7] : 记录类型
+--- KEYS[8] : 单账号限购 key
+--- KEYS[9] : 未使用（固定占位）
+--- ARGV[1] : 票档/数量列表 JSON
+--- ARGV[2] : 座位数据 JSON（显式座位或 autoMode 全量目录）
+--- ARGV[3] : 购票人 id 列表 JSON
+--- ARGV[4] : 单账号限购数量（0 表示不限购）
+--- ARGV[5] : 本次购买数量
+--- ARGV[6] : 座位/余票 hash 有效期（秒）
+--- ARGV[7] : 流水 hash 有效期（秒）
+--- ARGV[8] : orderNumber
+--- ARGV[9] : 座位图版本号 key 模板（%s/%s）
+--- ARGV[10] : userId
+--- ARGV[11] : avail_bm key 模板（%s/%s = programId/ticketCategoryId）
+--- ARGV[12] : sold_bm key 模板
+--- ARGV[13] : 票档 owner_cat key 模板
+--- ARGV[14] : 未使用（调用方固定占位，同 ARGV[9]）
 ---
 --- 位图为权威座位状态：可售 bit=1；锁座后 avail=0，owner_cat[denseIdx]=orderNumber。
---- Hash 三区已退役，座位元数据来自座位目录（拓扑/DB）随请求传入。
+--- 座位元数据来自座位目录（拓扑/DB）随请求传入。
 
 local type = tonumber(KEYS[1])
 local program_id = KEYS[4]

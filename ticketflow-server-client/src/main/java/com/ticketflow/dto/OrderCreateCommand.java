@@ -12,8 +12,8 @@ import java.util.List;
 /**
  * 订单创建命令：Feign 同步创建与 Kafka 异步创建共用的字段载体。
  * <p>
- * 以前 DTO / MQ / Domain 三份字段完全相同的类靠 BeanUtils 互相拷贝，
- * 现在统一到本类，避免字段漂移和每单一次无意义的对象复制。
+ * <b>字段唯一来源</b>：字段变更只需改一处，避免 DTO / MQ / Domain 三份拷贝出现漂移
+ * 和每单一次无意义的对象复制。
  */
 @Data
 public class OrderCreateCommand {

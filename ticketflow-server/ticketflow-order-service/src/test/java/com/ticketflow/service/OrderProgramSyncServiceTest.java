@@ -94,7 +94,7 @@ class OrderProgramSyncServiceTest {
         orderProgramCacheReverseService = mock(OrderProgramCacheReverseService.class);
         meterRegistry = new SimpleMeterRegistry();
         // 单测里没有事务管理器，用直通实现（有事务时执行、无事务时也执行）——
-        // outbox 单表之后每条收尾只有一条 UPDATE，不再需要事务模板。
+        // outbox 单表下每条收尾只有一条 UPDATE，不需要事务模板。
         orderProgramSyncService = new OrderProgramSyncService(orderProgramSyncMapper, orderMapper, programClient, redisCache,
                 orderProgramCacheReverseService, meterRegistry);
     }

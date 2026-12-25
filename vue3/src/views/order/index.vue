@@ -192,10 +192,8 @@ watch(requiredCount, (count) => {
 
 onMounted(() => {
   /**
-   * 上下文读取统一走 utils/orderContext（先 history.state 再 sessionStorage）。
-   * 原来这段自己拼了四种情况：state 有对象、state 有字符串、缓存有字符串、
-   * 缓存损坏 —— 每种都要单独判 typeof，且解析失败的 catch 是空的，
-   * 坏数据会让页面停在空表单上，用户只能自己猜哪里出错。
+   * 上下文读取统一走 utils/orderContext（先 history.state 再 sessionStorage），
+   * 不要在这里自己拼 typeof 分支：解析失败时页面会停在空表单上，用户只能自己猜哪里出错。
    */
   const context = readPendingOrder()
   if (!context) {

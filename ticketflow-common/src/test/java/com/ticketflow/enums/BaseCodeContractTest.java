@@ -34,10 +34,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 七条断言对应七种真实发生过的漂移：
  * <ol>
  *   <li>码值重复（两个人各加一个码、撞号）；</li>
- *   <li>负数/短码残留（老 {@code -1}/{@code -100} 时代遗留）；</li>
+ *   <li>负数/短码（{@code -1}/{@code -100} 这类非法码值）；</li>
  *   <li>模块位与 {@link BaseCode.Module} 声明不一致；</li>
  *   <li>类别位与 {@link BaseCode.Category} 声明不一致（类别是客户端契约，最不能错）；</li>
- *   <li>reason 重复（同语义两个码，历史上 40005/40010 就是这么来的）；</li>
+ *   <li>reason 重复（同一语义不能有两个码）；</li>
  *   <li>Lua 里写死的码不在枚举里（改编号后只在真跑 Redis 时才炸，{@code mvn test} 覆盖不到）；</li>
  *   <li>业务异常没有 code（会让前端收到 {@code "code":null}）。</li>
  * </ol>
@@ -152,7 +152,7 @@ class BaseCodeContractTest {
     @Test
     @DisplayName("可重试派生与既有语义一致：40039/70005 可重试，确定性失败不可重试")
     void retryableDerivationMatchesLegacySemantics() {
-        // 历史 NON_RETRYABLE_ORDER_CODES 刻意排除的两项，派生结果必须仍是「可重试」
+        // 这两项属于可自愈的临时失败，派生结果必须仍是「可重试」
         assertTrue(BaseCode.CACHE_NOT_READY.isRetryable(),
                 "CACHE_NOT_READY 是缓存重建窗口，必须可重试（否则缓存冷启动期间用户丢单）");
         assertTrue(BaseCode.SERVICE_LOCK_FAIL.isRetryable(),
@@ -270,7 +270,7 @@ class BaseCodeContractTest {
     @Test
     @DisplayName("旧编码痕迹清理干净：源码与脚本里不再出现旧码字面量")
     void legacyCodeLiteralsAreGone() {
-        // 旧体系里最容易被复制粘贴的几条；出现即说明有地方没改完
+        // 禁止出现在源码与脚本里的旧码字面量；一旦出现说明有地方回退到了旧编码
         List<String> legacyCodes = List.of("40001", "40002", "40003", "40005", "40010", "40011",
                 "40015", "40036", "40037", "40039", "40041", "40044", "50009", "60014", "60031",
                 "60032", "10055", "70005", "70100");
@@ -293,7 +293,7 @@ class BaseCodeContractTest {
             String[] lines = content.split("\\R");
             for (int i = 0; i < lines.length; i++) {
                 String line = lines[i];
-                // 注释里的历史说明允许保留旧码（例如"旧实现回 40010"），只查代码
+                // 注释允许提及旧码，只扫描代码行
                 String trimmed = line.trim();
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")
                         || trimmed.startsWith("/*") || trimmed.startsWith("--")

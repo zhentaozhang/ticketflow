@@ -157,7 +157,7 @@ public class OrderPaymentService {
     /**
      * 支付后订单检查。
      * <p>
-     * <b>为什么不再用 {@code @ServiceLock} 包整个方法</b>：渠道查询（{@code tradeCheck}）是一次
+     * <b>为什么不能用 {@code @ServiceLock} 包整个方法</b>：渠道查询（{@code tradeCheck}）是一次
      * 数百毫秒到数秒的远程调用，放在订单锁内会把 cancel / 回调 / 其它实例的 payCheck 全部堵住。
      * 锁只用来降冲突，真正的正确性来自"锁内重读 + 状态机校验 + 条件更新"——这三步一步都不能省。
      * <p>
@@ -506,8 +506,8 @@ public class OrderPaymentService {
                 }
                 // 锁内只判定"要不要退"，然后**先释放锁**再调退款。
                 // refundClosedOrder 内部会调 pay-service 进而调渠道，那是最慢的一步；
-                // 以前它直接在订单锁里跑：渠道一慢，这笔订单的支付回调、取消、其它实例的
-                // 状态推进全部排队等这把锁。PAY 分支早就是"锁外调渠道"的写法，CANCEL 分支漏了。
+                // 不能在订单锁里调退款：渠道一慢，这笔订单的支付回调、取消、其它实例的
+                // 状态推进全部排队等这把锁。PAY 与 CANCEL 分支都必须在锁外调渠道。
                 //
                 // 先把金额取出来（锁内读的值才是权威），再显式解锁，最后在锁外发起退款。
                 BigDecimal closedOrderAmount = order.getOrderPrice();

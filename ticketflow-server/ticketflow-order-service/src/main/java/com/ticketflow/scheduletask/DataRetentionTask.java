@@ -49,7 +49,7 @@ import static com.ticketflow.core.DistributedLockConstants.DATA_RETENTION_TASK_L
  *   <li>d_order：已取消/已退单、主表与支付对账均已完成、创建超过 {@code order-days}（默认 365 天）；
  *       先写冷归档文件（NDJSON）成功后才删除，写失败整批不删。</li>
  * </ul>
- * <b>重要语义（此前注释误导）</b>：全局配置了 {@code mybatis-plus.global-config.db-config.logic-delete-field=status}，
+ * <b>重要语义</b>：全局配置了 {@code mybatis-plus.global-config.db-config.logic-delete-field=status}，
  * 因此这里所有 {@code delete}/{@code deleteBatchIds} 实际执行的是 {@code UPDATE ... SET status = 0}，
  * 行仍在表里、磁盘与索引都不会收缩。它带来的是"业务不可见"，不是"物理清理"。
  * <p>
@@ -208,7 +208,7 @@ public class DataRetentionTask {
             return;
         }
         // 节目数据没收敛的订单不许归档：outbox 行还在、订单行却已不可见，那笔同步就没有归属可查。
-        // 原判据是 d_order.program_sync_status in (0,2)（旧列已删），改为查 outbox：
+        // 判据查 outbox 表：
         // 剔掉 sync_status in (1,3)（待同步 / 死信）的订单号。这一步必须按分片键 IN 精确路由，
         // 放在 SQL 里做关联子查询会在 ShardingSphere 改写后变得不可控。
         List<Long> candidateNumbers = batch.stream().map(Order::getOrderNumber).toList();

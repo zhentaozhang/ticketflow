@@ -6,16 +6,15 @@ import java.util.Objects;
  * 余票操作记录类型。定义余票变更的三种操作（REDUCE 扣减 / CHANGE_STATUS 改变状态 / INCREASE 增加）。
  * <p>
  * <b>码值为什么是 1/2/3 而不是 -1/0/1</b>：这一列落库到 {@code d_order_ticket_user_record.record_type_code}。
- * 负值与 0 在 MySQL 索引、范围查询和跨语言（JS 的 falsy 判断、Go 的零值语义）里都是坑，
- * 且原值里 {@code CHANGE_STATUS(0)} 恰好是 Java 的 int 默认值——写入时一旦漏赋值就会被误读成
- * 「改变状态」，这是一条静默错分类路径。统一从 1 起编，与其它状态枚举一致。
+ * 负值与 0 在 MySQL 索引、范围查询和跨语言（JS 的 falsy 判断、Go 的零值语义）里都是坑；
+ * 0 还与 Java 的 int 默认值同形，写入时一旦漏赋值就会被误读成某个具体类型，
+ * 是一条静默错分类路径。统一从 1 起编，与其它状态枚举一致。
  * <p>
  * <b>补偿顺序</b>：{@code OrderTaskService} 按 {@link #getReplayOrder()} 排序
- * （扣减 → 改状态 → 增加）。这个顺序是业务流程属性，与 {@link #code} 无关；
- * 上一轮把 code 从 -1/0/1 改成 1/2/3 时之所以没出错，是因为"新值恰好保持相对大小"，
- * 而那种约定不该成为正确性的前提。
+ * （扣减 → 改状态 → 增加）。这个顺序是业务流程属性，与 {@link #code} 无关，
+ * 必须显式声明，不能依赖 code 数值的相对大小。
  * <p>
- * 1/2/3 只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}），当前库没有存量 -1/0/1 的行需要改写。
+ * 1/2/3 只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}），当前库不存在存量 -1/0/1 的行。
  */
 public enum RecordType {
     /**
@@ -45,10 +44,8 @@ public enum RecordType {
      * 对账补偿时的重放顺序（小者先）。
      * <p>
      * <b>为什么单独一个字段，而不是直接用 {@link #code}</b>：补偿顺序是业务流程属性
-     * （先扣减、再改状态、最后增加），而 code 是落库标识。两者目前恰好同序只是巧合——
-     * 上一轮把 code 从 -1/0/1 改成 1/2/3 时，靠的是"新值保持相对大小"才没弄错顺序。
-     * 那种"改值时记得别打乱顺序"的约定是隐性知识，换个人加新类型就会踩。
-     * 现在顺序是显式声明，和 code 怎么变无关。
+     * （先扣减、再改状态、最后增加），而 code 是落库标识。两者恰好同序只是巧合，
+     * 顺序必须显式声明，与 code 怎么变无关。
      */
     private final int replayOrder;
 

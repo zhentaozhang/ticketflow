@@ -265,9 +265,8 @@ class ProgramServiceTest {
 
         @Test
         void 非V2版本直接拒绝() {
-            // V1（同步锁座）的策略实现已经不存在，没有任何路径能创建出 V1 订单。
-            // 以前非 V2 会静默走一条不校验 owner、不查锁座凭据的简化分支；
-            // 现在改成显式拒绝，让"版本对不上"当场暴露，而不是用另一套语义继续动座位。
+            // V1（同步锁座）没有策略实现，也没有任何路径能创建出 V1 订单；
+            // 非 V2 必须显式拒绝，让"版本对不上"当场暴露，不能走不校验 owner、不查锁座凭据的简化分支。
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
@@ -433,8 +432,8 @@ class ProgramServiceTest {
             when(seatMapper.selectList(any(LambdaQueryWrapper.class)))
                     .thenReturn(List.of(seat(SEAT_ID_1, SellStatus.NO_SOLD.getCode()), seat(SEAT_ID_2, SellStatus.NO_SOLD.getCode())));
 
-            // orderVersion=null 以前会被当成"非 V2"走简化分支（不校验 owner、不查锁座凭据）。
-            // 一条丢了 orderVersion 的消息不该被"猜"成任何一套语义 —— 它现在是显式冲突。
+            // 丢了 orderVersion 的消息不能被"猜"成任何一套语义（不校验 owner、不查锁座凭据的简化分支），
+            // 必须按版本冲突显式拒绝。
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programService.operateProgramData(operateDataDto(SellStatus.SOLD.getCode(), null)));
             assertEquals(BaseCode.ORDER_LOCK_STATE_CONFLICT.getCode(), ex.getCode());

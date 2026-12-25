@@ -1,8 +1,8 @@
 --- programSeatDarkPoolDue.lua — 取出到期的暗池回流任务并移除
---- KEYS[1]: darkpool_delayed_zset
---- ARGV[1]: nowMs
---- ARGV[2]: limit
---- 返回 JSON 数组：["programId:categoryId", ...]
+--- KEYS[1] : darkpool_delayed_zset
+--- ARGV[1] : nowMs
+--- ARGV[2] : limit
+--- 返回 : JSON 数组 ["programId:categoryId", ...]
 
 local key = KEYS[1]
 local now_ms = tonumber(ARGV[1]) or 0

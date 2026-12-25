@@ -1,9 +1,9 @@
---- programSeatBitsetRollback.lua — 下单失败/丢弃订单的位图回滚（Bitset 权威）
+--- programDataResolution.lua — 下单失败/丢弃订单的位图回滚（Bitset 权威）
 ---
---- ARGV[1]: 座位图版本号 key 模板
---- ARGV[2]: programId
---- ARGV[3]: orderNumber
---- ARGV[4]: 分组 JSON [{ownerCatKey, availKey, soldKey, remainKey, ticketCategoryId, indices:[...]}]
+--- ARGV[1] : 座位图版本号 key 模板
+--- ARGV[2] : programId
+--- ARGV[3] : orderNumber
+--- ARGV[4] : 分组 JSON [{ownerCatKey, availKey, soldKey, remainKey, ticketCategoryId, indices:[...]}]
 ---
 --- 仅当 owner_cat[denseIdx] == orderNumber 时释放：
 --- avail=1, sold=0, 清 owner；按实际释放数回补余票；回滚成功返回总迁移座位数。

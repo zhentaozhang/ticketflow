@@ -1,12 +1,12 @@
--- 网关分布式限流：一个 Redis Hash 内维护全局桶与多个路由桶。
---
--- KEYS[1] : 共享 Hash key（所有网关副本一致，单 slot，兼容 Redis Cluster）
--- ARGV[1] : nowMs
--- ARGV[2] : requested
--- ARGV[3..] : bucketName, replenishRate, burstCapacity 三元组
---
--- 所有桶先统一判定，全部满足才扣减；任意一个拒绝时不消耗其它桶的令牌。
--- 返回：1=放行，0=拒绝，-1=参数非法（调用方 fail-open）
+--- distributedRateLimit.lua — 网关分布式限流：一个 Redis Hash 内维护全局桶与多个路由桶。
+---
+--- KEYS[1] : 共享 Hash key（所有网关副本一致，单 slot，兼容 Redis Cluster）
+--- ARGV[1] : nowMs
+--- ARGV[2] : requested
+--- ARGV[3..] : bucketName, replenishRate, burstCapacity 三元组
+---
+--- 所有桶先统一判定，全部满足才扣减；任意一个拒绝时不消耗其它桶的令牌。
+--- 返回 : 1=放行，0=拒绝，-1=参数非法（调用方 fail-open）
 
 local nowMs = tonumber(ARGV[1])
 local requested = tonumber(ARGV[2])

@@ -41,9 +41,9 @@ import static org.mockito.Mockito.when;
 /**
  * 购票人接口的越权回归用例。
  * <p>
- * 购票人列表会返回真实姓名、证件类型与证件号，属于个人敏感信息。接口原来直接使用请求体里的
- * {@code userId} 查库，任意登录用户只要把 userId 改成别人的值，就能读到别人的常用联系人。
- * 修复后以网关注入的 {@code user_id} 为准，请求体里的 userId 只在内部调用（无上下文身份）时生效。
+ * 购票人列表会返回真实姓名、证件类型与证件号，属于个人敏感信息。接口不能直接使用请求体里的
+ * {@code userId} 查库，否则任意登录用户只要把 userId 改成别人的值，就能读到别人的常用联系人。
+ * 必须以网关注入的 {@code user_id} 为准，请求体里的 userId 只在内部调用（无上下文身份）时生效。
  */
 class TicketUserServiceAuthorizationTest {
 

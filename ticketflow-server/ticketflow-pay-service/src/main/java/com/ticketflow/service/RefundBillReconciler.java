@@ -59,7 +59,7 @@ public class RefundBillReconciler {
         if (!Objects.equals(refundStatus, RefundStatus.REFUND_SUCCESS.getCode())) {
             // 非成功结果：受理待确认(0)/处理中(1) 说明钱在途，把账单推进到 REFUNDING；
             // 失败(3) 说明渠道明确没退成，账单应回到 PAY 让用户能重新申请。
-            // 以前这段完全不动账单，于是「在途」和「已收妥」在账单上长得一模一样。
+            // 非成功结果也必须同步账单状态，否则「在途」和「已收妥」在账单上无法区分。
             syncPayBillStatusForRefundInFlight(refundStatus, payBill);
             return true;
         }

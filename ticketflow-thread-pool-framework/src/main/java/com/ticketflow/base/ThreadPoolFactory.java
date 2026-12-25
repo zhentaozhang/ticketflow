@@ -31,8 +31,8 @@ public final class ThreadPoolFactory {
 
     /**
      * 等不到 MeterRegistry 的池：指标注册要等到 registry 真正可用（各业务服务的 actuator 提供），
-     * 而静态池在类加载期就建好了。以前这条链路直接传 null，导致最忙的两个池
-     * （business / program-record-task）在 Prometheus 里根本没有时间线。
+     * 而静态池在类加载期就建好了。直接传 null 会让最忙的两个池
+     * （business / program-record-task）在 Prometheus 里没有时间线。
      * 这里先攒着，等 {@link #attachDefaultRegistry} 时补注册。
      */
     private static final java.util.Map<String, ThreadPoolExecutor> PENDING_METRICS =
@@ -50,8 +50,8 @@ public final class ThreadPoolFactory {
     /**
      * 已经可用的 registry。由 {@link #attachDefaultRegistry} 写入。
      * <p>
-     * 有了它，binder 之后才创建的静态池也能立即挂上指标 —— 以前只靠 PENDING 补注册一次，
-     * 之后创建的池永久停在 PENDING 里没有任何人再处理。
+     * 有了它，binder 之后才创建的静态池也能立即挂上指标；只靠 PENDING 补注册一次的话，
+     * 之后创建的池会永久停在 PENDING 里没有任何人再处理。
      */
     private static volatile MeterRegistry boundRegistry;
 

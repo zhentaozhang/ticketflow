@@ -55,7 +55,7 @@ class HotKeyDetectorTest {
         // 休眠 250ms，超过窗口时长
         Thread.sleep(250);
 
-        // 窗口内历史计数过期，自动降温
+        // 窗口内计数随桶过期，自动降温
         assertFalse(detector.isHot("key1"));
     }
 
@@ -93,7 +93,7 @@ class HotKeyDetectorTest {
     /**
      * 容量打满时必须保住真实热 key 的统计。
      * <p>
-     * 旧实现在 size >= MAX 时整体 clear：那恰好发生在"被随机 key 打满"的时候，
+     * 达到 MAX 后不再接纳新 key：如果整体 clear，恰好发生在"被随机 key 打满"的时候，
      * 等于清空真实热 key 的计数，攻击者刷满一次就能让热 key 判定失效。
      */
     @Test

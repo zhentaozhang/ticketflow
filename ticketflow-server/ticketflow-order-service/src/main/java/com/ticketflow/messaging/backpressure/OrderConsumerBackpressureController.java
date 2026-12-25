@@ -55,8 +55,8 @@ public class OrderConsumerBackpressureController {
     /**
      * 目标监听器 id，必须与 @KafkaListener#id 的取值一致。
      * <p>
-     * 以前是硬编码常量：一旦监听器 id 被配置中心改掉（spring.kafka.consumer.listener-id），
-     * 这里就再也拿不到容器，pause/resume 全部静默失效。
+     * 不能硬编码：一旦监听器 id 被配置中心改掉（spring.kafka.consumer.listener-id），
+     * 这里就拿不到容器，pause/resume 全部静默失效。
      */
     @Value("${spring.kafka.consumer.listener-id:" + "createOrderKafkaListener" + "}")
     private String listenerId = DEFAULT_LISTENER_ID;

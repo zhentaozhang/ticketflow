@@ -358,7 +358,7 @@ public class UserService {
     /**
      * 修改普通资料（昵称/性别）。
      * <p>
-     * 显式白名单赋值，不用 {@code copyProperties}：DTO 一旦被加字段（历史上就加过 mobile /
+     * 显式白名单赋值，不用 {@code copyProperties}：DTO 一旦被加字段（例如 mobile /
      * relName / idNumber），copyProperties 会把它悄悄变成可写字段，绕过手机号换绑与实名的全部校验。
      */
     @Transactional(rollbackFor = Exception.class)

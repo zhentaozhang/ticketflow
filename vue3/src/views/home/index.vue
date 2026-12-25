@@ -38,9 +38,9 @@
  * 首页。
  *
  * 只负责数据装配与三块组合，模板保持在一屏以内：
- * - HomeBanner   轮播 + 一级分类（分类图标从缺失的精灵图改为 Element Plus 图标）
- * - HomeSkeleton 首屏骨架（尺寸与真实卡片对齐，不再用内联 style 硬编码）
- * - HomeSection  单个分类分区（大卡 + 网格，缩略图补 lazy/宽高/兜底）
+ * - HomeBanner   轮播 + 一级分类（分类图标使用 Element Plus 图标）
+ * - HomeSkeleton 首屏骨架（尺寸与真实卡片对齐，不用内联 style 硬编码）
+ * - HomeSection  单个分类分区（大卡 + 网格，缩略图带 lazy/宽高/兜底）
  * 取数走 composables/useHomePrograms。
  */
 import { onMounted } from 'vue'

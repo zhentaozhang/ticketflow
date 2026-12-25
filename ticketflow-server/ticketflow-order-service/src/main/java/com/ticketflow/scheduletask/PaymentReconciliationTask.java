@@ -54,7 +54,7 @@ public class PaymentReconciliationTask {
     /**
      * 新鲜窗：取消不足 30 分钟的订单优先核对（离"钱可能正在到账"最近）。
      * <p>
-     * 窗口本身不再是"职责边界"——窗口外的存量由 {@link #reconcileBacklogCancelledOrders()} 持续补扫，
+     * 窗口本身不是"职责边界"——窗口外的存量由 {@link #reconcileBacklogCancelledOrders()} 持续补扫，
      * 否则一笔订单只要在取消后 30 分钟内没被扫到，就永久没人再核对它。
      */
     private static final int SCAN_WINDOW_MINUTES = 30;
@@ -71,7 +71,7 @@ public class PaymentReconciliationTask {
     /**
      * 单轮最多核对多少笔。逐单查渠道是外部调用，必须限量，不能把一轮变成一次全量扫描。
      * <p>
-     * 改为可配置：渠道配额与积压量随环境变化，硬编码 50 无法按现场调大/调小。
+     * 可配置：渠道配额与积压量随环境变化，硬编码 50 无法按现场调大/调小。
      * 默认 50 保持既有行为；调大前须确认渠道查询配额，避免把外部接口打爆。
      */
     @Value("${ticketflow.payment-reconcile-task.batch-size:50}")

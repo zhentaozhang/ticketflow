@@ -1,15 +1,15 @@
--- snowflakeLeaseAssign.lua — 雪花算法 workerId/datacenterId 槽位租约原子申请
--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
--- ARGV[1] : instanceId (当前实例唯一标识，如 UUID)
--- ARGV[2] : nowMs (当前时间戳毫秒)
--- ARGV[3] : ttlMs (租约有效期毫秒)
--- ARGV[4] : maxSlots (总槽位数，通常为 1024 = 32 * 32)
--- 返回 : 成功返回 slot 编号 (0 ~ maxSlots-1)；失败返回 -1
---
--- 性能约束：重入检查与空闲槽查找必须在内存里做，不能各写一遍 O(maxSlots) 的
--- HGET 循环（最坏 2*maxSlots 次内部调用，maxSlots=1024 时是 2048 次）。
--- 这里用一次 HGETALL 全量读入内存，两件事都走内存表：
--- 命令数 = O(1) 读 + O(maxSlots) 内存遍历。
+--- snowflakeLeaseAssign.lua — 雪花算法 workerId/datacenterId 槽位租约原子申请
+--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
+--- ARGV[1] : instanceId (当前实例唯一标识，如 UUID)
+--- ARGV[2] : nowMs (当前时间戳毫秒)
+--- ARGV[3] : ttlMs (租约有效期毫秒)
+--- ARGV[4] : maxSlots (总槽位数，通常为 1024 = 32 * 32)
+--- 返回 : 成功返回 slot 编号 (0 ~ maxSlots-1)；失败返回 -1
+---
+--- 性能约束：重入检查与空闲槽查找必须在内存里做，不能各写一遍 O(maxSlots) 的
+--- HGET 循环（最坏 2*maxSlots 次内部调用，maxSlots=1024 时是 2048 次）。
+--- 这里用一次 HGETALL 全量读入内存，两件事都走内存表：
+--- 命令数 = O(1) 读 + O(maxSlots) 内存遍历。
 
 local lease_key = KEYS[1]
 local instance_id = ARGV[1]

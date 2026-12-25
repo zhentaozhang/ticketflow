@@ -322,10 +322,8 @@ async function getRecommendList(): Promise<void> {
 /**
  * 点击城市：只写 city store，请求交给 selectedAreaId 的 watch
  *
- * 原来这里既 setCity 又直接调 getList + getRecommendList，而 setCity 会
- * 触发下面那个 watch 里同样的两个调用 —— 一次点击打出两份完全相同的
- * 列表与推荐请求（实测 mock 日志里 page / recommend 各两条）。顶栏的
- * 城市选择器改城市时只走 watch，两条路径现在收敛成同一条。
+ * 不要在这里直接调 getList / getRecommendList：setCity 会触发下面 watch 里同样的
+ * 两个调用，两条路径并存会重复请求。顶栏城市选择器也只走 watch。
  */
 function onCityClick(item: FilterOption): void {
   cityStore.setCity({ id: item.id === '' ? null : item.id, name: item.name })
@@ -334,11 +332,10 @@ function onCityClick(item: FilterOption): void {
 /**
  * 点击一级分类：只更新 URL query，请求交给 route.query.id 的 watch
  *
- * 原来这里既 router.replace 又直接 loadChildrenList + getList + getRecommendList，
- * 而 replace 触发的 watch 会走 syncStateFromRoute（内部同样 loadChildrenList）
- * 加同一对请求 —— 一次点击把子分类、列表、推荐各请求两遍。现在只有一条路径：
- * 改 query → watch → syncStateFromRoute + 请求。高亮仍由 syncStateFromRoute
- * 按 query 回填，不会出现「点了没反应」。
+ * 不要在这里直接 loadChildrenList / getList / getRecommendList：router.replace
+ * 触发的 watch 会走 syncStateFromRoute（含 loadChildrenList）加同一对请求，
+ * 并存会把子分类、列表、推荐各请求两遍。路径只有一条：改 query → watch →
+ * syncStateFromRoute + 请求；高亮由 syncStateFromRoute 按 query 回填。
  */
 function onCategoryClick(item: FilterOption): void {
   const nextQuery: Record<string, string> = {}

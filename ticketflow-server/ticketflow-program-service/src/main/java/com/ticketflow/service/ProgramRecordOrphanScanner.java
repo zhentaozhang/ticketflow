@@ -186,7 +186,7 @@ public class ProgramRecordOrphanScanner {
         for (Map.Entry<String, String> entry : records) {
             OrphanLockCandidate candidate = OrphanLockCandidate.parse(programId, entry.getKey(), entry.getValue());
             if (candidate == null || !candidate.isReclaimable()) {
-                // 老流水（本次改动前写入，没有 orderNumber/userId）一律不动
+                // 缺少 orderNumber/userId 的旧格式流水一律不动
                 continue;
             }
             if (now - candidate.getTimestamp() < thresholdMillis) {

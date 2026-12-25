@@ -67,9 +67,8 @@ public class ProgramSearchIndexService {
                 log.info("节目 ES 索引已刷新 programId : {}", programId);
                 clearPendingRetry(programId);
             } else {
-                // 写失败必须有出口：以前 ok == false 时没有任何分支，
-                // 管理端改了节目、DB 成功、ES 静默失败，搜索页就一直展示旧数据，
-                // 直到下次全量重建（而全量重建在索引已存在时也不会跑）。
+                // 写失败必须有出口：ES 写失败若只记日志，管理端改了节目、DB 成功、ES 静默失败，
+                // 搜索页会一直展示旧数据，直到下次全量重建（而全量重建在索引已存在时也不会跑）。
                 log.error("节目 ES 索引写入失败，已登记待补偿 programId : {}", programId);
                 markPendingRetry(programId);
                 BusinessMetrics.increment(meterRegistry, Metrics.ES_INDEX_WRITE_TOTAL,
@@ -143,7 +142,7 @@ public class ProgramSearchIndexService {
     /**
      * 把 ProgramVo 映射成 ES 文档（flat map）。
      * <p>
-     * 启动全量同步与增量刷新共用这一份映射，避免两处字段漂移——以前新增字段只改了一边，
+     * 启动全量同步与增量刷新共用这一份映射，避免两处字段漂移——新增字段只改一边，
      * 搜索页就会出现「重启后有的字段、运行期更新的没有」这种不一致。
      *
      * @param programVo  节目详情

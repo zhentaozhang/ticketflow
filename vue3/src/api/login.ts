@@ -23,8 +23,8 @@ export function loginApi(params: LoginPayload) {
   return request<LoginResultVo>({
     url: '/ticketflow/user/user/login',
     method: 'post',
-    // 直接透传整个 payload：登录入参每加一个字段（历史上是 captchaId/verification）
-    // 都曾在解构时被漏掉，TypeScript 不会报错，只有联调时才会发现。
+    // 直接透传整个 payload，不要解构：新增字段若在解构时漏掉，
+    // TypeScript 不会报错，只有联调时才会发现。
     data: params
   })
 }

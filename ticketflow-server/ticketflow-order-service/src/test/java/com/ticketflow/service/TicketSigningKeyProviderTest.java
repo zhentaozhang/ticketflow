@@ -31,8 +31,8 @@ class TicketSigningKeyProviderTest {
     @Test
     void verifyUsesOnlyTheKeyIndicatedByKeyId() throws Exception {
         // 轮换期：两个密钥都在配置里，但验签只认二维码自己带的那个 keyId。
-        // 以前还有个"逐个试历史密钥"的兼容分支，本项目从未上线、没有对应的历史票面，
-        // 那条分支只会放大一次验签可试的密钥数量，已删除。
+        // 不逐个试历史密钥：本项目从未上线、没有对应的历史票面，
+        // 逐个尝试只会放大一次验签可试的密钥数量。
         TicketSigningKeyProvider provider = new TicketSigningKeyProvider(
                 LONG_SECRET, "v2:" + SECOND_SECRET + ",v1:" + LONG_SECRET, "v2", false, "it");
         provider.initialize();
@@ -66,7 +66,7 @@ class TicketSigningKeyProviderTest {
         provider.initialize();
 
         assertTrue(provider.verify("v2", 11L, 22L, provider.sign("v2", 11L, 22L)));
-        // 未在 signing-keys 里声明的密钥不参与验签（以前会走 legacy 兜底再试一次）
+        // 未在 signing-keys 里声明的密钥不参与验签，不做 legacy 兜底重试
         assertFalse(provider.verify("v2", 11L, 22L,
                 hmac(TicketSigningKeyProvider.DEFAULT_SECRET, "v2|11|22")));
     }

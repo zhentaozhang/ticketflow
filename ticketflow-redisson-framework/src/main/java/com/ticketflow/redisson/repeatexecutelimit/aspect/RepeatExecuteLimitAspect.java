@@ -90,7 +90,7 @@ public class RepeatExecuteLimitAspect {
         //幂等标识
         String repeatFlagName = PREFIX_NAME + lockName;
         //durationTime=0 时不写幂等标记，GET 恒为 null；跳过幂等标识查询以省 2 次 Redis 往返，
-        //仍保留本地锁 + 分布式锁防并发（语义与原来完全等价）
+        //仍保留本地锁 + 分布式锁防并发（并发语义不变）
         boolean needIdempotentCheck = durationTime > 0;
         //获得幂等标识
         if (needIdempotentCheck) {

@@ -1,10 +1,10 @@
--- snowflakeLeaseRenew.lua — 雪花算法 workerId/datacenterId 槽位租约原子续约
--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
--- ARGV[1] : slot 编号 (0 ~ 1023)
--- ARGV[2] : instanceId (当前实例唯一标识)
--- ARGV[3] : nowMs (当前时间戳毫秒)
--- ARGV[4] : ttlMs (续期毫秒)
--- 返回 : 1 = 续租成功，0 = 续租失败（槽位已丢失或被抢占）
+--- snowflakeLeaseRenew.lua — 雪花算法 workerId/datacenterId 槽位租约原子续约
+--- KEYS[1] : 租约 Hash Key (snowflake:slots:lease)
+--- ARGV[1] : slot 编号 (0 ~ 1023)
+--- ARGV[2] : instanceId (当前实例唯一标识)
+--- ARGV[3] : nowMs (当前时间戳毫秒)
+--- ARGV[4] : ttlMs (续期毫秒)
+--- 返回 : 1 = 续租成功，0 = 续租失败（槽位已丢失或被抢占）
 
 local lease_key = KEYS[1]
 local slot = ARGV[1]

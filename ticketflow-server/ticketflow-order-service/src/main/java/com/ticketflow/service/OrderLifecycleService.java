@@ -132,7 +132,7 @@ public class OrderLifecycleService {
         OrderTicketUser updateOrderTicketUser = new OrderTicketUser();
         updateOrderTicketUser.setOrderStatus(orderStatus.getCode());
 
-        // 只决定码值。字符串形式（reduce/changeStatus/increase）不再落库——
+        // 只决定码值。字符串形式（reduce/changeStatus/increase）不落库——
         // 它只在需要拼 Redis key 的地方由 RecordType.getValueByCode(code) 派生，
         // 避免"同一概念两处存储、手写漂移"的问题。
         Integer recordTypeCode = RecordType.CHANGE_STATUS.getCode();
@@ -259,7 +259,7 @@ public class OrderLifecycleService {
      *       按「票数 < 购票人数」补齐。池满时直接丢弃并计数，绝不在回调线程上跑 DB 写——
      *       积压时刻恰好是尖峰时刻，在 Tomcat 回调线程上做出票正是要避免的事。</li>
      * </ul>
-     * 以前两者共用一个 {@code dispatch}（池满即同步），等于把最重的那段又搬回了回调线程。
+     * 两者不能共用一个 {@code dispatch}（池满即同步）：那等于把最重的那段又搬回回调线程。
      */
     private void dispatchAfterCommitRemoteWork(Order order, OrderStatus orderStatus, Long orderNumber,
                                                List<OrderTicketUser> orderTicketUserList,

@@ -19,7 +19,7 @@ export const useAuthStore = defineStore('auth', {
     name: '',
     userId: '',
   }),
-  // v4 用 pick（v3 的 paths 已废弃），写错会让 store 的 actions 全部失去类型
+  // 持久化插件必须用 pick 指定字段；写错会让 store 的 actions 全部失去类型
   persist: {
     pick: ['token', 'userId', 'name'],
   },

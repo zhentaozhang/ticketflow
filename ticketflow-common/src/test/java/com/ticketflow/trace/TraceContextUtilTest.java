@@ -71,7 +71,7 @@ class TraceContextUtilTest {
             assertEquals("new-user", BaseParameterHolder.getParameter(Constant.USER_ID));
         }
 
-        // 验证退出 Scope 后恢复历史上下文
+        // 验证退出 Scope 后恢复原有上下文
         assertEquals("old-trace-id", MDC.get(TraceContextUtil.TRACE_ID_KEY));
         assertNull(MDC.get(TraceContextUtil.SPAN_ID_KEY));
         assertNull(BaseParameterHolder.getParameter(Constant.USER_ID));
@@ -79,7 +79,7 @@ class TraceContextUtilTest {
 
     @Test
     void testUnwrapLegacyRawJsonMessage() {
-        // 模拟未打包的历史订单取消 JSON 消息
+        // 模拟未打包的旧格式订单取消 JSON 消息
         String legacyJson = "{\"messageTraceId\":12345,\"messageId\":67890,\"orderNumber\":999}";
         TraceContextUtil.UnwrapResult result = TraceContextUtil.unwrap(legacyJson);
 
@@ -90,7 +90,7 @@ class TraceContextUtilTest {
 
     @Test
     void testUnwrapLegacyRawStringMessage() {
-        // 模拟未打包的历史 Redis Stream 节目 ID 纯字符串
+        // 模拟未打包的旧格式 Redis Stream 节目 ID 纯字符串
         String legacyString = "1001";
         TraceContextUtil.UnwrapResult result = TraceContextUtil.unwrap(legacyString);
 
@@ -165,8 +165,8 @@ class TraceContextUtilTest {
     /**
      * payload 里带信封标记字面量时不能被当成信封解析。
      * <p>
-     * 旧实现用 {@code contains} 判断：业务消息正文里出现这段字面量（重放样本、日志引用、
-     * 压测数据）会被解析成信封，外层业务字段被静默丢弃，而且连 warn 都没有。
+     * 必须匹配完整信封：业务消息正文里出现这段字面量（重放样本、日志引用、压测数据）
+     * 不能被解析成信封，否则外层业务字段会被静默丢弃，而且连 warn 都没有。
      */
     @Test
     void businessPayloadContainingMagicIsNotUnwrapped() {

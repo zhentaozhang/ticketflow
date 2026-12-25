@@ -1,17 +1,16 @@
--- putHashMapWithExpire.lua — 批量写 Hash 并原子设置整 key 过期时间
--- KEYS[1] : Hash Key
--- ARGV[1..n-1] : field1, value1, field2, value2, ...
--- ARGV[n] : ttl 秒（> 0，由 Java 侧兜底）
--- 返回 : 1 = 成功；0 = 参数非法
---
--- 用途：批量 HSET 与 EXPIRE 必须原子。拆成两次调用时，进程在中间崩溃会留下
--- 一个写满数据却没有 TTL 的 Hash（永久残留）；而单字段版早就用 Lua 修掉了，
--- 批量版一直没跟上。
---
--- 为什么要分块：Lua 的 unpack 受 LUAI_MAXCSTACK（约 8000）限制，
--- 一次展开全部字段会让「字段数 > ~4000」的大 Hash 直接报 too many results to unpack，
--- 而真实调用点（整票档座位表、整场对账记录）恰好能到上万条。分块后仍是同一次脚本执行，
--- 原子性不变。
+--- putHashMapWithExpire.lua — 批量写 Hash 并原子设置整 key 过期时间
+--- KEYS[1] : Hash Key
+--- ARGV[1..n-1] : field1, value1, field2, value2, ...
+--- ARGV[n] : ttl 秒（> 0，由 Java 侧兜底）
+--- 返回 : 1 = 成功；0 = 参数非法
+---
+--- 用途：批量 HSET 与 EXPIRE 必须原子。拆成两次调用时，进程在中间崩溃会留下
+--- 一个写满数据却没有 TTL 的 Hash（永久残留）。
+---
+--- 为什么要分块：Lua 的 unpack 受 LUAI_MAXCSTACK（约 8000）限制，
+--- 一次展开全部字段会让「字段数 > ~4000」的大 Hash 直接报 too many results to unpack，
+--- 而真实调用点（整票档座位表、整场对账记录）恰好能到上万条。分块后仍是同一次脚本执行，
+--- 原子性不变。
 
 local key = KEYS[1]
 local argc = #ARGV

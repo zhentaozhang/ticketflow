@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 窄屏：标题与按钮竖排。原来是 flex-wrap: wrap，按钮被挤到第二行左侧、
+/* 窄屏：标题与按钮竖排。不要用 flex-wrap: wrap，按钮会被挤到第二行左侧、
    与标题左对齐，看起来像没排好；竖排后按钮铺满一行，触控目标也更大。 */
 @media (max-width: 767px) {
   .section-header {

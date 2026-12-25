@@ -164,7 +164,7 @@ class OrderConsumerBackpressureTest {
 
     /**
      * 监听器 id 配错（或配置中心改掉 listener-id）时必须留下可告警的痕迹：
-     * 以前 getListenerContainer 返回 null 就静默 return，背压整体失效但日志与指标都看不出来。
+     * getListenerContainer 返回 null 不能静默 return，否则背压整体失效且日志与指标都看不出来。
      */
     @Test
     @DisplayName("目标监听器不存在时背压留痕而不是静默失效")

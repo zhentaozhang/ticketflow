@@ -15,10 +15,9 @@ import java.util.List;
  * <p>
  * 入队与订单状态 CAS 在同一个本地事务里，所以"状态改了但没入队"不会发生。
  * <p>
- * <b>为什么没有 {@code d_order.program_sync_*} 旧列了</b>：那五列是"新 outbox 上线期间双写、
- * 供旧版本实例读"的过渡设计。本项目未上线，从来不存在读旧列的旧实例，
- * 双写只会让每次入队/收尾多打一次 {@code d_order} 主表（一张 16 分片的热表），
- * 并在两套状态之间制造一致性维护成本。已连同列的 DDL 一并删除，outbox 表是唯一权威。
+ * <b>为什么不保留 {@code d_order.program_sync_*} 冗余列</b>：双写会让每次入队/收尾多打一次
+ * {@code d_order} 主表（一张 16 分片的热表），并在两套状态之间制造一致性维护成本；
+ * 本项目未上线，不存在依赖这些列的实例。outbox 表是唯一权威。
  */
 public interface OrderProgramSyncMapper {
 
@@ -96,7 +95,7 @@ public interface OrderProgramSyncMapper {
      * 查出已成功且超过保留期的 outbox 订单号（分片安全两步删除的第一步）。
      * <p>
      * ShardingSphere 5.3.2 不支持 {@code DELETE ... LIMIT} 改写，
-     * 改为先 {@code SELECT order_number ... LIMIT} 再按分片键 {@code DELETE ... WHERE order_number IN (...)}。
+     * 必须先 {@code SELECT order_number ... LIMIT} 再按分片键 {@code DELETE ... WHERE order_number IN (...)}。
      */
     @Select("SELECT order_number FROM d_order_program_sync "
             + "WHERE sync_status = 2 AND edit_time < #{before} "
@@ -130,7 +129,7 @@ public interface OrderProgramSyncMapper {
      * 从一批订单号里挑出"节目数据还没收敛"的（outbox 仍有 待同步(1) 或 死信(3)）。
      * <p>
      * 数据治理要用它挡住归档：outbox 行还在、订单行却已被逻辑删除，那笔同步就再也没有归属可查。
-     * 判据原本是 {@code d_order.program_sync_status in (0,2)}，旧列删除后改为查 outbox 表。
+     * 判据是 outbox 表中仍有 待同步(1) 或 死信(3) 的行。
      * <p>
      * 用 {@code IN (order_number)} 而不是关联子查询：order_number 是分片键，
      * {@code IN} 能精确路由到对应分片；子查询里的限定名在 ShardingSphere 改写后容易出意外。

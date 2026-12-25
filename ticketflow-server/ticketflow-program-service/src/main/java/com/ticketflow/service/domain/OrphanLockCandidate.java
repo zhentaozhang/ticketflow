@@ -24,10 +24,10 @@ public class OrphanLockCandidate {
     /** PROGRAM_RECORD 的 field（记录类型_identifierId_userId）。 */
     private String identifierId;
 
-    /** 下单流水里写入的订单号。本次改动之前写的流水为 null。 */
+    /** 下单流水里写入的订单号；旧格式流水没有该字段，为 null。 */
     private Long orderNumber;
 
-    /** 下单流水里写入的用户 id。本次改动之前写的流水为 null。 */
+    /** 下单流水里写入的用户 id；旧格式流水没有该字段，为 null。 */
     private Long userId;
 
     /** 流水时间戳（Redis 服务端时间，毫秒）。 */
@@ -42,8 +42,8 @@ public class OrphanLockCandidate {
     /**
      * 是否具备回收所需的全部字段。
      * <p>
-     * 缺 orderNumber 或 userId 的流水来自本次改动之前：既无法确认订单是否已建，
-     * 也无法走 user_id 索引点查。这类一律不动——宁可留一条锁座，也不能误释放别人正在用的座位。
+     * 缺 orderNumber 或 userId 的旧格式流水既无法确认订单是否已建，也无法走 user_id 索引点查，
+     * 一律不动——宁可留一条锁座，也不能误释放别人正在用的座位。
      */
     public boolean isReclaimable() {
         return orderNumber != null && userId != null && timestamp != null

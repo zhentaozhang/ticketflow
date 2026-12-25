@@ -96,7 +96,7 @@ public class OrderTaskService {
      */
     public ReconciliationTaskData reconciliationTask(Long programId) {
         // 步骤1: 按 id 游标分批驱动，单轮最多 200 个订单。
-        // 游标必须持久化：以前每轮都从 lastId=0 取前 200 行，只要这 200 行里有一条毒数据
+        // 游标必须持久化：若每轮都从 lastId=0 取前 200 行，只要这 200 行里有一条毒数据
         // （票档被删、RPC 持续失败），该节目的对账就永久停在同一个批次上，
         // PROGRAM_RECORD 会一直长下去，而后面真正能对掉的行永远轮不到。
         RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(
@@ -119,7 +119,7 @@ public class OrderTaskService {
         // 失败的行保持 handle_status=1，等回绕后重试。
         writeCursor(cursorKey, nextCursor);
 
-        // 步骤2: 只查询本批订单的流水，不再 HGETALL 整个节目流水 Hash。
+        // 步骤2: 只查询本批订单的流水，不做 HGETALL 整个节目流水 Hash。
         List<Long> orderNumbers = orderPrograms.stream()
                 .map(OrderProgram::getOrderNumber)
                 .filter(Objects::nonNull)
@@ -273,7 +273,7 @@ public class OrderTaskService {
                                                    List<OrderTicketUserRecord> dbRecords) {
         LinkedHashSet<String> keys = dbRecords.stream()
                 // Redis field 前缀是 reduce/changeStatus/increase 这类字符串（需与 Lua 的 KEYS[5] 同串），
-                // 现在由码值派生：库里只存 record_type_code，不再有第二处存储。
+                // 由码值派生：库里只存 record_type_code，没有第二处存储。
                 .filter(record -> record.getRecordTypeCode() != null)
                 .map(record -> RecordType.getValueByCode(record.getRecordTypeCode()) + GLIDE_LINE
                         + record.getIdentifierId() + GLIDE_LINE + record.getUserId())
@@ -405,9 +405,8 @@ public class OrderTaskService {
         }
         
         // 3. 按记录类型的「重放顺序」排序：扣减 → 改状态 → 增加。
-        // 顺序来自 RecordType.replayOrder（业务声明），不再用 code 数值大小——
-        // 之前那行注释写的 "reduce(-1) -> changeStatus(0) -> increase(1)" 依赖的是码值排序，
-        // 而码值已经从 -1/0/1 改成 1/2/3 了（顺序恰好没变，属巧合）。
+        // 顺序来自 RecordType.replayOrder（业务声明），不能用 code 数值大小——
+        // reduce/changeStatus/increase 的码值顺序恰好一致只是巧合，与重放语义无关。
         result.sort(Comparator.comparingInt(pr -> RecordType.replayOrderOf(pr.getRecordType())));
         return result;
     }

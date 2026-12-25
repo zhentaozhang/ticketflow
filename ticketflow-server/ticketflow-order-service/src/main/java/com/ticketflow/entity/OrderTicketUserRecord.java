@@ -80,9 +80,9 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     /**
      * 记录类型编码，取值见 {@link com.ticketflow.enums.RecordType}：1扣减余票 2改变状态 3增加余票。
      * <p>
-     * <b>这是记录类型的唯一存储</b>。以前还有一列 {@code record_type_value}（reduce/changeStatus/increase）
-     * 存同一个概念的字符串形式，两列各由调用方手写——加一种类型时漏改一处就会让它们指向不同语义，
-     * 而且不会编译失败。现在字符串只在使用点由 {@code RecordType.getValueByCode(code)} 派生。
+     * <b>这是记录类型的唯一存储</b>。不另存 {@code record_type_value}（reduce/changeStatus/increase）
+     * 这类字符串列：两列各由调用方手写，加一种类型时漏改一处就会指向不同语义且不会编译失败。
+     * 字符串只在使用点由 {@code RecordType.getValueByCode(code)} 派生。
      */
     private Integer recordTypeCode;
     

@@ -9,7 +9,7 @@
  *   座位页：sellStatus 是 Integer 1（未售卖），`1 === '1'` 为 false
  *           → 每个座位都被当成已售、全部 disabled
  *
- * 这些字段在前端类型里声明成 `string | number`（历史接口有的走字符串），
+ * 这些字段在前端类型里声明成 `string | number`（部分接口字段返回字符串），
  * 所以既不能统一转 number 也不能统一转 string，只能两边都归一化后比较。
  */
 export function codeEquals(value: unknown, expected: number | string): boolean {

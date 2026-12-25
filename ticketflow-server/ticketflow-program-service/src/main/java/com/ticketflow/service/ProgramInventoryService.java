@@ -183,10 +183,8 @@ public class ProgramInventoryService {
                 throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
             }
         }
-        // 只支持 V2。V1 曾是"同步锁座"的历史链路，对应的策略实现已经不存在（strategy/impl 下只有 V2），
-        // 也就没有任何路径能创建出 V1 订单。以前这里用 if/else 分流：非 V2 就走一条不查锁座凭据、
-        // 不校验 owner 的简化分支——那条分支现在不可达，却会在 orderVersion 传空/传错时被静默命中，
-        // 把"版本对不上"变成"用另一套语义继续操作座位"。改成显式拒绝，让错配当场暴露。
+        // 只支持 V2：非 V2（含 orderVersion 为空/传错）一律显式拒绝，
+        // 不能分流到不查锁座凭据、不校验 owner 的简化分支，否则"版本对不上"会变成"用另一套语义操作座位"。
         if (!ProgramOrderVersion.V2_VERSION.getValue().equals(orderVersion)) {
             throw new TicketFlowFrameException(BaseCode.ORDER_LOCK_STATE_CONFLICT);
         }
@@ -199,8 +197,8 @@ public class ProgramInventoryService {
                     ? OrderLockStatus.LOCKED.getCode() : lockRecord.getLockStatus();
             // 幂等分支必须排在归属校验之前：这两条是"这笔订单的这个动作已经生效过"的终态判断，
             // 迟到的重复消息（outbox 重试、Kafka 重投、延迟队列补发）理应幂等成功。
-            // 以前把 assertSeatOwnerMatches 放在前面，座位一旦被新订单重新锁定，owner 就不再是本单，
-            // 于是这条本应幂等成功的重复取消会抛 ORDER_LOCK_STATE_CONFLICT，被当成可重试错误，
+            // 若先做 assertSeatOwnerMatches，座位被新订单重新锁定后 owner 不再是本单，
+            // 这条本应幂等成功的重复取消会抛 ORDER_LOCK_STATE_CONFLICT，被当成可重试错误，
             // outbox 重试 6 次后进死信——每次重试都在重复同一个必然失败的动作。
             if (targetSold && lockStatus == OrderLockStatus.SOLD.getCode()) {
                 return true;
@@ -331,7 +329,7 @@ public class ProgramInventoryService {
     }
 
     /**
-     * 只允许当前订单操作自己仍持有的座位；历史存量 NULL 归属继续兼容。
+     * 只允许当前订单操作自己仍持有的座位；存量数据归属可能为 NULL，继续兼容。
      */
     private void assertSeatOwnerMatches(List<Seat> seatList, Long orderNumber) {
         if (orderNumber == null) {
@@ -348,7 +346,7 @@ public class ProgramInventoryService {
 
     /**
      * 释放座位时按 lock_order_number 做 CAS，防止迟到的旧订单释放已被新订单锁定的座位。
-     * 历史存量行为 NULL，保留 NULL 兼容分支；成功后清空归属。
+     * 存量数据归属可能为 NULL，保留 NULL 兼容分支；成功后清空归属。
      */
     private void releaseSeatsWithOwnerCas(Long programId, List<Seat> seatList, Long orderNumber) {
         List<Long> transitionSeatIds = seatList.stream()

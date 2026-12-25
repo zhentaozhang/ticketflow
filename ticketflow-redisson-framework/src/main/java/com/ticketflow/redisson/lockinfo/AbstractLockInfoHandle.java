@@ -107,8 +107,8 @@ public abstract class AbstractLockInfoHandle implements LockInfoHandle {
     /**
      * 解析注解上的 SpEL 键。
      * <p>
-     * 解析失败必须包成可定位的业务异常：注解里写错一个 {@code #dto.xxx}，以前会直接抛
-     * SpelEvaluationException 到调用方（该接口 100% 500），而日志里只有 SpEL 的原始栈，
+     * 解析失败必须包成可定位的业务异常：注解里写错一个 {@code #dto.xxx} 若直接抛
+     * SpelEvaluationException 到调用方（该接口 100% 500），日志里只有 SpEL 的原始栈，
      * 不含注解所在的类和方法 —— 等于知道"表达式错了"却不知道"哪一处错了"。
      */
     private List<String> getSpElKey(String[] definitionKeys, Method method, Object[] parameterValues) {

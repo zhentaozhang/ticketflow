@@ -4,13 +4,13 @@
  * 后端 `com.ticketflow.common.ApiResponse.code` 是 `Integer`（见
  * ticketflow-common/src/main/java/com/ticketflow/common/ApiResponse.java:78
  * `private Integer code;`），JSON 落到前端是 **number 0**。
- * 但历史代码里同时存在 `code == 0`、`code == '0'`、`String(code) === '0'`、
- * `code === '0'` 四种写法 —— 最后一种永远不成立：
+ * 业务代码里出现过 `code == 0`、`code == '0'`、`String(code) === '0'`、
+ * `code === '0'` 多种写法 —— 最后一种永远不成立：
  *
  *   axios 收到 {"code":0,...} → response.code === 0 → 0 === '0' 为 false
  *
- * 座位页就因此把整份座位数据丢掉，页面显示「该场次暂未开放选座」，
- * 而接口其实是成功的。所以判码统一走这里，不再在业务代码里各写各的比较。
+ * 写成 `code === '0'` 会把整份座位数据丢掉、页面显示「该场次暂未开放选座」，
+ * 而接口其实是成功的。判码统一走这里，业务代码不要各写各的比较。
  */
 
 /** 后端约定的成功码 */

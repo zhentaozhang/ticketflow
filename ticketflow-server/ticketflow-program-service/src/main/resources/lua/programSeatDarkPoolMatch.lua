@@ -1,9 +1,15 @@
 --- programSeatDarkPoolMatch.lua — 候补暗池有界窗口撮合与原子过户
---- KEYS[1]: darkpool_bm, KEYS[2]: avail_bm, KEYS[3]: owner_hash, KEYS[4]: waitlist_zset
---- ARGV[1]: releasedIndices JSON 数组（本次退票/关单释放的 denseIdx）
---- ARGV[2]: segments 描述符：totalSeats|segStart:segLen,...
---- ARGV[3]: 窗口大小（默认 20）
---- 返回 JSON: {"code":0,"matched":[{"member":"..","orderNumber":"..","indices":[..]}]}
+--- KEYS[1] : darkpool_bm
+--- KEYS[2] : avail_bm
+--- KEYS[3] : owner_hash
+--- KEYS[4] : waitlist_zset
+--- KEYS[5] : darkpool_delayed_zset
+--- ARGV[1] : releasedIndices JSON 数组（本次退票/关单释放的 denseIdx）
+--- ARGV[2] : segments 描述符：totalSeats|segStart:segLen,...
+--- ARGV[3] : 窗口大小（默认 20）
+--- ARGV[4] : programId（写入延迟队列用）
+--- ARGV[5] : ticketCategoryId（写入延迟队列用）
+--- 返回 : JSON {"code":0,"matched":[{"member":"..","orderNumber":"..","indices":[..]}]}
 
 local dark_key = KEYS[1]
 local avail_key = KEYS[2]
@@ -81,7 +87,7 @@ local function find_any(count)
     return idxs
 end
 
--- 1. 释放座位进入暗池：avail=0，darkpool=1，清旧 owner
+-- 1. 释放座位进入暗池：avail=0，darkpool=1，清 owner
 for _, idx in ipairs(released) do
     redis.call('SETBIT', avail_key, idx, 0)
     redis.call('SETBIT', dark_key, idx, 1)

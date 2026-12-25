@@ -30,8 +30,8 @@ public class PageUtil {
     /**
      * 组装分页参数（带硬上限）。
      * <p>
-     * 以前原样透传客户端传入的 pageNumber/pageSize，且分页插件也没设 maxLimit ——
-     * 客户端一个 {@code pageSize=100000} 就是一次全表拉取。这里统一夹到 [1, 200]。
+     * 必须把 pageNumber/pageSize 夹到 [1, 200]：分页插件没设 maxLimit，
+     * 客户端一个 {@code pageSize=100000} 就是一次全表拉取。
      */
     public static <T> IPage<T> getPageParams(int pageNumber, int pageSize) {
         int safeSize = Math.min(Math.max(pageSize, 1), MAX_PAGE_SIZE);

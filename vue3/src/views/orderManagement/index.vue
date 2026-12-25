@@ -187,9 +187,8 @@ async function getOrderList(): Promise<void> {
   loading.value = true
   try {
     const response = await getOrderListApi(buildListParams())
-    // 后端 selectList 返回 ApiResponse<List<OrderListVo>>，data 本身就是数组。
-    // 之前在 mock 里写成 { list, totalSize }，导致这里 Array.isArray 恒假、
-    // 列表永远空态 —— 契约以 controller 签名为准，mock 跟着改。
+    // 后端 selectList 返回 ApiResponse<List<OrderListVo>>，data 本身就是数组，
+    // 不是 { list, totalSize } 分页对象；契约以 controller 签名为准。
     orderList.value = Array.isArray(response?.data) ? response.data : []
     hasNextPage.value = orderList.value.length === PAGE_SIZE
     if (hasNextPage.value) {

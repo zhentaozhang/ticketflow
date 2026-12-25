@@ -57,7 +57,7 @@ public class BusinessEsHandle {
     /**
      * 创建索引。
      * <p>
-     * 返回 {@code boolean} 而不是 void：以前 {@code consumeQuietly(execute(...))} 把状态码与响应体
+     * 返回 {@code boolean} 而不是 void：{@code consumeQuietly(execute(...))} 会把状态码与响应体
      * 一起丢掉，调用方只能"没抛异常就算成功"。mapping 被 ES 拒绝、索引名非法、副本数在单节点集群
      * 导致 yellow —— 这些都不会抛异常，但索引其实没建好。
      *

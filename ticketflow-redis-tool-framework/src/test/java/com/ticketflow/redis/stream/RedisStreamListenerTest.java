@@ -73,7 +73,7 @@ class RedisStreamListenerTest {
 
     @Test
     void testOnMessageWithLegacyRawPayload() {
-        // 模拟老版本历史裸消息
+        // 模拟未带 headers 包装的裸消息
         String legacyRawPayload = "2002";
 
         AtomicReference<String> receivedPayload = new AtomicReference<>();

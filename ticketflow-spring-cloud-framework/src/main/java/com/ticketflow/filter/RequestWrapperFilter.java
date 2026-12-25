@@ -23,8 +23,8 @@ public class RequestWrapperFilter extends OncePerRequestFilter {
                                     final FilterChain filterChain) throws ServletException, IOException {
         // 只有渠道回调需要读取原始 body 做验签，其余请求不缓存 body，避免每个请求都多一次内存拷贝。
         //
-        // 判定必须覆盖所有渠道回调：以前只认 /alipay/notify，路径一漂（网关加前缀、nginx 重写、
-        // controller 改映射）body 就不再被包装，回调路径上 params 会是空 Map 后直接返回 FAILURE，
+        // 判定必须覆盖所有渠道回调：路径一漂（网关加前缀、nginx 重写、
+        // controller 改映射）body 就不会被包装，回调路径上 params 会是空 Map 后直接返回 FAILURE，
         // 而唯一日志是"收到回调通知 params : {}"（空对象）—— 完全看不出根因。
         if (request.getRequestURI().endsWith("/notify")) {
             filterChain.doFilter(new CustomizeRequestWrapper(request), response);

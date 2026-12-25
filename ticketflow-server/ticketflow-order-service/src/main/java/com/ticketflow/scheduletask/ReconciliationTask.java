@@ -113,8 +113,8 @@ public class ReconciliationTask {
             // 触发源不依赖对账记录：先把已登记的待对账节目并入集合，再判断对账记录是否为空——
             // 否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
             //
-            // 这里**只**读 dirty-program，不再做 keyspace SCAN 兜底。
-            // 那段 SCAN 的自述用途是"捞上线前已存在、没有登记标记的 key"，而本项目未上线；
+            // 这里**只**读 dirty-program，不做 keyspace SCAN 兜底：
+            // SCAN 是用来"捞上线前已存在、没有登记标记的 key"的，而本项目未上线；
             // 而 DISCARD_ORDER / ORDER_CREATE_PENDING 的每一个写入点
             //（CreateOrderDiscardRecorder、ProgramOrderCompensationService、
             // ProgramOrderMqService.writePendingOrder）都紧接着调用了 markProgramReconciliationDirty，
@@ -196,7 +196,7 @@ public class ReconciliationTask {
      */
     private List<ProgramRecordTaskVo> selectAllPendingTasks(ProgramRecordTaskListDto programRecordTaskListDto) {
         List<ProgramRecordTaskVo> all = new ArrayList<>();
-        // 游标必须跨轮持久化：以前每轮都从 lastId=0 取前 MAX_PAGES×PAGE_SIZE 行，
+        // 游标必须跨轮持久化：若每轮都从 lastId=0 取前 MAX_PAGES×PAGE_SIZE 行，
         // 积压超过 5000 条时第 5001 条之后永远扫不到（后段饥饿），而每轮都在重扫前 5000 条白烧 Feign。
         // 与 OrderTaskService 的做法保持一致：Redis 里存主键游标，扫到末尾回绕。
         RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(RedisKeyManage.RECONCILIATION_CURSOR, TASK_CURSOR_SUFFIX);

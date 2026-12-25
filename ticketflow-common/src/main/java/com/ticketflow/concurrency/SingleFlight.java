@@ -121,9 +121,9 @@ public class SingleFlight {
                 } else {
                     // 无显式超时也加兜底，防止 leader 永久卡死导致 follower 无限等待。
                     //
-                    // 注意：这里以前超时后会「自己执行 loader」降级。那不是兜底，而是放大器：
+                    // 超时后必须明确失败，不能降级为「follower 自己执行 loader」：
                     // leader 一慢，所有 follower 同时转成 leader，一次击穿直接变成 N 次回源 ——
-                    // 恰恰是本类存在的目的的反面。超时就应该明确失败，由调用方决定是否重试
+                    // 恰恰是本类存在的目的的反面。超时由调用方决定是否重试
                     // （RedisCacheImpl 的回源路径已经有降级处理）。
                     result = future.get(DEFAULT_FOLLOWER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 }

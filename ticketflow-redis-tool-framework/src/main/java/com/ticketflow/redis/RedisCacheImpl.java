@@ -202,11 +202,12 @@ public class RedisCacheImpl implements RedisCache {
      * {@code default Boolean exists(byte[])} 与 {@code Long exists(byte[]...)}。
      * pipeline 只把命令下发、不解析返回，取回的是 Lettuce 的原始应答，
      * 即 <b>{@code Long}</b>（1/0），永远不满足 {@code Boolean.TRUE.equals(...)}。
-     * 这曾让本方法恒返回全 false：调用方 {@code ProgramOrderService.ensureTicketCategoryCache}
+     * 只判 {@code Boolean.TRUE.equals(...)} 会让本方法恒返回全 false：调用方
+     * {@code ProgramOrderService.ensureTicketCategoryCache}
      * 因此每单都误判「缓存未预热」，座位全量回源 + 余票每单取一次分布式读锁（冷缓存场景下
      * 单票档 6591 次 d_ticket_category 回源 → 抢锁超时 40037/70005）。
      * <p>
-     * 这里同时兼容 {@code Number} 与 {@code Boolean} 两种应答形态，避免以后换客户端再踩一次。
+     * 这里同时兼容 {@code Number} 与 {@code Boolean} 两种应答形态。
      */
     private static boolean isExistsTrue(Object result) {
         if (result instanceof Number number) {
@@ -360,7 +361,7 @@ public class RedisCacheImpl implements RedisCache {
         }
         String key = redisKeyBuild.getRelKey();
         // HSET 多字段 + EXPIRE 一次脚本执行：拆成两次调用时，进程在中间崩溃会留下
-        // 一个写满数据却没有 TTL 的 Hash（永久残留）。单字段版早就这么修了，批量版此前一直没跟上。
+        // 一个写满数据却没有 TTL 的 Hash（永久残留）。
         Object[] args = new Object[map.size() * 2 + 1];
         int index = 0;
         for (Map.Entry<String, ?> entry : map.entrySet()) {

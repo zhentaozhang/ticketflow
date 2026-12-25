@@ -1,9 +1,9 @@
 /**
  * 计算验证码图片与滑动条的实际像素尺寸。
  *
- * 改造前签名是 `resetSize(vm)`，内部读 `vm.$el.parentNode.offsetWidth`，
- * 百分比兜底却写成 `window.offsetWidth` / `window.offsetHeight` —— window 上
- * 根本没有这两个属性，取到的是 undefined。现在改为显式传参，兜底用 innerWidth/innerHeight。
+ * 必须显式传入图片/滑动条尺寸和根节点，不读组件实例内部 DOM；
+ * 兜底要用 window.innerWidth / window.innerHeight —— window 上没有
+ * offsetWidth / offsetHeight 这两个属性，取到的是 undefined。
  *
  * @param {object} options
  * @param {{width: string, height: string}} options.imgSize 图片尺寸，支持 px / %

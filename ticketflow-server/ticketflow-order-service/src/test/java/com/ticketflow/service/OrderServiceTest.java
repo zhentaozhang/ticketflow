@@ -159,7 +159,7 @@ class OrderServiceTest {
         });
         lock = mock(RLock.class);
         when(serviceLockTool.getLock(any(), anyString(), any())).thenReturn(lock);
-        // 回调里的订单锁改成带等待上限的 tryLock：默认拿得到锁，走原有的处理链路
+        // 回调里的订单锁是带等待上限的 tryLock：默认拿得到锁，走正常处理链路
         when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(true);
 
         OrderQueryService orderQueryService =
@@ -281,7 +281,7 @@ class OrderServiceTest {
         assertEquals(ORDER_NUMBER, orderProgramCaptor.getValue().getOrderNumber());
 
         // 单账号限购计数由 program-service 的 Lua 脚本原子维护，建单侧一条 Redis 脚本都不能发，
-        // 否则限购额度会被双倍扣减（历史 Bug 的回归护栏）
+        // 否则限购额度会被双倍扣减
         verify(redisCache, never()).executeScript(any(RedisScript.class), anyList(), any());
     }
 
@@ -557,8 +557,7 @@ class OrderServiceTest {
         when(payClient.tradeCheck(any(TradeCheckDto.class))).thenReturn(ApiResponse.ok(tradeCheckVo));
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
         // VO.orderStatus 是**订单**状态，断言必须用 OrderStatus。
-        // 这里原来写的是 PayBillStatus.PAY.getCode()——那时两者恰好都是 3 才通过，
-        // 数值一分开就暴露了：它断言的从来不是同一个东西。
+        // PayBillStatus 与 OrderStatus 是两套独立枚举，码值相同不代表语义一致。
         assertEquals(OrderStatus.PAY.getCode(), vo.getOrderStatus());
         assertNotNull(vo.getPayOrderTime());
         verify(orderLifecycleServiceMock).updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
@@ -774,7 +773,7 @@ class OrderServiceTest {
         assertEquals(SellStatus.SOLD.getCode(), enqueuedPayload.getSellStatus());
         assertEquals(List.of(SEAT_ID), enqueuedPayload.getTicketCategorySeatMap().get(TICKET_CATEGORY_ID));
 
-        // 真正的 Feign 收敛交给提交后的 outbox 执行端，OrderService 不再直接调节目服务
+        // 真正的 Feign 收敛交给提交后的 outbox 执行端，OrderService 不直接调节目服务
         ArgumentCaptor<ProgramSyncPayload> flushCaptor = ArgumentCaptor.forClass(ProgramSyncPayload.class);
         verify(orderProgramSyncService).flushAfterCommit(flushCaptor.capture());
         assertEquals(ORDER_NUMBER, flushCaptor.getValue().getOrderNumber());
@@ -804,7 +803,7 @@ class OrderServiceTest {
 
         orderService.updateOrderRelatedData(ORDER_NUMBER, OrderStatus.PAY);
 
-        // V1 与 V2 共用 outbox：DB 收敛不再依赖一次性延迟消息
+        // V1 与 V2 共用 outbox：DB 收敛不依赖一次性延迟消息
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
         verify(orderProgramSyncMapper).enqueue(eq(ORDER_NUMBER), any(), payloadCaptor.capture());
         ProgramSyncPayload enqueuedPayload = JSON.parseObject(payloadCaptor.getValue(), ProgramSyncPayload.class);

@@ -34,8 +34,8 @@ public abstract class AbstractCaptchaService implements CaptchaService {
     protected static final int HAN_ZI_SIZE = 25;
 
     /*
-     * 两类 key 的模板已收进 RedisKeyManage（CAPTCHA_CHECK / CAPTCHA_SECOND）：
-     * 以前这里是裸串 "RUNNING:CAPTCHA:%s"，绕过了 RedisKeyBuild 的环境前缀，
+     * 两类 key 的模板统一放在 RedisKeyManage（CAPTCHA_CHECK / CAPTCHA_SECOND），
+     * 必须走 RedisKeyBuild 的环境前缀：裸串会绕过环境前缀，
      * 本地/测试/生产共用一个 Redis 时 captcha 凭据会跨环境命中。
      */
 
@@ -92,12 +92,11 @@ public abstract class AbstractCaptchaService implements CaptchaService {
             }
             // 二次校验取值后，即刻失效（先取值再删除，保证一次性语义不被并发绕过）
             cacheService.delete(codeKey);
-            // 已知遗留：这张通行证目前不绑业务主体 —— 任何拿到 captchaVerification 的第三方
+            // 已知限制：这张通行证目前不绑业务主体 —— 任何拿到 captchaVerification 的第三方
             // 都能在 3 分钟内复用一次。之所以没在这里补校验，是因为写入侧（check）的入参
             // {captchaType, pointJson, token} 里根本没有主体信息，前端在验证通过后还会重新取一枚
             // captchaId 再提交注册，任何"用 captchaId 绑定"的写法都必然恒假（等于把注册全挡掉）。
-            // 正确做法是 check 阶段由服务端签发一次性凭据 id 并随 captchaVerification 返回，
-            // 属独立改造，不在本次范围内。
+            // 正确做法是 check 阶段由服务端签发一次性凭据 id 并随 captchaVerification 返回。
         } catch (Exception e) {
             logger.error("验证码坐标解析失败", e);
             return ResponseModel.errorMsg(e.getMessage());

@@ -23,8 +23,8 @@ import java.util.List;
  *   <li>{@link RequestCounter} 是"本机每秒请求峰值保护"，不分维度、不跨副本；</li>
  *   <li>本类是"同一手机号一天能注册几次"的业务频控，必须跨副本共享状态。</li>
  * </ul>
- * 以前 {@code UserRegisterCountCheckHandler} 直接把前者当后者用，结果是手机号维度零限制，
- * 而一次营销活动打满每秒阈值时正常用户反而全被拒。
+ * 不能拿 {@link RequestCounter} 顶替本类：前者是"本机每秒请求峰值保护"，不分维度、不跨副本；
+ * 用它当"同一手机号单日注册量"等于手机号维度零限制，而一次营销活动打满每秒阈值时正常用户反而全被拒。
  */
 @Slf4j
 @Component

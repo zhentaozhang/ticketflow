@@ -1,6 +1,8 @@
---- programSeatDarkPoolFlush.lua — 暗池未命中座位抖动回流公海
---- KEYS[1]: darkpool_bm, KEYS[2]: avail_bm, KEYS[3]: owner_hash
---- 返回 JSON: {"code":0,"indices":[...]}
+--- programSeatDarkPoolFlush.lua — 暗池座位全量回流公海并清 owner
+--- KEYS[1] : darkpool_bm
+--- KEYS[2] : avail_bm
+--- KEYS[3] : owner_hash
+--- 返回 : JSON {"code":0,"indices":[...]}
 
 local dark_key = KEYS[1]
 local avail_key = KEYS[2]

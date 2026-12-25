@@ -112,12 +112,12 @@ withDefaults(defineProps<Props>(), { imageAlt: 'TicketFlow 票务 Banner' })
  * 轮播高度
  *
  * el-carousel 的 height 是 prop，Element Plus 会把它写成容器上的**内联样式**，
- * 内联样式优先级高于任何选择器，所以之前在媒体查询里写
- * `:deep(.el-carousel__container){height:180px}` 完全无效 ——
- * 手机上容器始终 440px，而图片按 object-fit:contain 只有 183px 高，
+ * 内联样式优先级高于任何选择器，不能用媒体查询里的
+ * `:deep(.el-carousel__container){height:...}` 覆盖 ——
+ * 那样手机上容器始终 440px，而图片按 object-fit:contain 只有 183px 高，
  * 下面 257px 全是深色底，看着像渲染失败。
  *
- * 这里改成随视口算出的响应式值，桌面/平板/手机分别是 440/280/180。
+ * 因此随视口算出响应式值，桌面/平板/手机分别是 440/280/180。
  */
 const BANNER_HEIGHT_WIDE = 440
 const BANNER_HEIGHT_TABLET = 280

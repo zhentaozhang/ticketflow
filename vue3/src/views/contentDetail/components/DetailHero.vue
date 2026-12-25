@@ -151,9 +151,8 @@ const emit = defineEmits<{
 }>()
 
 /**
- * 限购张数由后端下发（ProgramVo.perOrderLimitPurchaseCount）。
- * 6 只是接口缺失时的兜底值 —— 原来三处各自写死 6，运营改规则后
- * 前端仍然显示 6，用户按 6 张下单会被后端拒绝。
+ * 限购张数由后端下发（ProgramVo.perOrderLimitPurchaseCount），所有页面统一取后端值。
+ * 6 只是接口缺失时的兜底值；若写死，运营改规则后前端仍显示旧值，用户下单会被后端拒绝。
  */
 const DEFAULT_MAX_TICKETS = 6
 const maxTickets = computed<number>(() =>

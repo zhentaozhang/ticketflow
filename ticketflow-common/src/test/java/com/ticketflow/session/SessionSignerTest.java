@@ -22,7 +22,7 @@ class SessionSignerTest {
     void sameInputProducesVerifiableSign() {
         String sign = SessionSigner.sign(SECRET, USER_ID, CODE, ISSUED_AT, PAYLOAD);
         assertTrue(SessionSigner.verify(SECRET, USER_ID, CODE, ISSUED_AT, PAYLOAD, sign));
-        // 大小写不敏感（签名统一输出小写，兼容历史大写）
+        // 大小写不敏感（签名统一输出小写，校验兼容大写输入）
         assertTrue(SessionSigner.verify(SECRET, USER_ID, CODE, ISSUED_AT, PAYLOAD, sign.toUpperCase()));
     }
 

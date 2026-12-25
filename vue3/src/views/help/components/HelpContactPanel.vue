@@ -21,8 +21,7 @@
 /**
  * 帮助中心 - 联系我们。
  *
- * 地址从写死的字面量改为 config/site 常量：原来同一条 GitHub 链接
- * 在本文件和「加入我们」面板各写一份，改仓库地址要改两处。
+ * 联系地址统一取自 config/site 常量，避免各面板各写一份、改仓库地址时漏改。
  */
 import { Share } from '@element-plus/icons-vue'
 import HelpPanel from './HelpPanel.vue'

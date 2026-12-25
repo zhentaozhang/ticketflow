@@ -100,7 +100,7 @@ class PayServiceTest {
         when(payStrategyContext.get(anyString())).thenReturn(payStrategyHandler);
         when(uidGenerator.getUid()).thenReturn(1000L);
         when(refundBillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(new ArrayList<>());
-        // 退款单状态回写已改为 CAS：默认让条件更新命中 1 行，否则"已确认到账"不会被推进
+        // 退款单状态回写走 CAS：默认让条件更新命中 1 行，否则"已确认到账"不会被推进
         when(refundBillMapper.update(any(RefundBill.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
         // TransactionTemplate 在单测里直接执行回调，等价于同步事务
         doAnswer(invocation -> {

@@ -22,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ol>
  *   <li><b>不允许负数</b>：负值在 MySQL 索引范围扫描、跨语言序列化（JS falsy、Go 零值）、
  *       以及 "字段缺失 vs 有值" 的区分上都是坑；</li>
- *   <li><b>不允许 0</b>：0 与 Java int 默认值同形，漏赋值会被静默读成某个具体状态
- *       （{@code RecordType.CHANGE_STATUS} 曾等于 0，正是这个问题）；</li>
+ *   <li><b>不允许 0</b>：0 与 Java int 默认值同形，漏赋值会被静默读成取值为 0 的那个状态；</li>
  *   <li><b>码值唯一</b>：同一枚举内不允许两个常量共用一个值；</li>
  *   <li><b>方向查询安全</b>：{@code getMsg}/{@code getRc} 传 null 必须返回空/ null，
  *       而不是 NPE —— 这些方法会被 "列可能为 NULL" 的查询路径调用。</li>

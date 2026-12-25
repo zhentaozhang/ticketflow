@@ -1,13 +1,13 @@
 --- checkNeedCaptcha.lua — 登录失败次数计数 + 验证码触发（原子操作）
---- KEYS[1]: 计数器 key (counter_count)
---- KEYS[2]: 时间戳 key (counter_timestamp)
---- KEYS[3]: 验证码标记 key (verify_captcha_id)
---- ARGV[1]: verify_captcha_threshold 触发阈值
---- ARGV[2]: current_time_millis 当前时间戳
---- ARGV[3]: verify_captcha_id_expire_time 验证码标记 TTL
---- ARGV[4]: always_verify_captcha 始终验证开关
+--- KEYS[1] : 计数器 key (counter_count)
+--- KEYS[2] : 时间戳 key (counter_timestamp)
+--- KEYS[3] : 验证码标记 key (verify_captcha_id)
+--- ARGV[1] : verify_captcha_threshold 触发阈值
+--- ARGV[2] : current_time_millis 当前时间戳
+--- ARGV[3] : verify_captcha_id_expire_time 验证码标记 TTL
+--- ARGV[4] : always_verify_captcha 始终验证开关
 ---
---- 返回值："true" = 需要验证码, "false" = 不需要
+--- 返回 : "true" = 需要验证码, "false" = 不需要
 ---
 --- 滑动窗口：1 秒内连续失败超过 threshold 次，设置 verify_captcha_id='yes'
 local counter_count_key = KEYS[1]

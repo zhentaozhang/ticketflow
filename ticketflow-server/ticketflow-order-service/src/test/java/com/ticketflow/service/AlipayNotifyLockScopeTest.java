@@ -42,8 +42,8 @@ import static org.mockito.Mockito.when;
 /**
  * 支付回调的锁边界：远程调用不得持有订单锁。
  * <p>
- * payCheck 早就改成"锁外查渠道"，但 alipayNotify 的 CANCEL 分支一直漏着——
- * 它在订单锁里直接调 refundClosedOrder，而后者会一路调到 pay-service 和渠道。
+ * alipayNotify 的 CANCEL 分支必须在锁外调 refundClosedOrder——
+ * 它内部会一路调到 pay-service 和渠道，不能放在订单锁里执行。
  * 渠道一慢，这笔订单的支付回调、取消、其它实例的状态推进全部排队等这把锁。
  * <p>
  * 这里不看源码字符串，而是用「退款发生时订单锁是否已被持有」直接断言顺序：

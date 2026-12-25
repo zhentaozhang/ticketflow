@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
  * 座位管理与选座查询。
  * <p>
  * 座位元数据（价格/排号/列号/类型）直接从 DB 读取；座位售卖状态以 Bitset 位图
- * （avail_bm / sold_bm）为权威，Hash 三区缓存已退役。
+ * （avail_bm / sold_bm）为权威。
  */
 @Slf4j
 @Service

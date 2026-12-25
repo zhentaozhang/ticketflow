@@ -46,11 +46,11 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 
 /**
  * 订单侧的节目缓存逆向收敛：支付/取消/丢弃订单时，把座位与余票在 Redis 三区（LOCK / NO_SOLD / SOLD）之间迁移，
- * DB 侧统一由订单 outbox 收敛；V1/V2 只在历史座位状态语义上保留差异。
+ * DB 侧统一由订单 outbox 收敛；V1/V2 只在座位状态语义上保留差异。
  * <p>
- * 从 {@link OrderService} 拆出：这族逻辑只依赖 Redis、节目服务与订单表的只读查询，
- * 与订单状态机（CAS、事务、回调）无关；混在一个 1500 行的类里时，
- * 「改退款」和「改座位回写」会互相挤占同一个改动面。
+ * 这族逻辑只依赖 Redis、节目服务与订单表的只读查询，
+ * 与订单状态机（CAS、事务、回调）无关；独立成类，避免
+ * 「改退款」和「改座位回写」互相挤占同一个改动面。
  * <p>
  * 依赖方向单向：本类不持有 {@link OrderService}，由 {@link OrderService} 调用。
  */
@@ -98,12 +98,12 @@ public class OrderProgramCacheReverseService {
      * data[2] = jsonArray                —— 调整余票数量（cancel 加回 / pay 扣减）
      * data[3] = seatIdAndTicketUserIdDomainList —— 购票人关联记录
      * V2 路径只负责 Lua 收敛 Redis；节目服务 DB 的收敛由订单事务里登记的 outbox 推动
-     * （{@link OrderProgramSyncService}），推不动就退避重试，不再"推一次失败只看日志"。
+     * （{@link OrderProgramSyncService}），推不动就退避重试，不能"推一次失败只看日志"。
      *
      * <p>
-     * 不再接收 {@code orderVersion}：这个方法只做 Redis 三区迁移和排级索引失效，
-     * DB 侧收敛统一交给 outbox（{@link OrderProgramSyncService}）。以前那个参数是
-     * "V1 走一次性延迟消息"时代的残留，V1/V2 合并后它已经没有任何分支作用。
+     * 方法只做 Redis 三区迁移和排级索引失效，不需要 {@code orderVersion}：
+     * DB 侧收敛统一交给 outbox（{@link OrderProgramSyncService}），
+     * V1/V2 在 Redis 收敛上没有分支差异。
      */
     public void syncProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
                                  OrderStatus orderStatus, Long identifierId, Long userId,

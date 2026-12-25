@@ -22,9 +22,8 @@
 /**
  * 账户中心 / 订单 / 个人信息共用的页面卡片外壳。
  *
- * 抽之前 accountSettings、orderManagement、personInfo 各写一份 `.page-card`，
- * 三份的标题字号一致但内边距已经从 20/24/28 漂开。现在只保留这一份，
- * 需要贴边的内容（如订单列表）用 flush 关掉 body 内边距。
+ * 账户中心、订单、个人信息共用这一份 `.page-card` 样式，不要再各写一套，
+ * 否则标题字号/内边距会各自漂移；需要贴边的内容（如订单列表）用 flush 关掉 body 内边距。
  */
 interface Props {
   title: string

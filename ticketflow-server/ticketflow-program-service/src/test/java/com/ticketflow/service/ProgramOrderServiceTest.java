@@ -311,8 +311,8 @@ class ProgramOrderServiceTest {
 
         /**
          * 缓存整段缺失（40039）不是业务失败：重建一次缓存后重试一次，正常拿到座位。
-         * 这一段对应 P1-38：以前 Lua 把「余票 hash 整段不在」当票档不存在(40010)、
-         * 把「座位三区整段不在」当座位不存在(40001)，缓存冷启动期间下单 100% 失败。
+         * Lua 会把「余票 hash 整段不在」当票档不存在(40010)、把「座位三区整段不在」当座位不存在(40001)，
+         * 所以整段缺失必须按缓存未就绪处理、重建后重试一次，否则缓存冷启动期间下单 100% 失败。
          */
         @Test
         void withSeatSelection_WhenCacheSegmentMissing_RebuildsAndRetries() {
@@ -410,7 +410,7 @@ class ProgramOrderServiceTest {
             ArgumentCaptor<List<String>> keysCaptor = ArgumentCaptor.forClass(List.class);
             ArgumentCaptor<String[]> dataCaptor = ArgumentCaptor.forClass(String[].class);
             verify(programCacheCreateOrderOperate).programCacheOperate(keysCaptor.capture(), dataCaptor.capture());
-            // 不选座已改为应用层匹配，Lua 只负责校验+锁定：keys 首位标识为 "1"
+            // 不选座时 Lua 负责校验 + 锁定（自动配座由 Lua 位图段扫描）：keys 首位标识为 "1"
             assertEquals("1", keysCaptor.getValue().get(0));
             // Lua 参数携带应用层匹配出的相邻座位（50,51），而非在 Redis 内全量匹配
             JSONArray seatDataArray = JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]));
@@ -886,8 +886,8 @@ class ProgramOrderServiceTest {
                     .getDeclaredMethod("rollbackProgramCache",
                             Long.class, Long.class, List.class, OrderStatus.class);
             method.setAccessible(true);
-            // NO_PAY 对应的"重新锁定"方向（NO_SOLD → LOCK）已随 Lua 遗留分支一起删除：
-            // 它绕过 owner 校验，且生产侧没有任何调用方。这里守住"不许再静默按 NO_PAY 执行"。
+            // NO_PAY 不允许"重新锁定"（NO_SOLD → LOCK）：该方向绕过 owner 校验，生产侧也没有调用方，
+            // 必须显式抛冲突，不能静默按 NO_PAY 执行。
             java.lang.reflect.InvocationTargetException ex =
                     assertThrows(java.lang.reflect.InvocationTargetException.class,
                             () -> method.invoke(compensationService, PROGRAM_ID, 1L, seats, OrderStatus.NO_PAY));

@@ -111,9 +111,9 @@ public class TicketService {
     public TicketVo verify(TicketVerifyDto ticketVerifyDto, String authenticatedOperator) {
         String decoded = decodeQrCode(ticketVerifyDto.getQrCode());
         // 票面格式固定为 base64url(keyId|ticketNo|orderNumber|signature)，只有 4 段。
-        // 曾经还接受 3 段（无 keyId、逐个试历史密钥）以兼容"更早发出的票"，
-        // 但本项目从未上线，出票唯一入口 buildQrCode 一直产的就是 4 段——
-        // 那段兼容分支没有对应的历史数据，只在悄悄放大验签可试的密钥数量。
+        // 不接受 3 段（无 keyId、逐个试历史密钥）的宽松格式：本项目从未上线，
+        // 出票唯一入口 buildQrCode 一直产的就是 4 段，也没有对应的历史票面，
+        // 宽松解析只会放大验签可试的密钥数量。
         String[] parts = decoded.split("\\|");
         if (parts.length != 4) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);

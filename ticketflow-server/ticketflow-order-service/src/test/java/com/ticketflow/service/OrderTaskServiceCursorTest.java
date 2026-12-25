@@ -23,8 +23,8 @@ import static org.mockito.Mockito.when;
 /**
  * 对账游标测试。
  * <p>
- * 修的是「批次游标恒为 0」：以前每轮都 selectNoHandleBatch(programId, 0L, 200)，
- * 只要前 200 行里有一条毒数据（票档被删、RPC 持续失败），该节目的对账就永久停摆，
+ * 批次游标必须跨轮持久化：不能每轮都 selectNoHandleBatch(programId, 0L, 200)，
+ * 否则只要前 200 行里有一条毒数据（票档被删、RPC 持续失败），该节目的对账就永久停摆，
  * 后面的行永远轮不到，PROGRAM_RECORD 会一直长。
  */
 @ExtendWith(MockitoExtension.class)

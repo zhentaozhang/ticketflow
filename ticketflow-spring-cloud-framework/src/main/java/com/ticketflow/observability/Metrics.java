@@ -271,14 +271,14 @@ public final class Metrics {
     /** 重复调用命中幂等（本地已是终态） */
     public static final String RESULT_IDEMPOTENT = "idempotent";
     /**
-     * 退款已受理但<b>渠道还没确认到账</b>（退款单状态 0/1/3），订单保持已取消等待对账重试。
+     * 退款已受理但<b>渠道还没确认到账</b>（退款单状态 4/1/3），订单保持已取消等待对账重试。
      * 这一类不能再靠「退款请求返回成功」推断成已退单——钱可能没到买家手上。
      */
     public static final String RESULT_UNCONFIRMED = "unconfirmed";
     /**
      * 退款单长期停在"受理待确认/处理中"，渠道始终不给结论：钱可能已经退出去了。
      * <p>
-     * 这是必须人工核对的信号，以前只在日志里出现一行 error。
+     * 这是必须人工核对的信号，不能只在日志里出现一行 error。
      */
     public static final String RESULT_STALE = "stale";
 
@@ -306,7 +306,7 @@ public final class Metrics {
      *   <li>{@link #RESULT_ACCEPTED}：本次首次受理，已落「受理待确认」退款单后调渠道；</li>
      *   <li>{@link #RESULT_SUCCESS}：渠道同步确认已退款（refund_status=2）；</li>
      *   <li>{@link #RESULT_PROCESSING}：渠道受理，退款处理中（refund_status=1），由确认任务跟进；</li>
-     *   <li>{@link #RESULT_UNKNOWN}：<b>钱可能已经退出去了但结果未知</b>（refund_status=0），必须靠确认任务查渠道；</li>
+     *   <li>{@link #RESULT_UNKNOWN}：<b>钱可能已经退出去了但结果未知</b>（refund_status=4），必须靠确认任务查渠道；</li>
      *   <li>{@link #RESULT_FAIL}：渠道明确失败/关闭（refund_status=3），可用同一幂等键重入；</li>
      *   <li>{@link #RESULT_IDEMPOTENT}：同一幂等键重试命中已有退款单。</li>
      * </ul>
@@ -456,7 +456,7 @@ public final class Metrics {
      * 为什么必须单独量它：锁内的远程调用（渠道查询、Feign 回写）不会报错、不会超时失败，
      * 只会让持锁时间从毫秒级涨到秒级，表现为「并发一高就大面积 tryLock 超时」——
      * 而超时指标只告诉你「锁抢不到」，不告诉你「锁被谁占了多久」。
-     * 没有这个分布，批次 2（锁内远程调用外移）的收益无法证明，也无法判断改完之后是否真的降下来了。
+     * 没有这个分布，锁内远程调用外移的收益无法证明，也无法判断持锁时间是否真的降下来了。
      * <p>
      * {@code scene} 取锁名的方法段（如 {@code payCheck} / {@code alipayNotify} / {@code confirm}），
      * 是有限枚举，不会造成时间线爆炸。
@@ -465,7 +465,7 @@ public final class Metrics {
     /** 指标标签名：锁场景（取锁名的方法段） */
     public static final String SCENE = "scene";
 
-    /* ==================== 订单列表分页深度（keyset 改造触发条件） ==================== */
+    /* ==================== 订单列表分页深度（keyset 分页触发条件） ==================== */
 
     /**
      * 订单列表查询的页码分桶计数，tags：{@link #PAGE_BUCKET}。
@@ -487,7 +487,7 @@ public final class Metrics {
     public static final String PAGE_BUCKET_4_5 = "4-5";
     /** 第 6~10 页 */
     public static final String PAGE_BUCKET_6_10 = "6-10";
-    /** 第 10 页以上：深分页，keyset 改造的真正目标 */
+    /** 第 10 页以上：深分页，keyset 分页的真正目标 */
     public static final String PAGE_BUCKET_DEEP = "10+";
 
     /* ==================== 节目维度 QPS（单 slot 容量决策依据） ==================== */
@@ -501,7 +501,7 @@ public final class Metrics {
      * 暴露成标签，其余全部归入 {@code other}。这样标签基数被硬性封在 N+1 个，
      * 又能回答「是不是某一个节目把单个分片打满了」这个问题。
      * <p>
-     * 它对应的决策：单 slot 分桶 / 本地库存段改造是否值得做。
+     * 它对应的决策：单 slot 分桶 / 本地库存段拆分是否值得做。
      */
     public static final String PROGRAM_SLOT_QPS = "ticketflow_program_slot_qps";
     /** 指标标签名：节目 id（top-N，其余为 other） */

@@ -14,15 +14,14 @@ const GUEST_ONLY_PATHS: string[] = ['/login', '/register']
 /**
  * 全局前置守卫 —— 全项目唯一的鉴权入口
  *
- * 历史问题：`router/index.ts` 里曾有第二套 beforeEach，与本文件逻辑不一致
- * （一处按 whiteList 放行、另一处按 meta.requiresAuth 拦截，/register 在两处的
- * 处理相反），一次导航会串联执行两条守卫，既重复判断也给出矛盾的跳转结果。
- * 现在只保留这一处，鉴权规则唯一的表达方式是路由 meta.requiresAuth。
+ * 鉴权规则唯一的表达方式是路由 meta.requiresAuth；不要新增第二套 beforeEach，
+ * 两处规则会互相矛盾（如 /register 放行与拦截相反），一次导航串联两条守卫
+ * 既重复判断也给出矛盾的跳转结果。
  */
 router.beforeEach((to: RouteLocationNormalized, _from: RouteLocationNormalized, next: NavigationGuardNext) => {
   NProgress.start()
 
-  // 直接读 store，不再读 Cookie：Cookie 是会话级的，关掉浏览器就失效，
+  // 鉴权只读 store，不读 Cookie：Cookie 是会话级的，关掉浏览器就失效，
   // 而 store 持久化在 localStorage 里，两者生命周期不一致会出现「半登录」。
   const authStore = useAuthStore()
   const hasToken = !!authStore.token

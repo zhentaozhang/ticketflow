@@ -98,8 +98,8 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
         String secondKey = secondKey(value);
         // 只写 token：本接口的入参就是前端 VerifySlide.vue 发的 {captchaType, pointJson, token}，
         // 里面没有 captchaId，硬拼前缀只会得到一段永远为假的绑定（见寄存器注释）。
-        // 真正的「凭据不绑主体」问题在此刻画不了 —— 需要服务端在 check 阶段自行签发一次性凭据 id，
-        // 而不是借用前端字段，这条留待单独改造。
+        // 「凭据不绑主体」问题在当前入参下无法解决 —— 需要服务端在 check 阶段自行签发一次性凭据 id，
+        // 而不是借用前端字段。
         cacheService.set(secondKey, captchaVO.getToken(), EXPIRE_SIN_THREE);
         captchaVO.setResult(true);
         captchaVO.setCaptchaVerification(value);

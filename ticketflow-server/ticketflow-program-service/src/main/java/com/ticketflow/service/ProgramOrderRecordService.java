@@ -95,8 +95,8 @@ public class ProgramOrderRecordService {
     /**
      * 停机收尾：把队列里剩下的记录全部刷下去。
      * <p>
-     * 以前这里只调一次 {@code flush()}（一批 50 条），队列上限 10000 ——
-     * 停机时剩下的记录直接丢，而这批记录正是"这单需要被对账"的触发源。
+     * 停机时必须循环刷到队列清空：只调一次 {@code flush()}（一批 50 条）而队列上限 10000 时，
+     * 剩下的记录会被直接丢弃，而这批记录正是"这单需要被对账"的触发源。
      * <p>
      * <b>刻意不 shutdown 执行池</b>：{@code PROGRAM_RECORD_TASK_EXECUTOR} 是 static final，
      * 关掉之后同一 JVM 里任何新上下文（测试刷新、热重启）的 {@code submit()} 都会抛

@@ -22,9 +22,8 @@
 /**
  * 登录 / 注册共用的整页外壳：左侧品牌面板 + 右侧表单面板 + 表单通用排版。
  *
- * 抽之前两个页面各写一份 `.login-page/.register-page`、卡片、面板、标题、
- * 提交按钮、页脚链接和 991px 断点（约 200 行近似重复的 SCSS）。
- * 现在差异只剩「标题、卖点、表单内容」，由 props 与默认插槽提供。
+ * 卡片、面板、标题、提交按钮、页脚链接和 991px 断点样式都收在这里，
+ * 页面差异只有「标题、卖点、表单内容」，由 props 与默认插槽提供。
  */
 import { ArrowLeft } from '@element-plus/icons-vue'
 import AuthShowcase, { type ShowcaseFeature } from '@/components/auth-showcase/index.vue'

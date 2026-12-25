@@ -39,7 +39,7 @@ public class DiscardOrder {
      * 只有积压**条数**看不出危险——积压 1 条但等了 3 天，比积压 50 条刚入队严重得多，
      * 因为前者说明这条永远处理不掉。
      * <p>
-     * 用 {@code Long} 而非 {@code long}：兼容历史上没有该字段的 JSON（旧记录反序列化后为 null，
+     * 用 {@code Long} 而非 {@code long}：兼容缺少该字段的旧记录 JSON（反序列化后为 null，
      * 采样时按"取不到"处理，不写假的 0）。
      */
     private Long createdAt;

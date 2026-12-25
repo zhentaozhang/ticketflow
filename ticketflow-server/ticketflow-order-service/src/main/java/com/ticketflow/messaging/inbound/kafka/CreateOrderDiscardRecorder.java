@@ -69,8 +69,8 @@ public class CreateOrderDiscardRecorder implements ConsumerRecordRecoverer {
                     orderCreateMq.getOrderNumber(), e);
         }
         if (redisWritten) {
-            // Redis 已留痕：DLQ 只是副本，异步发。以前在这里 get(3s) 同步等待，
-            // 批量丢弃时每条消息都要阻塞消费线程最多 3 秒，48 个并发消费线程会被全部拖住，
+            // Redis 已留痕：DLQ 只是副本，异步发，不能在这里同步等待——
+            // 批量丢弃时每条消息阻塞消费线程，48 个并发消费线程会被全部拖住，
             // 反而让积压进一步恶化。发失败只记指标，不改变"已留痕"这个事实。
             sendDlqAsync(orderCreateMq, discardOrder);
             kafkaWritten = true;

@@ -244,7 +244,7 @@ public class OrderRefundApplyService {
      *   <li>需要落状态时才进锁，锁内只做 {@code settlePaidRefund} / {@code revertOrderToPay} /
      *       {@code markApply*}，并在锁内重读确认状态没被别人改掉。</li>
      * </ol>
-     * 以前整段包在订单锁里，渠道一慢就把支付回调、取消、其它实例的确认全部堵住——
+     * 渠道查询和退款驱动必须在订单锁外：锁内渠道一慢就会堵住支付回调、取消、其它实例的确认——
      * 而确认任务本身是每分钟批量跑的，一次抖动就能让锁排队排满。
      */
     public RefundApplyVo confirm(Long orderNumber, Long applyNo) {
@@ -274,8 +274,8 @@ public class OrderRefundApplyService {
         int refundStatus = queryRefundStatus(order, apply);
         if (refundStatus == -1) {
             // 渠道侧查不到退款单（上次发起没落库/没发出去）：允许重新驱动，但必须限速。
-            // 以前这里每 2 分钟就重驱一次渠道，安全性完全依赖 pay 侧 outRefundNo 幂等——
-            // 本地既没有计数也没有退避，渠道被打的频率不受控。
+            // 安全性不能只依赖 pay 侧 outRefundNo 幂等——
+            // 本地没有计数和退避时，渠道被打的频率不受控。
             idempotentExecutor.runOnce("refund-apply-drive", String.valueOf(applyNo), DRIVE_MIN_INTERVAL_SECONDS,
                     () -> driveRefund(apply, order));
             pushNextConfirmTime(apply);
@@ -283,7 +283,7 @@ public class OrderRefundApplyService {
         }
         if (refundStatus != 2 && refundStatus != 3) {
             // 处理中 / 查询未知：状态不动，把下次确认时间往后推，避免它占住本批名额。
-            // （以前靠刷新 edit_time 轮转，既多写一次分片表，也让调度顺序被业务更新扰动。）
+            // （不刷新 edit_time 轮转：那会多写一次分片表，也让调度顺序被业务更新扰动。）
             pushNextConfirmTime(apply);
             return toVo(reload(orderNumber, applyNo));
         }
@@ -457,16 +457,16 @@ public class OrderRefundApplyService {
     /**
      * 本轮没有结论：把这条的下次确认时间往后推，不动业务状态。
      * <p>
-     * 以前是"刷新 edit_time 把这条挪到队尾"，靠 {@code order by edit_time asc} 实现轮转。
-     * 那种做法有两个问题：一是每确认一次就要写一次这张分片表；二是它把"调度游标"
-     * 和"最后修改时间"混在同一个字段上，任何业务更新都会意外改变调度顺序。
-     * 现在改成显式游标 {@code next_confirm_time}：只推这一列，语义单一，
-     * 且 {@code (apply_status, next_confirm_time)} 上有索引，取批不再依赖全表排序。
+     * 调度用显式游标 {@code next_confirm_time}，不能用 {@code order by edit_time asc} 轮转：
+     * 刷新 edit_time 每确认一次就要写一次这张分片表，还把"调度游标"和"最后修改时间"
+     * 混在同一个字段上，任何业务更新都会意外改变调度顺序。
+     * 显式游标只推这一列，语义单一，且 {@code (apply_status, next_confirm_time)} 上有索引，
+     * 取批不再依赖全表排序。
      */
     /**
      * 确认过程抛出异常时的退避（供定时任务在 catch 里调用）。
      * <p>
-     * 以前任务里 catch 只 log，{@code next_confirm_time} 不推进——这条申请会在下一轮
+     * 任务 catch 里若不推进 {@code next_confirm_time}，这条申请会在下一轮
      * 被**立刻**重新取到，持续占掉本批名额之一。如果它是"数据本身有问题"导致的永久失败，
      * 它会长期霸占一个位置，而后面真正能推进的申请排队等。
      * <p>

@@ -133,7 +133,7 @@ public final class TraceContextUtil {
     /**
      * 解包消息。具备向下兼容嗅探能力：
      * - 若消息符合 TraceMessageEnvelope 格式，则返回 headers 与解析后的 payload；
-     * - 若消息为未打包的历史裸数据，则将 headers 置为空 Map，payload 原样返回。
+     * - 若消息为未打包的旧格式裸数据，则将 headers 置为空 Map，payload 原样返回。
      *
      * @param rawMessage 接收到的原始字符串
      * @return 解包结果
@@ -161,7 +161,7 @@ public final class TraceContextUtil {
 
     /**
      * 在当前工作线程绑定链路与上下文作用域。
-     * 支持 try-with-resources 语法，在 close() 时还原线程历史上下文。
+     * 支持 try-with-resources 语法，在 close() 时还原线程原有上下文。
      *
      * @param headers 消息携带的链路与业务元数据
      * @return AutoCloseable 上下文句柄

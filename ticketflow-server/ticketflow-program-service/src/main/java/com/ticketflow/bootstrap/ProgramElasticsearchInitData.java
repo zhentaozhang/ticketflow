@@ -81,7 +81,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
      */
     public void initElasticsearchData() {
         String indexName = SpringUtil.getPrefixDistinctionName() + "-" + ProgramDocumentParamName.INDEX_NAME;
-        // 索引已存在说明之前已全量同步过；节目数据是静态种子，启动不再重复 upsert 全量文档。
+        // 索引已存在说明已完成全量同步；节目数据是静态种子，启动不重复 upsert 全量文档。
         if (businessEsHandle.checkIndex(indexName)) {
             log.info("ES 索引 {} 已存在，跳过启动全量同步", indexName);
             return;

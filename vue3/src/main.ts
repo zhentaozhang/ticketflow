@@ -14,11 +14,11 @@ import './permission'
 // unplugin-vue-components 已经在按需解析模板里的 el-* 组件，全量注册反而把
 // 按需结果完全覆盖掉。
 //
-// 现在：
+// 约定：
 // - 模板中的组件由 Components({resolvers:[ElementPlusResolver()]}) 按需解析
 // - 编程式 API（ElMessage/ElMessageBox）用的是显式 import，不走 AutoImport，
 //   所以它们的样式需要在这里显式引入
-// - 图标改为各文件显式 import（已逐个核对），不再全局注册
+// - 图标由各文件显式 import，不全局注册
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 

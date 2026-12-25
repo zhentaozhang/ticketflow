@@ -794,7 +794,7 @@ public class ProgramService {
      */
     public void preloadUserData(Long programId) {
         ProgramVo programVo = getLocalOnly(programId);
-        // 登录态检查整个方法只做一次：原来两个预热各查一次 USER_LOGIN，
+        // 登录态检查整个方法只做一次：避免两个预热各查一次 USER_LOGIN，
         // 详情页/下单入口每请求多出 2 次同步 RTT，而两次读的是同一个 key。
         boolean userLogin = isLoginUserPresent();
         preloadTicketUserList(programVo == null ? BusinessStatus.NO.getCode() : programVo.getHighHeat(),
