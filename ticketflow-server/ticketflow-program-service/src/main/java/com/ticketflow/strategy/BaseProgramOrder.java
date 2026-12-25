@@ -55,8 +55,8 @@ public class BaseProgramOrder {
      * 可以让每个请求直接挑到不同座位；一旦关锁，所有并发请求会反复撞同一批座位，
      * 有界重试（{@code autoMatchRetryTimes}）几轮耗尽后大量请求会误报"无座"。
      */
-    @Value("${ticketflow.order.local-lock.auto-match-enabled:true}")
-    private boolean autoMatchLockEnabled = true;
+    @Value("${ticketflow.order.local-lock.auto-match-enabled:false}")
+    private boolean autoMatchLockEnabled = false;
 
     /**
      * 通用本地锁模板：

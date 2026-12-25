@@ -87,6 +87,16 @@ class ProgramOrderFlowIT extends ProgramOrderITBase {
         assertNull(stringRedisTemplate.opsForHash().get(noSoldKey.getRelKey(), "1"));
         assertNotNull(stringRedisTemplate.opsForHash().get(lockKey.getRelKey(), "1"));
 
+        // 位图为权威座位状态：denseIdx 0/1 的 avail bit 清零，票档 owner 归属写入订单号
+        String availBmKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, PROGRAM_ID, NORMAL_TICKET_CATEGORY_ID).getRelKey();
+        String ownerCatKey = RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY, PROGRAM_ID, NORMAL_TICKET_CATEGORY_ID).getRelKey();
+        assertEquals(Boolean.FALSE, stringRedisTemplate.opsForValue().getBit(availBmKey, 0));
+        assertEquals(Boolean.FALSE, stringRedisTemplate.opsForValue().getBit(availBmKey, 1));
+        assertEquals(orderNumber, stringRedisTemplate.opsForHash().get(ownerCatKey, "0"));
+        assertEquals(orderNumber, stringRedisTemplate.opsForHash().get(ownerCatKey, "1"));
+
         // Kafka 建单消息（createOrderByMq 同步等待发送成功，方法返回时消息已在 broker）
         List<String> messages = consumeMessages(Duration.ofSeconds(10));
         assertEquals(1, messages.size());

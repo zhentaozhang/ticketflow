@@ -65,6 +65,12 @@ local current_purchase_count = ARGV[5] and tonumber(ARGV[5]) or 0
 local order_number = ARGV[8]
 local seat_version_key = ARGV[9]
 local record_user_id = ARGV[10]
+-- 位图主链路（权威座位状态）：avail_bm / sold_bm / 票档 owner 归属 key 模板
+local avail_bm_template = ARGV[11]
+local sold_bm_template = ARGV[12]
+local owner_cat_template = ARGV[13]
+local bitset_enabled = avail_bm_template ~= nil and avail_bm_template ~= ''
+	and sold_bm_template ~= nil and sold_bm_template ~= '' and avail_bm_template ~= 'null' 
 
 if not order_number or order_number == '' or order_number == 'null' then
 	return string.format('{"%s": %d}', 'code', 400703)
@@ -233,16 +239,40 @@ if (type == 1) then
 			local seat_dto_price = seat_dto.price
 
 			local seat_key = tostring(id)
+			local dense_idx = seat_dto.denseIdx and tonumber(seat_dto.denseIdx) or nil
+			local seat_avail_bm_key = nil
+			local seat_sold_bm_key = nil
+			local seat_owner_cat_key = nil
+			if bitset_enabled and dense_idx then
+				seat_avail_bm_key = string.format(avail_bm_template, program_id, seat_dto.ticketCategoryId)
+				seat_sold_bm_key = string.format(sold_bm_template, program_id, seat_dto.ticketCategoryId)
+				if owner_cat_template and owner_cat_template ~= '' and owner_cat_template ~= 'null' then
+					seat_owner_cat_key = string.format(owner_cat_template, program_id, seat_dto.ticketCategoryId)
+				end
+			end
 			if seen_seat_ids[seat_key] then
 				return string.format('{"%s": %d}', 'code', 300308)
 			end
 			seen_seat_ids[seat_key] = true
 
-			-- 从 Redis 获取当前座位。
-			local seat_vo_str =
-				redis.call('hget',
-					seat_no_sold_hash_key,
-					tostring(id))
+			-- 位图为权威座位状态：位图 key 存在时按位校验（可售=1；不可售再分辨已售/已锁）。
+			local seat_vo_str = nil
+			if seat_avail_bm_key then
+				local avail_exists = redis.call('exists', seat_avail_bm_key)
+				local sold_exists = redis.call('exists', seat_sold_bm_key)
+				if avail_exists == 1 or sold_exists == 1 then
+					if redis.call('getbit', seat_avail_bm_key, dense_idx) == 0 then
+						if redis.call('getbit', seat_sold_bm_key, dense_idx) == 1 then
+							return string.format('{"%s": %d}', 'code', 300302)
+						end
+						return string.format('{"%s": %d}', 'code', 300301)
+					end
+					seat_vo_str = redis.call('hget', seat_no_sold_hash_key, tostring(id))
+				end
+			end
+			if not seat_vo_str then
+				seat_vo_str = redis.call('hget', seat_no_sold_hash_key, tostring(id))
+			end
 
 			-- 座位不在“未售”集合里。
 			-- 注意：座位一旦被锁就会从未售集合里删掉，所以并发抢同一个座位时，
@@ -285,6 +315,11 @@ if (type == 1) then
 			no_sold_hash_by_category[tostring(seat_dto.ticketCategoryId)] = seat_no_sold_hash_key
 			lock_hash_by_category[tostring(seat_dto.ticketCategoryId)] = seat_lock_hash_key
 
+			-- 记下位图元数据，供提交阶段原子置位。
+			seat_vo._denseIdx = dense_idx
+			seat_vo._availBmKey = seat_avail_bm_key
+			seat_vo._soldBmKey = seat_sold_bm_key
+			seat_vo._ownerCatKey = seat_owner_cat_key
 			-- 校验通过，加入最终购买座位列表。
 			table.insert(purchase_seat_list, seat_vo)
 
@@ -396,7 +431,21 @@ if (per_account_limit > 0 and account_order_count_key and account_order_count_ke
 	end
 end
 
--- 第五阶段：将座位从“未售”迁移到“锁定”。
+-- 第五阶段（位图权威）：对每个座位原子置 avail=0 并写票档 owner（denseIdx -> orderNumber）。
+for index, seat in ipairs(purchase_seat_list) do
+	if seat._availBmKey and seat._denseIdx then
+		redis.call('setbit', seat._availBmKey, seat._denseIdx, 0)
+		if seat._ownerCatKey then
+			redis.call('hset', seat._ownerCatKey, tostring(seat._denseIdx), order_number)
+		end
+	end
+	seat._denseIdx = nil
+	seat._availBmKey = nil
+	seat._soldBmKey = nil
+	seat._ownerCatKey = nil
+end
+
+-- 第五阶段（Hash 双写读模型）：将座位从“未售”迁移到“锁定”。
 -- 先删除未售状态，再写入锁定状态，避免同一座位同时存在于两个集合。
 for ticket_category_id, seat_id_array in pairs(seat_id_list) do
 	redis.call(

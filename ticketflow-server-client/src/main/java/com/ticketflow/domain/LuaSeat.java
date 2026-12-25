@@ -20,4 +20,5 @@ public class LuaSeat {
     private String seatTypeName;
     private BigDecimal price;
     private Integer sellStatus;
+    private Integer denseIdx;
 }

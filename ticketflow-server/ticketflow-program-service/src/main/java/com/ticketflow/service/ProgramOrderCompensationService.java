@@ -54,6 +54,8 @@ public class ProgramOrderCompensationService {
     private static final long PROGRAM_RECORD_RETAIN_SECONDS = 604800L;
 
     private final ProgramCacheRollbackOperate programCacheRollbackOperate;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SeatBitsetSyncService seatBitsetSyncService;
     private final RedisCache redisCache;
     private final ProgramShowTimeService programShowTimeService;
     private final MeterRegistry meterRegistry;
@@ -244,6 +246,16 @@ public class ProgramOrderCompensationService {
         if (migrated < 0) {
             throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY.getCode(),
                     "座位回滚脚本未执行（脚本缺失或返回异常），保留待对账");
+        }
+        if (migrated > 0 && seatBitsetSyncService != null) {
+            for (Map.Entry<Long, List<SeatVo>> entry : seatVoMap.entrySet()) {
+                try {
+                    seatBitsetSyncService.syncBySeatIds(programId, entry.getKey(),
+                            entry.getValue().stream().map(SeatVo::getId).toList(), 1, orderNumber);
+                } catch (Exception e) {
+                    log.warn("回滚同步座位位图失败 programId : {} categoryId : {}", programId, entry.getKey(), e);
+                }
+            }
         }
         if (migrated == 0) {
             // 一个座位都没迁移：座位已不属于本单（owner 被覆盖/已释放），或缓存整段缺失。

@@ -20,6 +20,8 @@ import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.cache.LocalCacheSeatTopology;
+import com.ticketflow.seat.SeatLayoutTopology;
 import com.ticketflow.toolkit.UidGenerator;
 import com.ticketflow.util.CacheTtlUtil;
 import com.ticketflow.vo.ProgramVo;
@@ -33,6 +35,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +71,8 @@ public class ProgramOrderCacheService {
     private final AutoMatchSeatService autoMatchSeatService;
     private final ServiceLockTool serviceLockTool;
     private final SeatBitsetSyncService seatBitsetSyncService;
+    private final SeatBitsetService seatBitsetService;
+    private final LocalCacheSeatTopology localCacheSeatTopology;
 
     @Value("${ticketflow.order.auto-match-retry-times:" + DEFAULT_AUTO_MATCH_RETRY_TIMES + "}")
     private int autoMatchRetryTimes = DEFAULT_AUTO_MATCH_RETRY_TIMES;
@@ -176,8 +181,23 @@ public class ProgramOrderCacheService {
         // [1] 座位模式（恒为 1）、[2] 未售座位哈希、[3] 锁定座位哈希、[4] 节目 id、[5] 流水哈希、
         // [6] 流水标识（类型_identifierId_userId）、[7] 流水类型、[8] 限购 key、[9] 锁座归属哈希模板。
         // 这是纯位置协议，顺序漂移会让扣减静默作用到别的 key 上，改动时必须两边同步。
+        Map<Long, Map<Long, Integer>> denseIdxByCategory = new HashMap<>();
+        for (TicketCategoryVo ticketCategory : ticketCategories) {
+            Long categoryId = ticketCategory.getId();
+            try {
+                seatBitsetService.getBitmap(programId, categoryId);
+                SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, categoryId);
+                Map<Long, Integer> idxMap = new HashMap<>();
+                for (int i = 0; i < topology.size(); i++) {
+                    idxMap.put(topology.getSeatId(i), i);
+                }
+                denseIdxByCategory.put(categoryId, idxMap);
+            } catch (Exception e) {
+                log.warn("初始化座位位图失败 programId : {} categoryId : {}", programId, categoryId, e);
+            }
+        }
         List<String> keys = new ArrayList<>();
-        String[] data = new String[10];
+        String[] data = new String[14];
         JSONArray remainNumberData = new JSONArray();
         JSONArray addSeatData = new JSONArray();
         if (CollectionUtil.isNotEmpty(seatDtoList)) {
@@ -212,8 +232,9 @@ public class ProgramOrderCacheService {
                 seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
                         RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
                         programId, ticketCategoryId).getRelKey());
+                Map<Long, Integer> denseMap = denseIdxByCategory.getOrDefault(ticketCategoryId, Map.of());
                 seatData.put("seatDataList", JSON.toJSONString(entry.getValue().stream()
-                        .map(this::toLuaSeat)
+                        .map(seat -> attachDenseIdx(toLuaSeat(seat), denseMap))
                         .toList()));
                 addSeatData.add(seatData);
             }
@@ -259,6 +280,11 @@ public class ProgramOrderCacheService {
         data[8] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
         // 用户 id 写进流水：孤儿锁座回收需要它走 user_id 索引点查订单，避免广播 16 张表。
         data[9] = String.valueOf(dto.getUserId());
+        // 位图主链路参数：可售位图 / 已售位图 / 票档锁定归属 key 模板（%s 为 programId / ticketCategoryId）
+        data[10] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP);
+        data[11] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP);
+        data[12] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY);
+        data[13] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
 
         ProgramCacheCreateOrderData result;
         if (CollectionUtil.isNotEmpty(seatDtoList)) {
@@ -336,10 +362,12 @@ public class ProgramOrderCacheService {
                         throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
                     }
                     List<LuaSeat> matchedSeatList = new ArrayList<>(matchedSeats.size());
+                    Map<Long, Integer> denseMap = denseIdxByCategory.getOrDefault(ticketCategoryId, Map.of());
                     for (int i = 0; i < matchedSeats.size(); i++) {
                         SeatVo seatVo = matchedSeats.get(i);
                         LuaSeat luaSeat = toLuaSeat(seatVo);
                         luaSeat.setTicketUserId(String.valueOf(ticketUserIdList.get(i)));
+                        attachDenseIdx(luaSeat, denseMap);
                         matchedSeatList.add(luaSeat);
                     }
                     seatData.put("seatDataList", JSON.toJSONString(matchedSeatList));
@@ -497,5 +525,17 @@ public class ProgramOrderCacheService {
                 log.warn("同步锁座位图失败 programId : {} categoryId : {}", programId, categoryId, e);
             }
         });
+    }
+
+    private LuaSeat attachDenseIdx(LuaSeat seat, Map<Long, Integer> denseMap) {
+        if (seat == null || seat.getId() == null) {
+            return seat;
+        }
+        try {
+            seat.setDenseIdx(denseMap.get(Long.valueOf(seat.getId())));
+        } catch (NumberFormatException ignored) {
+            seat.setDenseIdx(null);
+        }
+        return seat;
     }
 }

@@ -69,6 +69,12 @@ class ProgramLuaScriptIT {
     private String versionKey;
     private String versionKeyTemplate;
     private String programVersionKey;
+    private String availBmKey;
+    private String soldBmKey;
+    private String ownerCatKey;
+    private String availBmTemplate;
+    private String soldBmTemplate;
+    private String ownerCatTemplate;
 
     @BeforeAll
     static void setUp() {
@@ -108,6 +114,12 @@ class ProgramLuaScriptIT {
         versionKeyTemplate = PREFIX + "version:%s:%s";
         versionKey = PREFIX + "version:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
         programVersionKey = PREFIX + "version:" + PROGRAM_ID + ":all";
+        availBmKey = PREFIX + "avail_bm:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        soldBmKey = PREFIX + "sold_bm:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        ownerCatKey = PREFIX + "owner_cat:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        availBmTemplate = PREFIX + "avail_bm:%s:%s";
+        soldBmTemplate = PREFIX + "sold_bm:%s:%s";
+        ownerCatTemplate = PREFIX + "owner_cat:%s:%s";
 
         redis.getConnectionFactory().getConnection().serverCommands().flushAll();
 
@@ -116,6 +128,9 @@ class ProgramLuaScriptIT {
         redis.opsForHash().put(noSoldKey, "1", seatJson(1L, 1, 1, 199, 1));
         redis.opsForHash().put(noSoldKey, "2", seatJson(2L, 1, 2, 199, 1));
         redis.opsForValue().set(accountCountKey, "0");
+        // 位图为权威座位状态：两个座位 denseIdx 0/1 均可售
+        redis.opsForValue().setBit(availBmKey, 0, true);
+        redis.opsForValue().setBit(availBmKey, 1, true);
     }
 
     // ==================== programDataCreateOrderResolution.lua ====================
@@ -138,6 +153,11 @@ class ProgramLuaScriptIT {
                 (String) redis.opsForHash().get(lockKey, "1"));
         assertEquals(2, locked.getIntValue("sellStatus"), "锁定区座位状态必须是 2(LOCK)");
         assertEquals("1", locked.getString("id"), "座位 id 必须保持字符串，不能被 cjson 退化成 number");
+        // 位图权威状态：avail bit 0/1 清零、owner 归属写入 denseIdx
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 0));
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 1));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "0"));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "1"));
         // owner 与流水
         assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerKey, "1"));
         assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerKey, "2"));
@@ -172,6 +192,7 @@ class ProgramLuaScriptIT {
     void seatAlreadyLocked() {
         redis.opsForHash().delete(noSoldKey, "1");
         redis.opsForHash().put(lockKey, "1", seatJson(1L, 1, 1, 199, 2));
+        redis.opsForValue().setBit(availBmKey, 0, false);
 
         String result = createOrder(new long[]{1L}, 1, 5, "199");
 
@@ -185,6 +206,8 @@ class ProgramLuaScriptIT {
     void seatAlreadySold() {
         redis.opsForHash().delete(noSoldKey, "1");
         redis.opsForHash().put(soldKey, "1", seatJson(1L, 1, 1, 199, 3));
+        redis.opsForValue().setBit(availBmKey, 0, false);
+        redis.opsForValue().setBit(soldBmKey, 0, true);
 
         assertEquals(BaseCode.SEAT_SOLD.getCode(), code(createOrder(new long[]{1L}, 1, 5, "199")));
     }
@@ -465,7 +488,7 @@ class ProgramLuaScriptIT {
 
     private String[] baseArgs(JSONArray ticketCountList, JSONArray seatPayload,
                               int currentPurchaseCount, int perAccountLimit) {
-        String[] args = new String[9];
+        String[] args = new String[13];
         args[0] = ticketCountList.toJSONString();
         args[1] = seatPayload.toJSONString();
         args[2] = JSON.toJSONString(List.of("5001"));
@@ -475,6 +498,10 @@ class ProgramLuaScriptIT {
         args[6] = "604800";
         args[7] = ORDER_NUMBER;
         args[8] = versionKeyTemplate;
+        args[9] = "5001";
+        args[10] = availBmTemplate;
+        args[11] = soldBmTemplate;
+        args[12] = ownerCatTemplate;
         return args;
     }
 
@@ -496,6 +523,7 @@ class ProgramLuaScriptIT {
         for (long seatId : seatIds) {
             JSONObject seat = new JSONObject();
             seat.put("id", String.valueOf(seatId));
+            seat.put("denseIdx", seatId - 1);
             seat.put("ticketCategoryId", TICKET_CATEGORY_ID);
             seat.put("ticketUserId", "5001");
             seat.put("price", new java.math.BigDecimal(price));
