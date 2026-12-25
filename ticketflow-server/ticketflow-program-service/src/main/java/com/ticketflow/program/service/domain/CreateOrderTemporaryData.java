@@ -1,6 +1,6 @@
 package com.ticketflow.program.service.domain;
 
-import com.ticketflow.contract.domain.PurchaseSeat;
+import com.ticketflow.program.domain.PurchaseSeat;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 

@@ -5,7 +5,7 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.security.AdmissionPassSigner;
-import com.ticketflow.contract.vo.WaitingRoomVo;
+import com.ticketflow.program.vo.WaitingRoomVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

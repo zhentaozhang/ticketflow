@@ -4,7 +4,7 @@ import com.ticketflow.core.SpringUtil;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import com.ticketflow.program.entity.TicketCategoryAggregate;
 import com.ticketflow.program.service.ProgramService;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.core.RedisKeyManage;

@@ -2,12 +2,12 @@ package com.ticketflow.program.controller;
 
 import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
-import com.ticketflow.contract.dto.ProgramGetDto;
-import com.ticketflow.contract.dto.SeatListDto;
+import com.ticketflow.program.dto.ProgramGetDto;
+import com.ticketflow.program.dto.SeatListDto;
 import com.ticketflow.program.service.ProgramService;
 import com.ticketflow.program.service.SeatService;
-import com.ticketflow.contract.vo.ProgramVo;
-import com.ticketflow.contract.vo.SeatRelateInfoVo;
+import com.ticketflow.program.vo.ProgramVo;
+import com.ticketflow.program.vo.SeatRelateInfoVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

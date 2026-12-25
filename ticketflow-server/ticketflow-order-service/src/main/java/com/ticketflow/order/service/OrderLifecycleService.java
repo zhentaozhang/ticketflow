@@ -6,7 +6,7 @@ import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
-import com.ticketflow.contract.dto.OrderCancelDto;
+import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.entity.OrderTicketUser;
 import com.ticketflow.order.entity.OrderTicketUserRecord;

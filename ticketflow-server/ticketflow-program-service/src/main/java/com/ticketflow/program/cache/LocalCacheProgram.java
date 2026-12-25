@@ -1,7 +1,7 @@
 package com.ticketflow.program.cache;
 
 import com.ticketflow.util.DateUtils;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

@@ -1,6 +1,6 @@
 package com.ticketflow.program.cache;
 
-import com.ticketflow.contract.domain.PurchaseSeat;
+import com.ticketflow.program.domain.PurchaseSeat;
 import lombok.Data;
 
 import java.util.List;

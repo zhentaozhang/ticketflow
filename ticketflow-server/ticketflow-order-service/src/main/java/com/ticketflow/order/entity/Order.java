@@ -54,7 +54,7 @@ public class Order extends BaseTableData implements Serializable {
     private Integer orderStatus;
 
     /**
-     * 支付对账状态（取值见 {@link com.ticketflow.enums.ReconciliationStatus}）。
+     * 支付对账状态（取值见 {@link com.ticketflow.order.service.enums.ReconciliationStatus}）。
      * <p>
      * 和 {@link #reconciliationStatus} 分开：那个是“Redis 流水 ↔ DB 订单”的库存对账状态，
      * 这里是“渠道账单 ↔ DB 订单”的支付对账状态。两个流程关注的不是同一件事，
@@ -62,7 +62,7 @@ public class Order extends BaseTableData implements Serializable {
      */
     private Integer payReconciliationStatus;
     
-    /** 对账状态，取值见 {@link com.ticketflow.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题 */
+    /** 对账状态，取值见 {@link com.ticketflow.order.service.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题 */
     private Integer reconciliationStatus;
     
     /**

@@ -89,7 +89,7 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
 
 
     /**
-     * 对账状态，取值见 {@link com.ticketflow.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题
+     * 对账状态，取值见 {@link com.ticketflow.order.service.enums.ReconciliationStatus}：1未对账 2无问题 3已处理 4有问题
      */
     private Integer reconciliationStatus;
     

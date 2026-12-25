@@ -1,7 +1,7 @@
 package com.ticketflow.program.strategy.impl;
 
 import com.ticketflow.core.RepeatExecuteLimitConstants;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.composite.CompositeContainer;

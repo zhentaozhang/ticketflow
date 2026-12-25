@@ -2,8 +2,8 @@ package com.ticketflow.user.controller;
 
 import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
-import com.ticketflow.contract.dto.TicketUserDto;
-import com.ticketflow.contract.dto.TicketUserIdDto;
+import com.ticketflow.user.dto.TicketUserDto;
+import com.ticketflow.user.dto.TicketUserIdDto;
 import com.ticketflow.contract.dto.TicketUserListDto;
 import com.ticketflow.user.service.TicketUserService;
 import com.ticketflow.contract.vo.TicketUserVo;

@@ -1,7 +1,7 @@
 package com.ticketflow.program.controller;
 
 import com.ticketflow.constant.Constant;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.strategy.ProgramOrderContext;

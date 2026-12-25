@@ -1,7 +1,7 @@
 package com.ticketflow.program.messaging;
 
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.contract.dto.DelayOrderCancelDto;
+import com.ticketflow.program.dto.DelayOrderCancelDto;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redisson.context.DelayQueueContext;
 import com.ticketflow.idgenerator.UidGenerator;

@@ -12,7 +12,7 @@ import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.cache.LocalCacheProgramShowTime;
 import com.ticketflow.redisson.servicelock.LockType;
-import com.ticketflow.util.CacheTtlUtil;
+import com.ticketflow.program.util.CacheTtlUtil;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.concurrency.SingleFlight;
 import org.redisson.api.RLock;

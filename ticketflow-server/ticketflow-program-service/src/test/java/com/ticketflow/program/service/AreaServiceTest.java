@@ -1,11 +1,11 @@
 package com.ticketflow.program.service;
 
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.contract.dto.AreaGetDto;
-import com.ticketflow.contract.dto.AreaSelectDto;
+import com.ticketflow.program.dto.AreaGetDto;
+import com.ticketflow.program.dto.AreaSelectDto;
 import com.ticketflow.program.entity.Area;
 import com.ticketflow.program.mapper.AreaMapper;
-import com.ticketflow.contract.vo.AreaVo;
+import com.ticketflow.program.vo.AreaVo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

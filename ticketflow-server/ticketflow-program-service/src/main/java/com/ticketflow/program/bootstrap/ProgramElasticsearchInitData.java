@@ -12,7 +12,7 @@ import com.ticketflow.elasticsearch.dto.EsDocumentMappingDto;
 import com.ticketflow.initialize.StartupTask;
 import com.ticketflow.program.service.ProgramService;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

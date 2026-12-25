@@ -1,6 +1,6 @@
 package com.ticketflow.program.validation;
 
-import com.ticketflow.contract.dto.ProgramRecommendListDto;
+import com.ticketflow.program.dto.ProgramRecommendListDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.exception.TicketFlowFrameException;

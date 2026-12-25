@@ -2,7 +2,7 @@ package com.ticketflow.program.strategy;
 
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.SeatDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

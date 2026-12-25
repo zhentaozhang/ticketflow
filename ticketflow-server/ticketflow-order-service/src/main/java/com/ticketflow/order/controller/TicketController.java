@@ -1,10 +1,10 @@
 package com.ticketflow.order.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.TicketVerifyDto;
+import com.ticketflow.order.dto.TicketVerifyDto;
 import com.ticketflow.order.service.TicketService;
 import com.ticketflow.threadlocal.RequestIdentity;
-import com.ticketflow.contract.vo.TicketVo;
+import com.ticketflow.order.vo.TicketVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

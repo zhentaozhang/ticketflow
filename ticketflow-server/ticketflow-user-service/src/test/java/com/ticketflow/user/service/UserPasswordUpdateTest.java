@@ -1,6 +1,6 @@
 package com.ticketflow.user.service;
 
-import com.ticketflow.contract.dto.UserUpdatePasswordDto;
+import com.ticketflow.user.dto.UserUpdatePasswordDto;
 import com.ticketflow.user.entity.User;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

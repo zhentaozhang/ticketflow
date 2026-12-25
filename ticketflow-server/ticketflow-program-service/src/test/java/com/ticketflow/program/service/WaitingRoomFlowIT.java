@@ -2,7 +2,7 @@ package com.ticketflow.program.service;
 
 import com.ticketflow.redis.RedisCacheImpl;
 import com.ticketflow.security.AdmissionPassSigner;
-import com.ticketflow.contract.vo.WaitingRoomVo;
+import com.ticketflow.program.vo.WaitingRoomVo;
 import com.ticketflow.program.waitingroom.WaitingRoomService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

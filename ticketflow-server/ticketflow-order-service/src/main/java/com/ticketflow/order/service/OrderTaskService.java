@@ -14,7 +14,7 @@ import com.ticketflow.contract.dto.TicketCategoryListDto;
 import com.ticketflow.order.entity.OrderProgram;
 import com.ticketflow.order.entity.OrderTicketUserRecord;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;

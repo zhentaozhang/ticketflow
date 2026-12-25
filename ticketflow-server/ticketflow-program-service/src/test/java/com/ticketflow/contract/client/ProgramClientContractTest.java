@@ -2,7 +2,7 @@ package com.ticketflow.contract.client;
 
 import com.ticketflow.program.controller.ProgramRecordTaskController;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.openfeign.support.SpringMvcContract;
 import org.springframework.web.bind.annotation.PostMapping;

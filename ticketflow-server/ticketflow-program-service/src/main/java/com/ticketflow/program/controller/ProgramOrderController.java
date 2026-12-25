@@ -2,7 +2,7 @@ package com.ticketflow.program.controller;
 
 import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.ProgramOrderVersion;
 import com.ticketflow.program.strategy.ProgramOrderContext;
 import com.ticketflow.threadlocal.RequestIdentity;

@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.ticketflow.idgenerator.UidGenerator;
 import com.ticketflow.constant.Constant;
-import com.ticketflow.contract.dto.TicketUserDto;
+import com.ticketflow.user.dto.TicketUserDto;
 import com.ticketflow.contract.dto.TicketUserListDto;
 import com.ticketflow.user.entity.TicketUser;
 import com.ticketflow.user.entity.User;

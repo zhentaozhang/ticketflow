@@ -1,7 +1,7 @@
 package com.ticketflow.program.service;
 
 import com.alibaba.fastjson.JSON;
-import com.ticketflow.contract.domain.LuaSeat;
+import com.ticketflow.program.domain.LuaSeat;
 import com.ticketflow.contract.domain.LuaSeatUser;
 import org.junit.jupiter.api.Test;
 

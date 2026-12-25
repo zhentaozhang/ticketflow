@@ -1,6 +1,6 @@
 package com.ticketflow.program.strategy;
 
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 
 /**
  * 节目订单创建策略接口。

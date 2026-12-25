@@ -3,7 +3,7 @@ package com.ticketflow.program.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.ticketflow.contract.dto.ProgramListDto;
+import com.ticketflow.program.dto.ProgramListDto;
 import com.ticketflow.contract.dto.ProgramPageListDto;
 import com.ticketflow.program.entity.Program;
 import com.ticketflow.program.entity.ProgramJoinShowTime;

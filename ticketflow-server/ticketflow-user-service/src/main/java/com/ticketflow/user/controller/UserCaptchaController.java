@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import com.ticketflow.captcha.model.vo.CaptchaVO;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.user.service.UserCaptchaService;
-import com.ticketflow.contract.vo.CheckNeedCaptchaDataVo;
+import com.ticketflow.user.vo.CheckNeedCaptchaDataVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.PostMapping;

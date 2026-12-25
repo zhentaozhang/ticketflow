@@ -4,7 +4,7 @@ import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.TicketUserListDto;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;

@@ -1,15 +1,15 @@
 package com.ticketflow.program.service;
 
-import com.ticketflow.contract.dto.AreaGetDto;
+import com.ticketflow.program.dto.AreaGetDto;
 import com.ticketflow.program.entity.Program;
 import com.ticketflow.program.mapper.ProgramMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.cache.LocalCacheProgram;
-import com.ticketflow.concurrency.HotKeyDetector;
+import com.ticketflow.program.concurrency.HotKeyDetector;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.contract.vo.AreaVo;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.AreaVo;
+import com.ticketflow.program.vo.ProgramVo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

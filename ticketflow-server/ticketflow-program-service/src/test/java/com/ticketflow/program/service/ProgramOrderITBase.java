@@ -3,7 +3,7 @@ package com.ticketflow.program.service;
 import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
 
 import com.ticketflow.core.RedisKeyManage;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.SeatDto;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
@@ -138,7 +138,7 @@ abstract class ProgramOrderITBase {
         // 真实路径：d_area 已内聚到 program-service，getById 不再依赖外部 base-data 服务
         com.ticketflow.program.entity.ProgramShowTime showTime =
                 programShowTimeService.getShowTime(PROGRAM_ID);
-        com.ticketflow.contract.vo.ProgramVo programVo =
+        com.ticketflow.program.vo.ProgramVo programVo =
                 programService.getById(PROGRAM_ID, 3600L, TimeUnit.SECONDS);
         programVo.setTitle("测试节目");
         programVo.setPlace("测试场馆");

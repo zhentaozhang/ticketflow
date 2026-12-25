@@ -21,7 +21,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.stream.RedisStreamPushHandler;
 import io.micrometer.core.instrument.MeterRegistry;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

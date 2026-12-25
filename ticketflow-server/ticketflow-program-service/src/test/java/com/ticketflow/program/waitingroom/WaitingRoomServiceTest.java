@@ -2,7 +2,7 @@ package com.ticketflow.program.waitingroom;
 
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.security.AdmissionPassSigner;
-import com.ticketflow.contract.vo.WaitingRoomVo;
+import com.ticketflow.program.vo.WaitingRoomVo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.script.RedisScript;

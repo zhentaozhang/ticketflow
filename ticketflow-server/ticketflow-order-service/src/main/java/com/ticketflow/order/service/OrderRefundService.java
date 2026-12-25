@@ -12,7 +12,7 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.PayBillStatus;
 import com.ticketflow.enums.PayChannel;
 import com.ticketflow.order.service.enums.PaymentReconcileResult;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.enums.RefundStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.observability.BusinessMetrics;

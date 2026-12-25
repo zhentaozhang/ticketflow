@@ -1,6 +1,6 @@
 package com.ticketflow.user.validation.register.impl;
 
-import com.ticketflow.contract.dto.UserRegisterDto;
+import com.ticketflow.user.dto.UserRegisterDto;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

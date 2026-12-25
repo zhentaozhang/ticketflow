@@ -1,10 +1,10 @@
 package com.ticketflow.program.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.AreaGetDto;
-import com.ticketflow.contract.dto.AreaSelectDto;
+import com.ticketflow.program.dto.AreaGetDto;
+import com.ticketflow.program.dto.AreaSelectDto;
 import com.ticketflow.program.service.AreaService;
-import com.ticketflow.contract.vo.AreaVo;
+import com.ticketflow.program.vo.AreaVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

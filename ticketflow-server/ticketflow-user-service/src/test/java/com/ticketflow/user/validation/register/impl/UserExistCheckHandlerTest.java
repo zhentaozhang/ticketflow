@@ -1,6 +1,6 @@
 package com.ticketflow.user.validation.register.impl;
 
-import com.ticketflow.contract.dto.UserRegisterDto;
+import com.ticketflow.user.dto.UserRegisterDto;
 import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;

@@ -19,7 +19,7 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.DiscardOrderReason;
 import com.ticketflow.order.service.enums.HandleStatus;
 import com.ticketflow.enums.RecordType;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.order.mapper.OrderProgramMapper;

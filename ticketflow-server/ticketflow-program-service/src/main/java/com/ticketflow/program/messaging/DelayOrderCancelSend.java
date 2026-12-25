@@ -2,7 +2,7 @@ package com.ticketflow.program.messaging;
 
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.contract.dto.DelayOrderCancelDto;
+import com.ticketflow.program.dto.DelayOrderCancelDto;
 import com.ticketflow.contract.dto.DelayOrderCancelMessageDto;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;

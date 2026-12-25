@@ -42,7 +42,6 @@ class PersistedEnumContractTest {
         map.put("OrderStatus", codes(OrderStatus.values(), OrderStatus::getCode));
         map.put("PayBillStatus", codes(PayBillStatus.values(), PayBillStatus::getCode));
         map.put("SellStatus", codes(SellStatus.values(), SellStatus::getCode));
-        map.put("ReconciliationStatus", codes(ReconciliationStatus.values(), ReconciliationStatus::getCode));
         map.put("RefundStatus", codes(RefundStatus.values(), RefundStatus::getCode));
         map.put("RecordType", codes(RecordType.values(), RecordType::getCode));
         return map;
@@ -87,11 +86,9 @@ class PersistedEnumContractTest {
         assertEquals("", OrderStatus.getMsg(null));
         assertEquals("", PayBillStatus.getMsg(null));
         assertEquals("", SellStatus.getMsg(null));
-        assertEquals("", ReconciliationStatus.getMsg(null));
         assertEquals("", RecordType.getMsg(null));
 
         assertNull(PayBillStatus.getRc(null));
-        assertNull(ReconciliationStatus.getRc(null));
     }
 
     @Test
@@ -139,19 +136,5 @@ class PersistedEnumContractTest {
         assertEquals("increase", RecordType.INCREASE.getValue());
     }
 
-    @Test
-    @DisplayName("ReconciliationStatus 的「有问题」需要人工关注，且不与其它状态混淆")
-    void reconciliationFailIsDistinctAndActionable() {
-        assertTrue(ReconciliationStatus.RECONCILIATION_FAIL.needsAttention(),
-                "对账完成有问题必须被标记为需要关注");
-        for (ReconciliationStatus status : ReconciliationStatus.values()) {
-            if (status != ReconciliationStatus.RECONCILIATION_FAIL) {
-                assertTrue(!status.needsAttention(), status + " 不应被标记为需要关注");
-            }
-        }
-        // 四个状态互不相等（防止有人为了"省一个值"把 FINISH 和 FAIL 合并）
-        assertEquals(4, ReconciliationStatus.values().length,
-                "对账状态必须是 未对账/无问题/已处理/有问题 四态，合并任意两态都会丢语义");
-    }
 
 }

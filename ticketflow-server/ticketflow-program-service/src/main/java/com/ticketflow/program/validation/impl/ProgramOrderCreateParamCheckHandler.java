@@ -1,7 +1,7 @@
 package com.ticketflow.program.validation.impl;
 
 import cn.hutool.core.collection.CollectionUtil;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.SeatDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

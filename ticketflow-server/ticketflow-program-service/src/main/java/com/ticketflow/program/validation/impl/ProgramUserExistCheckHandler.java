@@ -5,7 +5,7 @@ import com.alibaba.fastjson.JSON;
 import com.ticketflow.contract.client.UserClient;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.contract.dto.TicketUserListDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;

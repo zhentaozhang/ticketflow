@@ -1,7 +1,7 @@
 package com.ticketflow.user.validation.register;
 
 
-import com.ticketflow.contract.dto.UserRegisterDto;
+import com.ticketflow.user.dto.UserRegisterDto;
 import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.composite.AbstractComposite;
 

@@ -1,6 +1,6 @@
 package com.ticketflow.program.validation;
 
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import com.ticketflow.enums.CompositeCheckType;
 import com.ticketflow.composite.AbstractComposite;
 

@@ -1,6 +1,6 @@
 package com.ticketflow.program.validation;
 
-import com.ticketflow.contract.dto.ProgramGetDto;
+import com.ticketflow.program.dto.ProgramGetDto;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.CompositeCheckType;

@@ -1,10 +1,10 @@
 package com.ticketflow.user.controller;
 
 import com.ticketflow.constant.Constant;
-import com.ticketflow.contract.dto.UserUpdateDto;
-import com.ticketflow.contract.dto.UserUpdateEmailDto;
-import com.ticketflow.contract.dto.UserUpdateMobileDto;
-import com.ticketflow.contract.dto.UserUpdatePasswordDto;
+import com.ticketflow.user.dto.UserUpdateDto;
+import com.ticketflow.user.dto.UserUpdateEmailDto;
+import com.ticketflow.user.dto.UserUpdateMobileDto;
+import com.ticketflow.user.dto.UserUpdatePasswordDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.user.service.UserService;

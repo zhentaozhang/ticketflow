@@ -1,10 +1,10 @@
 package com.ticketflow.order.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.RefundApplyDto;
-import com.ticketflow.contract.dto.RefundAuditDto;
+import com.ticketflow.order.dto.RefundApplyDto;
+import com.ticketflow.order.dto.RefundAuditDto;
 import com.ticketflow.order.service.OrderRefundApplyService;
-import com.ticketflow.contract.vo.RefundApplyVo;
+import com.ticketflow.order.vo.RefundApplyVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

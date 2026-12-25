@@ -5,7 +5,7 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.seat.SeatLayoutTopology;
-import com.ticketflow.contract.vo.SeatBitmapVo;
+import com.ticketflow.program.vo.SeatBitmapVo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

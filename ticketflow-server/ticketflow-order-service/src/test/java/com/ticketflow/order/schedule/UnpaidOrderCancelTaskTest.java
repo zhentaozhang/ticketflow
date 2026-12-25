@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import com.ticketflow.constant.ProgramOrderConstant;
 import com.ticketflow.contract.client.PayClient;
-import com.ticketflow.contract.dto.OrderCancelDto;
+import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.api.ApiResponse;
 import com.ticketflow.contract.dto.TradeCheckDto;

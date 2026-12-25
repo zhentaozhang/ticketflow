@@ -10,7 +10,7 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.user.cache.CheckNeedCaptchaOperate;
 import com.ticketflow.threadlocal.RequestIdentity;
-import com.ticketflow.contract.vo.CheckNeedCaptchaDataVo;
+import com.ticketflow.user.vo.CheckNeedCaptchaDataVo;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;

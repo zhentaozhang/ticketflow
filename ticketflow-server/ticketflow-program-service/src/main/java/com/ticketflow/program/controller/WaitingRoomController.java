@@ -1,9 +1,9 @@
 package com.ticketflow.program.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.WaitingRoomRequest;
+import com.ticketflow.program.dto.WaitingRoomRequest;
 import com.ticketflow.threadlocal.RequestIdentity;
-import com.ticketflow.contract.vo.WaitingRoomVo;
+import com.ticketflow.program.vo.WaitingRoomVo;
 import com.ticketflow.program.waitingroom.WaitingRoomService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

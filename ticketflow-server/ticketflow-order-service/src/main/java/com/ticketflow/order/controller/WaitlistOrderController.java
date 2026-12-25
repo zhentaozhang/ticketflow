@@ -1,8 +1,8 @@
 package com.ticketflow.order.controller;
 
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.WaitlistCancelDto;
-import com.ticketflow.contract.dto.WaitlistCreateDto;
+import com.ticketflow.order.dto.WaitlistCancelDto;
+import com.ticketflow.order.dto.WaitlistCreateDto;
 import com.ticketflow.order.entity.WaitlistOrder;
 import com.ticketflow.order.service.WaitlistOrderService;
 import com.ticketflow.threadlocal.RequestIdentity;

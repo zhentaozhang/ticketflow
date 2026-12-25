@@ -1,14 +1,14 @@
 package com.ticketflow.program.validation.impl;
 
 
-import com.ticketflow.contract.dto.ProgramOrderCreateDto;
+import com.ticketflow.program.dto.ProgramOrderCreateDto;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.service.ProgramService;
 import com.ticketflow.program.validation.AbstractProgramCheckHandler;
-import com.ticketflow.contract.vo.ProgramVo;
+import com.ticketflow.program.vo.ProgramVo;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

@@ -1,7 +1,7 @@
 package com.ticketflow.order.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.contract.dto.TicketVerifyDto;
+import com.ticketflow.order.dto.TicketVerifyDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.entity.OrderTicketUser;
 import com.ticketflow.order.entity.Ticket;
@@ -14,7 +14,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.idgenerator.UidGenerator;
 import com.ticketflow.util.DateUtils;
-import com.ticketflow.contract.vo.TicketVo;
+import com.ticketflow.order.vo.TicketVo;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

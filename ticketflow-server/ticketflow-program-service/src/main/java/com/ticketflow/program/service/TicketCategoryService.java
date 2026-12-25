@@ -13,7 +13,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.mapper.TicketCategoryMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.util.CacheTtlUtil;
+import com.ticketflow.program.util.CacheTtlUtil;
 import com.ticketflow.concurrency.SingleFlight;
 import com.ticketflow.program.cache.LocalCacheTicketCategory;
 import com.ticketflow.redisson.servicelock.LockType;

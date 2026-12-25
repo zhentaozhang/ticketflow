@@ -6,7 +6,7 @@ import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.entity.OrderProgram;
 import com.ticketflow.order.entity.OrderTicketUserRecord;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderProgramMapper;
 import com.ticketflow.order.mapper.OrderProgramSyncMapper;

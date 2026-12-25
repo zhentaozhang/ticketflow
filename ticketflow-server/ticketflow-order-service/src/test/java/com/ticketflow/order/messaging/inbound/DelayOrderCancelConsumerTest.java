@@ -3,7 +3,7 @@ package com.ticketflow.order.messaging.inbound;
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.dto.DelayOrderCancelMessageDto;
-import com.ticketflow.contract.dto.OrderCancelDto;
+import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.Metrics;

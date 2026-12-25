@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.constant.ProgramOrderConstant;
 import com.ticketflow.contract.client.PayClient;
 import com.ticketflow.api.ApiResponse;
-import com.ticketflow.contract.dto.OrderCancelDto;
+import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.contract.dto.TradeCheckDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.PayBillStatus;

@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.entity.OrderTicketUser;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderProgramSyncMapper;

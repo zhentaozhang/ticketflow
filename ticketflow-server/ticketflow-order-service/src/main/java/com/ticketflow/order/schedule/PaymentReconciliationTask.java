@@ -3,7 +3,7 @@ package com.ticketflow.order.schedule;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.order.service.enums.PaymentReconcileResult;
-import com.ticketflow.enums.ReconciliationStatus;
+import com.ticketflow.order.service.enums.ReconciliationStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;

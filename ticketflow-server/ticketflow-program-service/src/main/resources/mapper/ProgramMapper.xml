@@ -38,7 +38,7 @@
         - 有 areaId → 查该地区的节目
         - 无 areaId → 查 prime=1（全国推荐）的节目
     -->
-    <select id="selectHomeList" parameterType="com.ticketflow.contract.dto.ProgramListDto" resultType="com.ticketflow.program.entity.Program">
+    <select id="selectHomeList" parameterType="com.ticketflow.program.dto.ProgramListDto" resultType="com.ticketflow.program.entity.Program">
         <if test='programListDto.parentProgramCategoryIds != null and programListDto.parentProgramCategoryIds.size>0'>
             <foreach collection='programListDto.parentProgramCategoryIds' item='parentProgramCategoryId' index='index'
                      separator=' union all '>
