@@ -135,7 +135,7 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     public Mono<Void> doFilter(final ServerWebExchange exchange, final GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
         MediaType contentType = request.getHeaders().getContentType();
-        //application json请求
+        // application json 请求
         if (Objects.nonNull(contentType) && contentType.toString().toLowerCase().contains(MediaType.APPLICATION_JSON_VALUE.toLowerCase())) {
             return readBody(exchange, chain);
         } else {
@@ -195,7 +195,7 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     }
 
     public String execute(RequestTemporaryWrapper requestTemporaryWrapper, String requestBody, ServerWebExchange exchange) {
-        //进行业务验证，并将相关参数放入map
+        // 进行业务验证，并将相关参数放入map
         Map<String, String> map = doExecute(requestBody, exchange);
         String body = map.get(REQUEST_BODY);
         map.remove(REQUEST_BODY);
@@ -265,7 +265,6 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
                 log.debug("公开接口可选身份解析失败，降级为匿名访问 url={} reason={}", url, ex.getMessage());
             }
         }
-        // 返回需要注入到下游请求头中的参数
         Map<String, String> map = new HashMap<>(4);
         map.put(REQUEST_BODY, requestBody);
         if (StringUtil.isNotEmpty(code)) {

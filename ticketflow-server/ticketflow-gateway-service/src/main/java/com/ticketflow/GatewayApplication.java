@@ -8,7 +8,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  * 网关服务启动入口。
  * 路由转发、请求防重放、限流降级、鉴权认证、
  * 灰度发布、参数传播等全部在此层完成
- **/
+ */
 @EnableDiscoveryClient
 @EnableFeignClients
 @SpringBootApplication

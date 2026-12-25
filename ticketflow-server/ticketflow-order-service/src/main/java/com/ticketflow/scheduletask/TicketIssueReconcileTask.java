@@ -35,6 +35,7 @@ import static com.ticketflow.core.DistributedLockConstants.TICKET_ISSUE_RECONCIL
 @RequiredArgsConstructor
 public class TicketIssueReconcileTask {
 
+    /** 全局单锁：补票扫描跨全表，多实例不并发执行。 */
     private static final String[] LOCK_KEYS = {"all"};
 
     private final OrderMapper orderMapper;
@@ -53,6 +54,7 @@ public class TicketIssueReconcileTask {
     @Value("${ticketflow.ticket-issue.lookback-days:2}")
     private int lookbackDays;
 
+    // 每 5 分钟补扫一次，覆盖 afterCommit 出票失败后的补偿窗口
     @Scheduled(cron = "0 0/5 * * * ?")
     public void reconcile() {
         if (!enabled) {

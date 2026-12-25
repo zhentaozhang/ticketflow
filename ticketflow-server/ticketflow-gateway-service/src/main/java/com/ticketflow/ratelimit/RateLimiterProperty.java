@@ -22,7 +22,7 @@ public class RateLimiterProperty {
     @Value("${rate.permits:200}")
     private Integer ratePermits;
 
-    /** 是否启用 Redis 分布式限流；默认关闭，需按阶段 0 压测基线校准 qps/burst 后再开。 */
+    /** 是否启用 Redis 分布式限流；默认关闭，需按压测基线校准 qps/burst 后再开。 */
     @Value("${rate.distributed.enabled:false}")
     private Boolean distributedEnabled;
 

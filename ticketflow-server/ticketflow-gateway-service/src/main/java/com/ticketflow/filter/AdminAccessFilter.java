@@ -17,7 +17,7 @@ import java.security.MessageDigest;
 import java.util.List;
 
 /**
- * 管理端最小 RBAC（T3-3）。
+ * 管理端最小 RBAC。
  * <p>
  * 只认一个事实：管理端请求必须带 {@code X-Admin-Token}，且与服务端配置一致。
  * 未配置令牌时整段管理接口关闭（fail-closed）——宁可管理端不可用，也不能默认放行。
@@ -61,6 +61,7 @@ public class AdminAccessFilter implements WebFilter {
             return chain.filter(exchange);
         }
         log.warn("管理端令牌校验失败 path={} remote={}", path, exchange.getRequest().getRemoteAddress());
+        // 返回 404 而非 403，不向未授权请求暴露管理端接口存在
         exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
         return exchange.getResponse().setComplete();
     }

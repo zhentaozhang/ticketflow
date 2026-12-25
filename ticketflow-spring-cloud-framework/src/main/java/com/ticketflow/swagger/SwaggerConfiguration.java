@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Swagger配置。配置OpenAPI文档信息，包括接口标题、描述和联系方式。
- **/
+ */
 @Configuration
 public class SwaggerConfiguration {
 

@@ -37,7 +37,7 @@
             <artifactId>ticketflow-common</artifactId>
         </dependency>
 
-        <!-- 本模块此前 16 个源文件零测试：验证码是登录链路的守门人，校验逻辑错一次就是全站可绕过 -->
+        <!-- 验证码是登录链路的守门人，校验逻辑错一次就是全站可绕过，必须有测试覆盖 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

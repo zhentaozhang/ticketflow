@@ -18,7 +18,6 @@ import java.util.Optional;
  */
 public class BaseParameterHolder {
 
-    // 使用 ThreadLocal 保存当前线程对应的请求参数 Map
     private static final ThreadLocal<Map<String, String>> THREAD_LOCAL_MAP = new ThreadLocal<>();
 
 
@@ -31,15 +30,10 @@ public class BaseParameterHolder {
     public static void setParameter(String name, String value) {
         Map<String, String> map = THREAD_LOCAL_MAP.get();
 
-        // 当前线程第一次存储参数，初始化 Map
         if (map == null) {
             map = new HashMap<>(64);
         }
-
-        // 保存参数，例如 userId、channel
         map.put(name, value);
-
-        // 将 Map 绑定到当前线程
         THREAD_LOCAL_MAP.set(map);
     }
 

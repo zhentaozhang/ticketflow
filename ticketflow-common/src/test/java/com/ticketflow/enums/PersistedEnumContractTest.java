@@ -132,7 +132,7 @@ class PersistedEnumContractTest {
     @DisplayName("RecordType 的排序序关系保持 reduce < changeStatus < increase")
     void recordTypeKeepsOrderingAfterRenumber() {
         // OrderTaskService 用 Comparator.comparingInt(RecordType.getCodeByValue(...)) 排补偿顺序。
-        // 码值从 -1/0/1 改成 1/2/3 后，相对大小必须不变，否则补偿会被按错误顺序重放。
+        // 码值 1/2/3 的相对大小必须保持 reduce < changeStatus < increase，否则补偿会被按错误顺序重放。
         int reduce = RecordType.REDUCE.getCode();
         int changeStatus = RecordType.CHANGE_STATUS.getCode();
         int increase = RecordType.INCREASE.getCode();

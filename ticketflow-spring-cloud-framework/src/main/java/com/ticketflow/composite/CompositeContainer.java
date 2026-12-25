@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
  * <p>
  * 4 条校验链都只有 2~3 个节点，用 tier + order 两个排序维度线性执行即可，
  * 不需要建树 + BFS —— 节点少到树结构省下的比较次数还不如它的构建成本。
- **/
+ */
 public class CompositeContainer<T> {
 
     private static final Comparator<AbstractComposite> ORDER = (left, right) -> {

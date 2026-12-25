@@ -22,7 +22,7 @@ package com.ticketflow.enums;
 public enum ReconciliationStatus {
     /**
      * 对账状态
-     * */
+     */
     RECONCILIATION_NO(1, "未对账"),
     RECONCILIATION_SUCCESS(2, "对账完成没有问题"),
     RECONCILIATION_FINISH(3, "对账有问题处理完毕"),

@@ -8,7 +8,7 @@ package com.ticketflow.composite;
  * executeOrder() → 同一阶段内的执行顺序
  * <p>
  * 4 条校验链都只有 2~3 个节点，不再构建树，由 CompositeContainer 排序后顺序执行。
- **/
+ */
 public abstract class AbstractComposite<T> {
 
     /**

@@ -37,7 +37,6 @@ public class DateJsonDeserializer extends JsonDeserializer<Date> {
 			return null;
 		}
 		
-//		校验字符串是否是数字 
 		if(isNum(str)) {
 			convertDate = DateUtils.parse(Long.valueOf(str));
 		}else {
@@ -61,10 +60,10 @@ public class DateJsonDeserializer extends JsonDeserializer<Date> {
 	
 	
 	/**
-	 * 校验字符串是否是数字
+	 * 校验字符串是否是纯数字。
 	 *
-	 * @param number
-	 * @return
+	 * @param number 待校验字符串
+	 * @return 是否为纯数字
 	 */
 	public static boolean isNum(String number) {
 		Matcher m = P.matcher(number);

@@ -5,7 +5,7 @@
 
 import request from "@/utils/request"
 
-//获取验证图片  以及token
+// 获取验证图片以及 token
 export function reqGet(data) {
 	return  request({
         url: '/ticketflow/user/user/captcha/get',
@@ -14,7 +14,7 @@ export function reqGet(data) {
     })
 }
 
-//滑动或者点选验证
+// 滑动或者点选验证
 export function reqCheck(data) {
 	return  request({
         url: '/ticketflow/user/user/captcha/verify',

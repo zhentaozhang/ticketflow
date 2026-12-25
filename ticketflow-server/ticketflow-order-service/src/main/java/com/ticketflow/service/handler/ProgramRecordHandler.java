@@ -39,13 +39,12 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 
 /**
  * Redis-DB 对账流水处理器。
- * 定期将 Redis 中的操作记录写回 MySQL 并清除残留锁数据，
- * 确保极端故障下座位数据最终一致。
- *
- * 核心补偿逻辑：
- *   addCompensateRecord()  → 扫描未完成记录 → 补齐完整记录到 Redis
- *   modifyLockOccupySeat()  → 清理过期 lock 占位
- *   handOperateData()       → 将 Redis 中完整的操作记录落库
+ * <p>
+ * 把 Redis 中完整的操作记录落库为对账完成状态，并补齐缺失的完整记录，
+ * 确保极端故障下座位数据最终一致：
+ *   add()                                 → 重试写入完整记录
+ *   addKeyList()                          → 补齐完整记录到 Redis 对比集合
+ *   updateDbOrderTicketUserRecordStatus() → 更新订单/流水对账状态
  */
 @Slf4j
 @Component
@@ -72,7 +71,7 @@ public class ProgramRecordHandler {
     /**
      * 向 redis 中添加补偿的记录，从未完成记录中转移到完整的记录。
      * 重试机制：最大 5 次，失败时 sleep(1s) 后重试（每次重试独立事务）。
-     * */
+     */
     public void add(int retryCount, Long programId,
                     Map<String, ProgramRecord> completeRedisCordMap,
                     Map<String, String> totalProgramRecordMap) {
@@ -105,7 +104,6 @@ public class ProgramRecordHandler {
                        Map<String, ProgramRecord> completeRedisCordMap,
                        Map<String, String> totalProgramRecordMap) {
         Set<String> keyList = new HashSet<>();
-        //把数据库中的订单、购票人订单、购票人订单记录都修改成对账完成状态
         addKeyList(keyList, completeRedisCordMap);
         addKeyList(keyList, totalProgramRecordMap);
         for (final String key : keyList) {
@@ -124,17 +122,14 @@ public class ProgramRecordHandler {
                     programId, identifierId, userId, result);
         }
         if (CollectionUtil.isNotEmpty(totalProgramRecordMap)) {
-            // 从待对账流水（PROGRAM_RECORD）中删除
             redisCache.delForHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId),
                     totalProgramRecordMap.keySet());
         }
         if (CollectionUtil.isNotEmpty(totalProgramRecordMap)) {
-            //目前所有的记录添加到完成的记录中 key：记录类型_记录标识_用户id value：记录标识
             redisCache.putHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD_FINISH, programId),
                     totalProgramRecordMap, PROGRAM_RECORD_FINISH_TTL_DAYS, TimeUnit.DAYS);
         }
         if (CollectionUtil.isNotEmpty(completeRedisCordMap)) {
-            //将新补充的记录添加到redis对比完成的记录中
             redisCache.putHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD_FINISH, programId),
                     completeRedisCordMap, PROGRAM_RECORD_FINISH_TTL_DAYS, TimeUnit.DAYS);
             log.info("添加记录流水成功, programId:{}, completeRedisCordMap:{}, totalProgramRecordMap:{}",
@@ -209,20 +204,17 @@ public class ProgramRecordHandler {
         }
         // 同一 (programId, identifierId, userId) 可能命中多笔订单：
         // 子表更新必须覆盖全部 orderNumber，只更新首单会让其余订单的子表永远停留在未对账状态。
-        //将购票人订单的对账状态更新为已对账
         OrderTicketUser updateOrderTicketUser = new OrderTicketUser();
         updateOrderTicketUser.setReconciliationStatus(reconciliationStatus.getCode());
         orderTicketUserMapper.update(updateOrderTicketUser,Wrappers.lambdaUpdate(OrderTicketUser.class)
                 .in(OrderTicketUser::getOrderNumber, orderNumbers)
                 .eq(OrderTicketUser::getReconciliationStatus, ReconciliationStatus.RECONCILIATION_NO.getCode()));
-        //将订单节目的对账状态更新为已对账
         OrderProgram updateOrderProgram = new OrderProgram();
         updateOrderProgram.setHandleStatus(HandleStatus.YES_HANDLE.getCode());
         orderProgramMapper.update(updateOrderProgram,Wrappers.lambdaUpdate(OrderProgram.class)
                 .in(OrderProgram::getOrderNumber, orderNumbers)
                 .eq(OrderProgram::getHandleStatus, HandleStatus.NO_HANDLE.getCode())
                 .eq(OrderProgram::getProgramId, programId));
-        //将购票人订单记录的对账状态更新为已对账
         OrderTicketUserRecord updateOrderTicketUserRecord = new OrderTicketUserRecord();
         updateOrderTicketUserRecord.setReconciliationStatus(reconciliationStatus.getCode());
         return orderTicketUserRecordMapper.update(updateOrderTicketUserRecord,Wrappers.lambdaUpdate(OrderTicketUserRecord.class)

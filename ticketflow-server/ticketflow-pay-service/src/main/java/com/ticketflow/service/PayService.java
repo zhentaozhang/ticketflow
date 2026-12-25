@@ -268,7 +268,7 @@ public class PayService {
             // 所以 PAY 也是不可回退的终态：渠道读取不是幂等写，不能拿它的旧快照覆盖本地已确认的收款。
             // 终态保护：REFUND / CANCEL / PAY / REFUNDING 都不允许被渠道快照覆盖。
             // REFUNDING 尤其危险：它可能被渠道的 TRADE_SUCCESS 覆盖回 PAY，于是「正在退的钱」
-            // 又变成「已收」，退款确认任务再也扫不到它。判断收敛到枚举方法，避免以后加状态时漏改。
+            // 又变成「已收」，退款确认任务再也扫不到它。判断收敛到枚举方法，避免新增状态时漏改。
             PayBillStatus currentStatus = PayBillStatus.getRc(payBill.getPayBillStatus());
             if (Objects.nonNull(currentStatus) && currentStatus.isLockedForChannelWriteback()) {
                 log.warn("账单已处于终态({})，忽略渠道状态({})回写 tradeCheckDto : {}",

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link OrderLockStatus} 的落库契约测试。
  * <p>
  * 这个枚举落在 {@code d_order_lock_record.lock_status}，与 {@code d_seat.sell_status}
- * （{@link SellStatus}）描述的是同一批座位的同一笔订单。两张表的编号原本在 1/2 上含义相反，
+ * （{@link SellStatus}）描述的是同一批座位的同一笔订单。两张表的编号在 1/2 上含义相反，
  * 且都是 int，编译器拦不住 {@code sellStatus == lockStatus} 这类跨枚举比较。
  * 本测试把"两组取值集合必须互不相交"固化成可执行约束。
  */

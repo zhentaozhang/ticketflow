@@ -44,10 +44,11 @@ public enum RepCodeEnum {
         return this.name();
     }
 
-    /** 将入参fieldNames与this.desc组合成错误信息
-     *  {fieldName}不能为空
-     * @param fieldNames
-     * @return
+    /**
+     * 将入参 fieldNames 与 this.desc 组合成错误信息。
+     *
+     * @param fieldNames 描述模板的占位参数
+     * @return 携带码值与格式化描述的错误响应
      */
     public ResponseModel parseError(Object... fieldNames) {
         ResponseModel errorMessage=new ResponseModel();

@@ -27,7 +27,7 @@ public class CreateOrderTemporaryData {
     
     /**
      * 购买的座位
-     * */
+     */
     private List<PurchaseSeat> purchaseSeatList;
    
 }

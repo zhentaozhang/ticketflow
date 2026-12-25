@@ -31,8 +31,7 @@ class TicketSigningKeyProviderTest {
     @Test
     void verifyUsesOnlyTheKeyIndicatedByKeyId() throws Exception {
         // 轮换期：两个密钥都在配置里，但验签只认二维码自己带的那个 keyId。
-        // 不逐个试历史密钥：本项目从未上线、没有对应的历史票面，
-        // 逐个尝试只会放大一次验签可试的密钥数量。
+        // 没有 3 段历史票面，逐个试密钥只会放大一次验签可试的密钥数量。
         TicketSigningKeyProvider provider = new TicketSigningKeyProvider(
                 LONG_SECRET, "v2:" + SECOND_SECRET + ",v1:" + LONG_SECRET, "v2", false, "it");
         provider.initialize();

@@ -135,14 +135,14 @@ elasticsearch:
 delay:
   queue:
     # 每分区 1 个阻塞 take 线程 + 执行池，并发上限 = core-pool-size × isolation-region-count。
-    # 8×8=64 对"节目数据落库"（单条一次 DB 更新）过量，降到 2×8=16 常驻、4×8=32 上限。
+    # 单条一次 DB 更新，2×8=16 常驻、4×8=32 上限即可覆盖，避免 8×8=64 的过量并发。
     core-pool-size: 2                  # 核心线程数(每分区)
     maximum-pool-size: 4               # 最大线程数(每分区)
     isolation-region-count: 8          # 隔离区域数量：与生产方 order-service 必须一致，不能单独改
   order:
     cancel: true
     # 孤儿锁座回收：Lua 扣减成功但进程在发 Kafka 前被 kill，会留下「座位锁着、没有订单」的孤儿。
-    # 灰度顺序：dry-run 跑一周看量 → 白名单单节目 → 全量。默认关闭，必须人工开启。
+    # 默认关闭，必须人工开启；支持 dry-run 只统计、不动作，以及单节目白名单限定范围。
     orphan-reclaim:
       enabled: ${TICKETFLOW_ORPHAN_RECLAIM_ENABLED:false}
       dry-run: ${TICKETFLOW_ORPHAN_RECLAIM_DRY_RUN:true}

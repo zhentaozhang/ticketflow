@@ -11,7 +11,7 @@ import lombok.AllArgsConstructor;
  * 根据 LockType 从 ManageLocker 缓存中选取对应的 ServiceLocker 实现。
  * 调用方（@ServiceLock 切面 / ServiceLockTool）只需传入 LockType，
  * 无需关心锁的具体实现（Reentrant/Write）。
- **/
+ */
 @AllArgsConstructor
 public class ServiceLockFactory {
 

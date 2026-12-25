@@ -24,7 +24,6 @@ public class RequestCounter {
     // 上一次重置计数器的时间戳（毫秒）
     private final AtomicLong lastResetTime = new AtomicLong(System.currentTimeMillis());
 
-    // 从配置文件读取：每秒最大请求数，默认 1000
     @Value("${request_count_threshold:1000}")
     private int maxRequestsPerSecond = 1000;
 

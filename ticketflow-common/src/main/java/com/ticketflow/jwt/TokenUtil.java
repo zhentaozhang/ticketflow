@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * JWT Token 编解码工具（基于 JDK 原生 HmacSHA256，零第三方/JAXB 依赖）。
  * <p>
- * createToken(id, info, ttlMillis, secret) → 签发标准 HS256 JWT
+ * createToken(id, info, ttlMillis, tokenSecret) → 签发标准 HS256 JWT
  * parseToken(token, secret) → 校验签名与过期时间（定长时间签名比对），失败统一抛 TicketFlowFrameException(TOKEN_EXPIRE)
  */
 @Slf4j
@@ -79,6 +79,7 @@ public final class TokenUtil {
             }
             String signingInput = parts[0] + "." + parts[1];
             String expectedSig = signHmacSha256(signingInput, tokenSecret);
+            // 常量时间比较，避免按字节提前返回泄露签名
             if (!MessageDigest.isEqual(
                     expectedSig.getBytes(StandardCharsets.UTF_8),
                     parts[2].getBytes(StandardCharsets.UTF_8))) {

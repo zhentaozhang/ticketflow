@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 验证码校验器：注册与登录共用同一套规则。
  * <p>
- * 抽出来而不是在两处各写一遍，是因为这个流程有三个容易写错的地方：
+ * 这个流程有三个容易写错的地方，集中在这里实现：
  * <ol>
  *   <li><b>先看凭据是否存在</b>：{@code captchaId} 是服务端下发的，没有它就不该往下走
  *       （否则等于允许客户端自带一个"免校验"标记）；</li>

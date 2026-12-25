@@ -97,6 +97,7 @@ public class TicketUserService {
         if (Objects.isNull(ticketUser)) {
             throw new TicketFlowFrameException(BaseCode.TICKET_USER_EMPTY);
         }
+        // 有网关身份时校验归属，内部无身份调用跳过
         String currentUserId = BaseParameterHolder.getParameter(Constant.USER_ID);
         if (StringUtil.isNotEmpty(currentUserId)
                 && !String.valueOf(ticketUser.getUserId()).equals(currentUserId)) {

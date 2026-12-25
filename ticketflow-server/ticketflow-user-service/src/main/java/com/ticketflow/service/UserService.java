@@ -208,7 +208,7 @@ public class UserService {
         String mobile = userLoginDto.getMobile();
         String email = userLoginDto.getEmail();
         String password = userLoginDto.getPassword();
-        //如果手机号和邮箱同时不存在，那么直接抛出异常
+        // 手机号和邮箱同时为空：无法定位账号
         if (StringUtil.isEmpty(mobile) && StringUtil.isEmpty(email)) {
             throw new TicketFlowFrameException(BaseCode.USER_MOBILE_AND_EMAIL_NOT_EXIST);
         }
@@ -222,11 +222,10 @@ public class UserService {
             // Redis 错误次数使用 1 分钟 TTL，每次失败 incr 1，超阈值拦截暴力登录
             String errorCountStr =
                     redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.LOGIN_USER_MOBILE_ERROR, mobile), String.class);
-            //如果达到限制的阈值则不再往下执行
+            // 达到阈值直接拒绝，防止暴力登录
             if (StringUtil.isNotEmpty(errorCountStr) && Integer.parseInt(errorCountStr) >= ERROR_COUNT_THRESHOLD) {
                 throw new TicketFlowFrameException(BaseCode.MOBILE_ERROR_COUNT_TOO_MANY);
             }
-            //如果手机号存在，则用手机号查询用户id
             LambdaQueryWrapper<UserMobile> queryWrapper = Wrappers.lambdaQuery(UserMobile.class)
                     .eq(UserMobile::getMobile, mobile);
             UserMobile userMobile = userMobileMapper.selectOne(queryWrapper);
@@ -269,7 +268,6 @@ public class UserService {
         sessionUser.setPassword(null);
         userSessionStore.save(code, user.getId(), sessionUser, tokenExpireTime, TimeUnit.MINUTES);
         userLoginVo.setUserId(userId);
-        //生成token
         userLoginVo.setToken(createToken(user.getId(), getChannelDataByCode(code).getTokenSecret()));
         return userLoginVo;
     }
@@ -284,10 +282,6 @@ public class UserService {
         return channelDataService.getSecretByCode(getChannelDataByCodeDto);
     }
 
-    /**
-     * 记录一次登录失败（原子 INCR + 首次设置 EXPIRE），用于暴力破解防护。
-     * 手机号/邮箱二选一，二者存在时各自累计。
-     */
     /**
      * 登录成功后清零该账号维度的失败计数。
      */
@@ -304,6 +298,10 @@ public class UserService {
         }
     }
 
+    /**
+     * 记录一次登录失败（原子 INCR + 首次设置 EXPIRE），用于暴力破解防护。
+     * 手机号/邮箱二选一，二者存在时各自累计。
+     */
     private void recordLoginError(String mobile, String email) {
         if (StringUtil.isNotEmpty(mobile)) {
             loginErrorCountOperate.loginErrorCount(

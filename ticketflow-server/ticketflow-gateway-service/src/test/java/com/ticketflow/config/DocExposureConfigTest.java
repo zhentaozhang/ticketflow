@@ -85,11 +85,9 @@ class DocExposureConfigTest {
     /**
      * ticketflow-server/pom.xml 里声明的服务模块数。
      *
-     * <p>用它当期望值，是因为「新增服务却忘了配文档开关」正是这个测试要防的走漏；
-     * 期望值写死时，新增服务的人改完 pom 就会被测试拦住——这本来是对的，但删服务时
-     * 又会反过来逼人把常量改小，久了大家只会把数字改到测试通过为止。
-     * 改成从 pom 推导后，规则变成「每个声明的服务模块都必须有一份 application.yml」，
-     * 语义没变松，但不再需要人工同步这个数字。
+     * <p>用它当期望值：期望值写死时，删服务会逼人把常量改小，久了大家只会把数字改到
+     * 测试通过为止。从 pom 推导后，规则是「每个声明的服务模块都必须有一份 application.yml」，
+     * 语义不变，但不需要人工同步这个数字。
      */
     private static int declaredServiceModules() throws Exception {
         final Path pom = repositoryRoot().resolve("ticketflow-server").resolve("pom.xml");

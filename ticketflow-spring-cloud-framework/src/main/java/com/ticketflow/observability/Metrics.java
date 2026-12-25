@@ -32,7 +32,7 @@ public final class Metrics {
      * <p>
      * 它是<b>端到端落库率的分子</b>：
      * {@code sum(rate(ticketflow_order_created_total[5m])) / sum(rate(ticketflow_program_stock_deduct_total{result="success"}[5m]))}。
-     * 异步架构下“受理成功 ≠ 订单落库成功”，只看受理成功率会得到一个好看但不可信的数字（见 12）。
+     * 异步架构下“受理成功 ≠ 订单落库成功”，只看受理成功率会得到一个好看但不可信的数字。
      */
     public static final String ORDER_CREATED_TOTAL = "ticketflow_order_created_total";
 
@@ -127,7 +127,7 @@ public final class Metrics {
      */
     public static final String SCHEDULED_ROUND_TOTAL = "ticketflow_scheduled_round_total";
 
-    /* ==================== 数据治理（T2-2） ==================== */
+    /* ==================== 数据治理 ==================== */
 
     /** 数据治理任务处理行数/批次，tags：{@link #RESULT}（success/dry_run/skipped/error/logical_only） */
     public static final String DATA_RETENTION_TOTAL = "ticketflow_data_retention_total";
@@ -137,7 +137,7 @@ public final class Metrics {
      * 下单失败后的 Redis 座位/余票回滚结果，tags：{@link #RESULT}。
      * <p>
      * 取值：{@link #RESULT_SUCCESS}（回滚了座位）、{@link #RESULT_SKIPPED}（座位已不属于本单，
-     * 一个都没迁移）、{@link #RESULT_ERROR}（回滚失败并已写 DISCARD_ORDER 等待对账）。
+     * 一个都没回滚）、{@link #RESULT_ERROR}（回滚失败并已写 DISCARD_ORDER 等待对账）。
      * 缺这个指标时，"Lua 扣了但回滚没生效"在生产上完全静默。
      */
     public static final String ROLLBACK_TOTAL = "ticketflow_order_rollback_total";
@@ -180,7 +180,7 @@ public final class Metrics {
      */
     public static final String POST_COMMIT_DISPATCH_TOTAL = "ticketflow_post_commit_dispatch_total";
 
-    /* ==================== 业务 SLO（T2-3） ==================== */
+    /* ==================== 业务 SLO ==================== */
 
     /** 下单受理量（program-service 扣减成功、进入建单流程），用于与落库量对比得到落库率 */
     public static final String ORDER_ACCEPT_TOTAL = "ticketflow_order_accept_total";
@@ -189,7 +189,7 @@ public final class Metrics {
     /** 对账单轮耗时（秒），用于观察对账收敛 P99 */
     public static final String RECONCILE_DURATION_SECONDS = "ticketflow_reconcile_duration_seconds";
 
-    /* ==================== 退票闭环（T3-1） ==================== */
+    /* ==================== 退票闭环 ==================== */
 
     /** 退票申请/审核/执行结果，tags：{@link #RESULT} */
     public static final String ORDER_REFUND_APPLY_TOTAL = "ticketflow_order_refund_apply_total";
@@ -203,7 +203,7 @@ public final class Metrics {
     /** 审核拒绝 */
     public static final String RESULT_REJECTED = "rejected";
 
-    /* ==================== 出票核销（T3-2） ==================== */
+    /* ==================== 出票核销 ==================== */
 
     /** 出票/核销结果，tags：{@link #RESULT} */
     public static final String TICKET_OPERATE_TOTAL = "ticketflow_ticket_operate_total";
@@ -377,9 +377,8 @@ public final class Metrics {
      * 可靠消息对账「重投同一条消息」的结果总数，tags：{@link #RESULT}。
      * <p>
      * 每次重投不能把对账状态重置回「未对账」，也不能既不记次数也不写终态，
-     * 否则同一条失败消息每分钟被无限重投，永远没有人工出口。现在每次重投
-     * 记录次数与下次时间（指数退避），超过上限转 {@code RECONCILIATION_FAIL}
-     * 并打分档为 {@link #RESULT_DEAD} 的指标——这个数字非零就是要人工介入。
+     * 否则同一条失败消息每分钟被无限重投，永远没有人工出口。每次重投都记录次数与下次时间（指数退避），
+     * 超过上限转 {@code RECONCILIATION_FAIL} 并记为 {@link #RESULT_DEAD} 的指标——这个数字非零就是要人工介入。
      * 取值：{@link #RESULT_SUCCESS}（重投成功）/ {@link #RESULT_RETRY}（本次失败已排下次）/
      * {@link #RESULT_DEAD}（重投次数用尽，转人工）。
      */
@@ -421,7 +420,7 @@ public final class Metrics {
      * 取值：
      * <ul>
      *   <li>{@link #RESULT_SUCCESS}：本轮扫描完成 / 单条回收成功；</li>
-     *   <li>{@link #RESULT_DRY_RUN}：灰度期只统计不动作（<b>这个数字就是「一天有多少孤儿」</b>）；</li>
+     *   <li>{@link #RESULT_DRY_RUN}：dry-run 只统计不动作（<b>这个数字就是「一天有多少孤儿」</b>）；</li>
      *   <li>{@link #RESULT_SKIPPED}：查到订单，不是孤儿；</li>
      *   <li>{@link #RESULT_EMPTY}：本轮没有节目可扫；</li>
      *   <li>{@link #RESULT_ERROR}：扫描或回收失败；</li>
@@ -442,7 +441,7 @@ public final class Metrics {
     /**
      * 被判定为孤儿的锁座「年龄」（秒，Timer）。
      * <p>
-     * 灰度第一阶段的核心产出：如果这个分布整体很大（比如集中在数小时），说明回收阈值
+     * 观察分布的核心产出：如果这个分布整体很大（比如集中在数小时），说明回收阈值
      * 可以放宽、扫描频率可以降低；如果集中在 10~20 分钟，说明事故发生在「Lua 成功到发消息」
      * 那一小段，扫描频率需要保持。
      */
@@ -470,7 +469,7 @@ public final class Metrics {
     /**
      * 订单列表查询的页码分桶计数，tags：{@link #PAGE_BUCKET}。
      * <p>
-     * 现在 {@code selectList} 用 {@code limit offset, size} 深分页：分片广播下 offset 越大，
+     * {@code selectList} 用 {@code limit offset, size} 深分页：分片广播下 offset 越大，
      * 每张物理表都要先丢弃前 N 行。是否值得改成 keyset 分页，取决于「用户实际翻到多深」——
      * 这个指标就是那个依据。分桶而不是精确页码：精确页码是无界标签。
      * <p>

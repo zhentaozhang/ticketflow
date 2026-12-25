@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TARGET_DIR="${SCRIPT_DIR}"
 TARGET="${TARGET_DIR}/opentelemetry-javaagent.jar"
 
-# 默认稳定版（2025-11 验证 v2.31.1 为 latest）；可通过环境变量覆盖
+# 默认稳定版本；可通过环境变量覆盖
 OTEL_AGENT_VERSION="${OTEL_AGENT_VERSION:-v2.31.1}"
 BASE_URL="https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/${OTEL_AGENT_VERSION}"
 
@@ -25,7 +25,7 @@ mkdir -p "${TARGET_DIR}"
 
 echo ">> 下载 OpenTelemetry Java Agent ${OTEL_AGENT_VERSION} ..."
 curl -fsSL -o "${TARGET}" "${BASE_URL}/opentelemetry-javaagent.jar"
-# 官方已不再对每个版本发布 .sha256（改为 .asc 签名/attestation），这里尽力下载校验，缺失不阻断
+# 官方只发布 .asc 签名/attestation，不提供 .sha256，这里尽力下载校验，缺失不阻断
 if curl -fsSL -o "${TARGET}.sha256" "${BASE_URL}/opentelemetry-javaagent.jar.sha256"; then
   if command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1; then
     HASH_TOOL="shasum -a 256"

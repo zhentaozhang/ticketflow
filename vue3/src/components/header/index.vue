@@ -38,15 +38,13 @@
 /**
  * 全站顶栏。
  *
- * 六块职责分开，本文件只保留骨架与主题切换按钮。注意不要把这几个组件的
- * 样式抄回本文件：scoped 样式只作用于自己模板里的元素，抄进来也命中不到
- * CityPicker 的 .city-dropdown / .city-grid / .city-hot-chip，是纯死代码。
- *
- * 拆分如下：
+ * 本文件只保留骨架与主题切换按钮，六块职责分开：
  * - CityPicker       城市选择（已有独立组件，样式自带）
  * - HeaderSearch     搜索框（关键词只进 URL query）
  * - HeaderUserMenu   头像下拉 / 登录注册
- * 本文件只保留骨架与主题切换按钮。
+ *
+ * 不要把子组件样式抄回本文件：scoped 样式只作用于自己模板里的元素，
+ * 抄进来也命中不到 CityPicker 的 .city-dropdown / .city-grid / .city-hot-chip，是纯死代码。
  */
 import { Moon, Sunny } from '@element-plus/icons-vue'
 import TfLogo from '@/components/brand/TfLogo.vue'

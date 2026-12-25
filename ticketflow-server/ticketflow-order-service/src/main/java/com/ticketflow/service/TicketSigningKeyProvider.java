@@ -27,6 +27,7 @@ public class TicketSigningKeyProvider {
 
     public static final String DEFAULT_SECRET = "ticketflow-dev-secret-change-me";
     private static final String HMAC_ALGORITHM = "HmacSHA256";
+    /** 生产密钥最小长度：HMAC-SHA256 至少 256 位。 */
     private static final int MIN_PRODUCTION_SECRET_LENGTH = 32;
 
     private final String legacySecret;
@@ -71,6 +72,7 @@ public class TicketSigningKeyProvider {
                 signingKeys.put(parts[0].trim(), parts[1].trim());
             }
         }
+        // 未配置 signing-keys 时回退到单密钥 v1，兼容既有票面二维码
         if (signingKeys.isEmpty()) {
             signingKeys.put("v1", legacySecret);
         }

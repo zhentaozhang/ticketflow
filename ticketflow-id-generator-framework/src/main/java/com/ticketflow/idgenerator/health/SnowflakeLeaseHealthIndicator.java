@@ -10,8 +10,7 @@ import org.springframework.boot.actuate.health.HealthIndicator;
  * <p>
  * 租约连续续约失败达阈值时，本实例仍在用旧 workId 发号，而槽位可能已被新实例抢走 ——
  * 这时的正确动作是"被摘流量"，而不是继续默默发可能重复的 ID。
- * {@code WorkAndDataCenterIdHandler#isLeaseHealthy()} 早就存在，但全仓没有调用方，
- * 所以这个 guard 一直是空的；这里把它接到 actuator 上。
+ * 这里把 {@code WorkAndDataCenterIdHandler#isLeaseHealthy()} 接到 actuator，供编排侧判断是否摘流量。
  */
 @RequiredArgsConstructor
 public class SnowflakeLeaseHealthIndicator implements HealthIndicator {

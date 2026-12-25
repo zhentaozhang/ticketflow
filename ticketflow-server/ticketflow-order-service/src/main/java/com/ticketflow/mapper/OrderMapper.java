@@ -19,14 +19,8 @@ public interface OrderMapper extends BaseMapper<Order> {
      * @param userId 用户id
      * @param programId 节目id
      * @return 结果
-     * */
-    Integer accountOrderCount(@Param("userId")Long userId,@Param("programId")Long programId);
-
-    /*
-     * 已移除 selectPaidWithoutTickets：它是「整单无票」判据，而补票任务现在扫的是
-     * 「最近已支付的订单 + 应用侧比对票数」（见 selectRecentPaidOrders），一条都不漏。
-     * 保留它会留下第二个判据来源，容易让人以为"补票只补整单无票"。
      */
+    Integer accountOrderCount(@Param("userId")Long userId,@Param("programId")Long programId);
 
     /**
      * 已支付、且在给定窗口内可扫的订单（供补票任务逐单核对票数）。

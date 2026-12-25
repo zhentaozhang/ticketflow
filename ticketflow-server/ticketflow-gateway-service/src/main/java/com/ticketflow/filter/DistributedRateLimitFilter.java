@@ -50,6 +50,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     private static final long RESULT_REJECTED = 0L;
     private static final long RESULT_FALLBACK = -2L;
     private static final long RESULT_INVALID_ARGS = -1L;
+    /** fail-open 告警的最小间隔：Redis 持续故障时避免每请求刷日志。 */
     private static final long WARN_INTERVAL_MS = 5000L;
     private static final String COUNTER_NAME = "ticketflow_gateway_distributed_rate_limit_total";
     private static final String ROUTE_COUNTER_NAME =
@@ -98,6 +99,7 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
+        // 探活接口不限流，避免健康检查被误杀
         if (path.startsWith("/actuator")) {
             return chain.filter(exchange);
         }

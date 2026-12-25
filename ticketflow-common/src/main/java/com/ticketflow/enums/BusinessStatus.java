@@ -8,7 +8,7 @@ package com.ticketflow.enums;
 public enum BusinessStatus {
     /**
      * 通用状态枚举
-     * */
+     */
     YES(1,"是"),
     NO(0,"否")
     ;

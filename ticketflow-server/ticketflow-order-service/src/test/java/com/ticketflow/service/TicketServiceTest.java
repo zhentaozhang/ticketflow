@@ -139,8 +139,7 @@ class TicketServiceTest {
     @Test
     void 三段票面必须被拒绝() {
         // 票面格式只有一种：keyId|ticketNo|orderNumber|signature。
-        // 不接受 3 段（无 keyId，逐个试历史密钥）的宽松格式：本项目从未上线，
-        // 出票唯一入口一直产的就是 4 段，解析必须拒绝 3 段。
+        // 出票唯一入口只产出 4 段，没有 3 段的历史票面，解析必须拒绝 3 段。
         String threeSegment = java.util.Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("11|1000001|abc123".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 

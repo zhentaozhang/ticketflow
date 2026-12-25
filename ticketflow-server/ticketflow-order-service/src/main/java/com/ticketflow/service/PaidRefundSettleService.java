@@ -31,7 +31,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 已支付订单退款的本地收尾（T3-1）。
+ * 已支付订单退款的本地收尾。
  * <p>
  * 单独成 bean 的原因与 {@link OrderRefundSettleService} 相同：{@code @Transactional} 必须经过代理，
  * 在调用方同类里直接调用等于没有事务。收尾要同时完成：

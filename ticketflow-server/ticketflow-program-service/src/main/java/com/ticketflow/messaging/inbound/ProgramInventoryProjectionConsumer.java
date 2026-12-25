@@ -43,6 +43,7 @@ public class ProgramInventoryProjectionConsumer {
                     events.add(event);
                 }
             } catch (Exception e) {
+                // 单条解析失败只跳过，避免毒消息卡住整批和分区消费
                 log.error("库存投影事件解析失败，跳过 value : {}", value, e);
             }
         }

@@ -32,7 +32,7 @@ import static com.ticketflow.constant.Constant.SPRING_INJECT_PREFIX_DISTINCTION_
  * Kafka 异步订单创建消费者（批量监听）。
  * <p>
  * 一批记录解析后交给 {@link OrderBatchCreateService} 按分片微批落库；
- * 延迟超过丢弃闸的消息仍按原逻辑回滚 Redis 座位并写 DISCARD_ORDER 留痕。
+ * 延迟超过阈值只打告警，消息继续落库，不静默丢单。
  */
 @Slf4j
 @NoArgsConstructor
@@ -74,7 +74,7 @@ public class CreateOrderConsumer {
     }
 
     /**
-     * 丢弃闸：消息从下单到被处理超过这个时长就直接丢弃（那时用户已经不等了）。
+     * 延迟告警阈值：消息从下单到被处理超过这个时长只打告警并继续落库，不丢单。
      */
     static final long MESSAGE_DELAY_TIME = 20000L;
 
@@ -100,6 +100,7 @@ public class CreateOrderConsumer {
                 continue;
             }
             OrderCreateMq orderCreateMq = JSON.parseObject(value, OrderCreateMq.class);
+            // 优先用 Kafka 记录时间，缺失时回退到消息内下单时间
             long recordTimestamp = (consumerRecord.timestamp() > 0)
                     ? consumerRecord.timestamp()
                     : (orderCreateMq.getCreateOrderTime() != null

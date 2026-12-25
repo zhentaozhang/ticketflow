@@ -39,7 +39,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 孤儿锁座回收的裁决测试（对应执行计划里的 IT-1 ~ IT-4）。
+ * 孤儿锁座回收的裁决测试。
  * <p>
  * 这里用 mock 而不是 Testcontainers：回收动作本身（座位状态迁移 + owner 校验）已经由
  * {@code ProgramLuaScriptIT} 在真实 Redis 上覆盖了，本类要证明的是<b>裁决逻辑</b>——

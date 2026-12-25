@@ -26,17 +26,17 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 图片操作工具类。提供验证码图片的裁剪、拼接、模糊等图形处理功能。
- **/
+ */
 public class ImageUtils {
     private static final Logger logger = LoggerFactory.getLogger(ImageUtils.class);
     /**
      * 滑块底图
-     * */
+     */
     private static final Map<String, String> ORIGINAL_CACHE_MAP = new ConcurrentHashMap<>();
     
     /**
      * 滑块
-     * */
+     */
     private static final Map<String, String> SLIDING_BLOCK_CACHE_MAP = new ConcurrentHashMap<>();
     
     private static final Map<String, String[]> FILE_NAME_MAP = new ConcurrentHashMap<>();
@@ -44,7 +44,7 @@ public class ImageUtils {
     private static final Integer SIX = 6;
 
     public static void cacheImage(String captchaOriginalPathJigsaw) {
-        //滑动拼图
+        // 滑动拼图
         if (StringUtils.isBlank(captchaOriginalPathJigsaw)) {
             ORIGINAL_CACHE_MAP.putAll(getResourcesImagesFile("defaultImages/jigsaw/original"));
             SLIDING_BLOCK_CACHE_MAP.putAll(getResourcesImagesFile("defaultImages/jigsaw/slidingBlock"));
@@ -90,16 +90,10 @@ public class ImageUtils {
     }
 
     /**
-     * 图片转base64 字符串
+     * base64 字符串转图片。
      *
-     * @param templateImage
-     * @return
-     */
-    /**
-     * base64 字符串转图片
-     *
-     * @param base64String
-     * @return
+     * @param base64String 图片 base64 字符串
+     * @return 解码后的图片，失败时返回 null
      */
     public static BufferedImage getBase64StrToImage(String base64String) {
         try {
@@ -115,7 +109,7 @@ public class ImageUtils {
 
 
     private static Map<String, String> getResourcesImagesFile(String path) {
-        //默认提供六张底图
+        // 默认提供六张底图
         Map<String, String> imgMap = new HashMap<>(64);
         ClassLoader classLoader = ImageUtils.class.getClassLoader();
         for (int i = 1; i <= SIX; i++) {

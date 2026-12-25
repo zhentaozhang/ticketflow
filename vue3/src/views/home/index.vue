@@ -51,7 +51,7 @@ import HomeSkeleton from './components/HomeSkeleton.vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
 import { useHomePrograms } from '@/views/home/useHomePrograms'
 
-// 默认展示现代演艺 Hero 横幅；后续接入运营多图轮播时传入对应 URL 数组即可
+// 传多张图片 URL 时展示轮播；为空或单张时回退到内置 Hero 横幅
 const bannerImages: string[] = []
 
 const { loading, categories, sections, hasData, loadCategories } = useHomePrograms()

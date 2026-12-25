@@ -4,7 +4,7 @@ const THEME_KEY = 'tf_theme'
 type ThemeName = 'dark' | 'light'
 
 /**
- * 一个页面里可能有多处需要读/写主题（顶栏按钮、将来的设置页）。
+ * 一个页面里可能有多处需要读/写主题（顶栏按钮、设置页等）。
  * 用模块级单例保存 isDark，避免每次调用都新建 state、各自与 localStorage 脱节。
  */
 const isDark = ref(false)

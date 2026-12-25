@@ -65,7 +65,7 @@ const { userId } = useAuth()
  * 子页路径一律写绝对路径。
  *
  * 不要用 './editPassword' 这类相对路径：<router-link> 会按当前路由解析，
- * 一旦本页将来被挂到更深的层级（或通过别名访问），相对路径就会指到别处。
+ * 本页若被挂到更深的层级（或通过别名访问），相对路径就会指到别处。
  */
 const accountLists = ref<AccountItem[]>([
   {

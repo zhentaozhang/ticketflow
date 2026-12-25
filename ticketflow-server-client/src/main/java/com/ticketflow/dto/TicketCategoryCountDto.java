@@ -14,11 +14,11 @@ public class TicketCategoryCountDto {
     
     /**
      * 票档id
-     * */
+     */
     private Long ticketCategoryId;
     
     /**
      * 数量
-     * */
+     */
     private Long count;
 }

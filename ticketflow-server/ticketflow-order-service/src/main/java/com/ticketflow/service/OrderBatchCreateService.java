@@ -59,11 +59,13 @@ public class OrderBatchCreateService {
 
     private static final Log MYBATIS_LOG = LogFactory.getLog(OrderBatchCreateService.class);
 
-    /** 单批固定上限，避免多值 INSERT 超过 max_allowed_packet（见计划边界检查清单 #5）。 */
+    /** 单批固定上限，避免多值 INSERT 超过 max_allowed_packet。 */
     public static final int BATCH_SIZE = 200;
 
+    /** 分片拓扑：2 物理库 × 8 表，用于计算 orderNumber 的路由基因。 */
     private static final int DB_SHARD_COUNT = 2;
     private static final int TABLE_SHARD_COUNT = 8;
+    /** 批量投递投影事件最多等 1 秒 ack，超时的 outbox 留给定时任务补发。 */
     private static final long KAFKA_ACK_WAIT_MS = 1000L;
 
     private final UidGenerator uidGenerator;
@@ -166,6 +168,7 @@ public class OrderBatchCreateService {
             order.setTakeTicketMode("请使用购票人身份证直接入场");
             long createTimeMs = message.getCreateOrderTime() == null
                     ? nowMs : message.getCreateOrderTime().getTime();
+            // 极端积压超过支付窗口的订单直接以 CANCEL 终态落库，投影事件按释放处理，回补 Redis 已扣座位
             boolean expired = cancelWindowMs > 0 && nowMs - createTimeMs >= cancelWindowMs;
             if (expired) {
                 order.setOrderStatus(OrderStatus.CANCEL.getCode());
@@ -306,6 +309,7 @@ public class OrderBatchCreateService {
         List<CompletableFuture<?>> futures = new ArrayList<>(events.size());
         for (ProgramInventoryProjectionEvent event : events) {
             try {
+                // 以 programId 为 key，保证同节目事件进入同一分区按序投影
                 futures.add(kafkaTemplate.send(inventoryProjectionTopic,
                         String.valueOf(event.getProgramId()), JSON.toJSONString(event)));
             } catch (Exception e) {
@@ -340,6 +344,7 @@ public class OrderBatchCreateService {
         }
     }
 
+    /** 写 ORDER_MQ 成功标记：查询与补偿先看这个标记，命中即知订单已落库。 */
     private void markOrderMqReady(List<Long> createdOrderNumbers) {
         if (createdOrderNumbers.isEmpty()) {
             return;
@@ -350,12 +355,14 @@ public class OrderBatchCreateService {
                     String.valueOf(orderNumber));
         }
         try {
+            // 标记保留 10 分钟，覆盖消费查询与补偿窗口
             redisCache.setBatch(keyValues, 10, TimeUnit.MINUTES);
         } catch (Exception e) {
             log.warn("写入 ORDER_MQ 成功标记失败 count : {}", createdOrderNumbers.size(), e);
         }
     }
 
+    /** 累加已落库水位，供排队室 AIMD 计算在途量。 */
     private void recordPersisted(int count) {
         if (count <= 0) {
             return;

@@ -12,6 +12,6 @@ public interface MessageConsumer {
      * 消息处理
      * @param message 消息
      * 
-     * */
+     */
     void accept(ObjectRecord<String, String> message);
 }

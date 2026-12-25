@@ -8,7 +8,7 @@ package com.ticketflow.redisson.core;
  * 消费者每个分区独立监听，相当于给 Redis 延迟队列做了水平拆分。
  *
  * getIndex() 使用 synchronized 保证线程安全的自增轮询。
- **/
+ */
 public class IsolationRegionSelector {
 
 	private int count = 0;

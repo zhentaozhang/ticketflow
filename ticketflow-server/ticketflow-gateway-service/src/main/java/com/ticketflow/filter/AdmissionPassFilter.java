@@ -69,6 +69,7 @@ public class AdmissionPassFilter implements GlobalFilter, Ordered {
         if (StringUtil.isEmpty(path)) {
             return false;
         }
+        // 先归一化再匹配，避免编码/路径穿越绕过通行证校验
         String downstream = InternalAccessFilter.toDownstreamPath(InternalAccessFilter.canonicalize(path));
         return downstream != null && downstream.startsWith("/program/order/create");
     }

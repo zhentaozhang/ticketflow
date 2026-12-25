@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * @see ConsumerTask 消费任务接口
  * @see DelayBaseQueue 底层的 RBlockingQueue
- **/
+ */
 @Slf4j
 public class DelayConsumerQueue extends DelayBaseQueue{
 
@@ -147,7 +147,6 @@ public class DelayConsumerQueue extends DelayBaseQueue{
                             try (TraceContextHandle handle = TraceContextUtil.openScope(unwrapResult.getHeaders())) {
                                 try {
                                     consumerTask.execute(unwrapResult.getPayload());
-                                    // 执行成功：清理该消息的重试计数
                                     clearRetryCount(content);
                                 } catch (Exception e) {
                                     handleConsumeFailure(content, e);

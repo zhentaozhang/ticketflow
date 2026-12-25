@@ -94,7 +94,7 @@ public class OrderCreateService {
     public String doCreate(OrderCreateCommand orderCreateDomain) {
         LambdaQueryWrapper<Order> orderLambdaQueryWrapper =
                 Wrappers.lambdaQuery(Order.class).eq(Order::getOrderNumber, orderCreateDomain.getOrderNumber());
-        //如果订单存在了，那么直接拒绝
+        // 订单已存在：直接拒绝
         Order oldOrder = orderMapper.selectOne(orderLambdaQueryWrapper);
         if (Objects.nonNull(oldOrder)) {
             throw new TicketFlowFrameException(BaseCode.ORDER_EXIST);
@@ -104,9 +104,9 @@ public class OrderCreateService {
         order.setId(uidGenerator.getUid());
         order.setDistributionMode("电子票");
         order.setTakeTicketMode("请使用购票人身份证直接入场");
-        //购票人订单对象
+        // 购票人明细
         List<OrderTicketUser> orderTicketUserList = new ArrayList<>();
-        //购票人订单记录对象
+        // 购票人流水
         List<OrderTicketUserRecord> orderTicketUserRecordList = new ArrayList<>();
         for (OrderTicketUserCreateDto orderTicketUserCreateDto : orderCreateDomain.getOrderTicketUserCreateDtoList()) {
             OrderTicketUser orderTicketUser = new OrderTicketUser();
@@ -121,13 +121,10 @@ public class OrderCreateService {
             orderTicketUserRecord.setRecordTypeCode(RecordType.REDUCE.getCode());
             orderTicketUserRecordList.add(orderTicketUserRecord);
         }
-        //插入主订单
+        // 主订单、购票人明细、流水、订单节目在同一事务内落库
         orderMapper.insert(order);
-        //插入购票人订单
         orderTicketUserService.saveBatch(orderTicketUserList);
-        //插入购票人订单记录
         orderTicketUserRecordService.saveBatch(orderTicketUserRecordList);
-        //插入订单节目
         OrderProgram orderProgram = new OrderProgram();
         orderProgram.setId(uidGenerator.getUid());
         orderProgram.setProgramId(order.getProgramId());

@@ -29,7 +29,7 @@ public class ApiResponse<T> implements Serializable {
      * 稳定不变的字符串错误标识（{@link BaseCode#getReason()}），成功时为 {@code "ok"}。
      * <p>
      * 新增字段是<b>加法</b>：老客户端忽略它、行为不变；新客户端可以据此判类，
-     * 而不必硬编码数字码。数字码将来若再调整，reason 保持不变。
+     * 而不必硬编码数字码。数字码若调整，reason 保持不变。
      */
     @Schema(description = "错误标识（稳定字符串，如 gateway.rate.limited）")
     private String reason;

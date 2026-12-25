@@ -26,7 +26,7 @@ import static com.ticketflow.core.DistributedLockConstants.PROGRAM_ORDER_CREATE_
  * 校验通过后 → 将订单创建消息发往 Kafka → 异步消费完成 DB 写入。
  * <p>
  * V1 同步路径已关闭；V2 将写操作剥离到 Kafka 消费者，释放请求线程。
- **/
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor

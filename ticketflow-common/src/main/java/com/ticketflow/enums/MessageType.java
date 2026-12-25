@@ -10,7 +10,7 @@ import lombok.Getter;
 public enum MessageType {
     /**
      * 消息类型枚举
-     * */
+     */
     DELAY_ORDER_CANCEL(1,"延迟订单取消"),
     ;
 

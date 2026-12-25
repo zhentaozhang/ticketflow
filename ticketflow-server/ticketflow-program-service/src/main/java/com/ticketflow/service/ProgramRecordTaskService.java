@@ -68,13 +68,6 @@ public class ProgramRecordTaskService {
     }
     
     /**
-     * 按创建时间批量更新处理状态。
-     * 用于对账任务处理完成后标记已处理。
-     *
-     * @param programRecordTaskUpdateDto 对账记录更新参数
-     * @return 受影响行数
-     */
-    /**
      * 清理已处理且早于 cutoff 的对账记录（数据治理任务调用）。
      * 只删 handle_status=2 的记录：未处理的必须留给对账任务，不能因为过期一起删掉。
      *
@@ -124,6 +117,13 @@ public class ProgramRecordTaskService {
         return count == null ? 0L : count;
     }
 
+    /**
+     * 按创建时间批量更新处理状态。
+     * 用于对账任务处理完成后标记已处理。
+     *
+     * @param programRecordTaskUpdateDto 对账记录更新参数
+     * @return 受影响行数
+     */
     @Transactional(rollbackFor = Exception.class)
     public Integer updateByCreateTime(ProgramRecordTaskUpdateDto programRecordTaskUpdateDto){
         Set<Long> idSet = programRecordTaskUpdateDto.getIdSet();

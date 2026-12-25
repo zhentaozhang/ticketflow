@@ -10,7 +10,7 @@ import lombok.Getter;
 public enum MessageSendStatus {
     /**
      * 消息发送状态枚举
-     * */
+     */
     UNSENT(1,"未发送"),
     SEND_FAIL(3,"发送失败"),
     SEND_SUCCESS(2,"发送成功"),

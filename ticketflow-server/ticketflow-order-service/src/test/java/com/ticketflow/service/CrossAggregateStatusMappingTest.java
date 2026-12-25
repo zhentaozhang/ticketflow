@@ -17,9 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 跨聚合状态枚举的映射契约。
  * <p>
  * {@code OrderStatus}（交易视角）与 {@code PayBillStatus}（资金视角）取值语义一一对应，
- * 但它们是两个独立的状态机。过去 {@code OrderPaymentService.payCheck} 直接比较两个枚举的
- * 数值（{@code Objects.equals(order.getOrderStatus(), payBillStatus)}），靠的是取值恰好对齐。
- * 那种耦合不报错、也不为 null，只是在任一方新增或重排状态后静默算错。
+ * 但它们是两个独立的状态机，必须经 {@code toOrderStatus} 显式映射。
+ * 直接比较两个枚举的数值依赖取值恰好对齐，任一方新增或重排状态后会静默算错。
  */
 class CrossAggregateStatusMappingTest {
 

@@ -27,6 +27,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProgramDarkPoolService {
 
+    /** 撮合窗口最多探测队头 20 条候补，防队头阻塞。 */
     private static final int MATCH_WINDOW = 20;
     private static final RedisScript<String> DARK_POOL_SCRIPT = createScript("lua/programSeatDarkPoolMatch.lua");
     private static final RedisScript<String> DARK_POOL_FLUSH_SCRIPT = createScript("lua/programSeatDarkPoolFlush.lua");
@@ -43,7 +44,6 @@ public class ProgramDarkPoolService {
         }
         Long programId = dto.getProgramId();
         Long ticketCategoryId = dto.getTicketCategoryId();
-        // 确保位图已初始化
         seatBitsetService.ensureInitialized(programId, ticketCategoryId);
         SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
         List<Integer> denseIndices = new ArrayList<>();
@@ -85,6 +85,7 @@ public class ProgramDarkPoolService {
         for (int i = 0; i < array.size(); i++) {
             JSONObject item = array.getJSONObject(i);
             String member = item.getString("member");
+            // member 格式：waitlistNo:userId:count:requireContiguous:preGeneratedOrderNumber
             String[] parts = member == null ? new String[0] : member.split(":");
             WaitlistMatchResult match = new WaitlistMatchResult();
             if (parts.length >= 5) {
@@ -155,6 +156,7 @@ public class ProgramDarkPoolService {
     public int flushDueDarkPools() {
         List<String> keys = List.of(
                 RedisKeyBuild.createRedisKey(RedisKeyManage.DARKPOOL_DELAYED).getRelKey());
+        // 单轮最多回流 50 个票档，避免一次扫太多
         String result = redisCache.executeScript(DARK_POOL_DUE_SCRIPT, keys,
                 String.valueOf(System.currentTimeMillis()), "50");
         if (result == null) {

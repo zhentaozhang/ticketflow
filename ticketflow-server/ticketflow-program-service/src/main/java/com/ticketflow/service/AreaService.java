@@ -43,6 +43,7 @@ public class AreaService {
     private static final List<String> HOT_AREA_NAMES = List.of(
             "全国", "北京", "上海", "深圳", "广州", "杭州", "天津", "重庆", "成都", "中国香港");
 
+    /** 本地缓存上限与 1 小时 TTL：运营数据变更靠 TTL 收敛，同时防止无界增长。 */
     private static final long CACHE_MAX_SIZE = 1000L;
     private static final long CACHE_EXPIRE_HOURS = 1L;
 

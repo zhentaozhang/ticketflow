@@ -15,9 +15,9 @@ import java.util.List;
  * <p>
  * 入队与订单状态 CAS 在同一个本地事务里，所以"状态改了但没入队"不会发生。
  * <p>
- * <b>为什么不保留 {@code d_order.program_sync_*} 冗余列</b>：双写会让每次入队/收尾多打一次
+ * <b>为什么独立成 outbox 表而不冗余在 {@code d_order} 上</b>：双写会让每次入队/收尾多打一次
  * {@code d_order} 主表（一张 16 分片的热表），并在两套状态之间制造一致性维护成本；
- * 本项目未上线，不存在依赖这些列的实例。outbox 表是唯一权威。
+ * outbox 表是唯一权威。
  */
 public interface OrderProgramSyncMapper {
 
@@ -116,16 +116,6 @@ public interface OrderProgramSyncMapper {
     int deleteSyncedByOrderNumbers(@Param("orderNumbers") List<Long> orderNumbers);
 
     /**
-     * 差异扫描：终态订单（已支付/已取消）却没有 outbox 登记行的 V2 订单。
-     * <p>
-     * 正常链路里这类行不应该存在（入队和状态 CAS 同事务）。真出现说明有写路径绕过了 outbox，
-     * 而这些行没有 payload、无法自动重放——只上报，交人工按订单核对节目服务 DB。
-     * <p>
-     * 用 {@code NOT EXISTS} 而不是在订单表上查同步状态字段：outbox 表是唯一权威，
-     * 判断"没登记过"就是"outbox 里没有这行"。LEFT JOIN 在分片表上会退化成广播，
-     * {@code NOT EXISTS} 能带分片键下推到各自的分片。
-     */
-    /**
      * 从一批订单号里挑出"节目数据还没收敛"的（outbox 仍有 待同步(1) 或 死信(3)）。
      * <p>
      * 数据治理要用它挡住归档：outbox 行还在、订单行却已被逻辑删除，那笔同步就再也没有归属可查。
@@ -141,6 +131,16 @@ public interface OrderProgramSyncMapper {
             + "</script>")
     List<Long> selectUnconverged(@Param("orderNumbers") List<Long> orderNumbers);
 
+    /**
+     * 差异扫描：终态订单（已支付/已取消）却没有 outbox 登记行的 V2 订单。
+     * <p>
+     * 正常链路里这类行不应该存在（入队和状态 CAS 同事务）。真出现说明有写路径绕过了 outbox，
+     * 而这些行没有 payload、无法自动重放——只上报，交人工按订单核对节目服务 DB。
+     * <p>
+     * 用 {@code NOT EXISTS} 而不是在订单表上查同步状态字段：outbox 表是唯一权威，
+     * 判断"没登记过"就是"outbox 里没有这行"。LEFT JOIN 在分片表上会退化成广播，
+     * {@code NOT EXISTS} 能带分片键下推到各自的分片。
+     */
     @Select("SELECT o.order_number AS orderNumber FROM d_order o "
             + "WHERE o.status = 1 "
             + "AND o.order_status IN (2, 3) "

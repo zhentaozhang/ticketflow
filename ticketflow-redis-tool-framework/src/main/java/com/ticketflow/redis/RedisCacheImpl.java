@@ -79,7 +79,6 @@ public class RedisCacheImpl implements RedisCache {
     public <T> T get(RedisKeyBuild redisKeyBuild, Class<T> clazz) {
         CacheUtil.checkNotBlank(redisKeyBuild);
         String key = redisKeyBuild.getRelKey();
-        // 如果取String类型 则直接取出返回
         String cachedValue = redisTemplate.opsForValue().get(key);
         if (String.class.isAssignableFrom(clazz)) {
             return (T) cachedValue;
@@ -421,7 +420,6 @@ public class RedisCacheImpl implements RedisCache {
         CacheUtil.checkNotBlank(hashKey);
         String key = redisKeyBuild.getRelKey();
         Object o = redisTemplate.opsForHash().get(key, hashKey);
-        // 如果取String类型 则直接取出返回
         if (String.class.isAssignableFrom(clazz)) {
             return (T) o;
         }

@@ -94,7 +94,7 @@ import static com.ticketflow.core.DistributedLockConstants.GET_PROGRAM_LOCK;
 import static com.ticketflow.util.DateUtils.FORMAT_DATE;
 
 /**
- * 节目服务核心逻辑（~1000行），覆盖完整生命周期：
+ * 节目服务核心逻辑，覆盖完整生命周期：
  * CRUD：创建（含多级缓存预热）、分页搜索、详情查询
  * 下单路径：seatLock → 余票扣减 → 投递订单
  * 支付/取消回调：operateProgramData → 更新 DB+Redis+Lua 原子释放
@@ -145,10 +145,8 @@ public class ProgramService {
      *
      */
     public PageVo<ProgramListVo> search(ProgramSearchDto programSearchDto) {
-        //将入参的参数进行具体的组装
         setQueryTime(programSearchDto);
         try {
-            //使用elasticsearch查询
             PageVo<ProgramListVo> pageVo = programEs.search(programSearchDto);
             // 只要 ES 正常响应（即使结果为空列表，说明无匹配节目），即直接返回，避免冷门词穿透回源 MySQL
             if (pageVo != null) {
@@ -301,9 +299,7 @@ public class ProgramService {
      *
      */
     public PageVo<ProgramListVo> selectPage(ProgramPageListDto programPageListDto) {
-        //处理时间范围参数
         setQueryTime(programPageListDto);
-        //使用elasticsearch查询
         PageVo<ProgramListVo> pageVo = programEs.selectPage(programPageListDto);
         if (pageVo != null && CollectionUtil.isNotEmpty(pageVo.getList())) {
             return pageVo;
@@ -324,7 +320,7 @@ public class ProgramService {
         if (CollectionUtil.isNotEmpty(programListVoList)) {
             return programListVoList;
         }
-        //ES 无数据或不可用时走 DB 兜底（按热度取 10 条，不保留随机排序与排除逻辑）
+        // ES 无数据或不可用时走 DB 兜底（按热度取 10 条，不保留随机排序与排除逻辑）
         ProgramPageListDto programPageListDto = new ProgramPageListDto();
         BeanUtil.copyProperties(programRecommendListDto, programPageListDto);
         programPageListDto.setType(2);
@@ -356,7 +352,7 @@ public class ProgramService {
         List<Long> programIdList = iPage.getRecords().stream().map(Program::getId).collect(Collectors.toList());
         Map<Long, TicketCategoryAggregate> ticketCategoryMap = selectTicketCategoryMap(programIdList);
 
-        // 4. 本地查询地区名称（d_area 已内聚到本服务的 ds_0 单表）
+        // 4. 本地查询地区名称（d_area 在本服务的 ds_0 单表）
         Map<Long, String> tempAreaMap = new HashMap<>(64);
         AreaSelectDto areaSelectDto = new AreaSelectDto();
         areaSelectDto.setIdList(iPage.getRecords().stream().map(Program::getAreaId).distinct().collect(Collectors.toList()));
@@ -540,7 +536,7 @@ public class ProgramService {
             try {
                 return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM, programId)
                         , ProgramVo.class,
-                        () -> createProgramVo(programId)   //查 DB 回填
+                        () -> createProgramVo(programId)   // 查 DB 回填
                         , expireTime,
                         timeUnit);
             } finally {
@@ -715,10 +711,8 @@ public class ProgramService {
      * @return 节目完整详情
      */
     public ProgramVo getDetailFromDb(Long programId) {
-        //从数据库查询节目数据
         ProgramVo programVo = createProgramVo(programId);
 
-        //设置节目类型相关信息
         ProgramCategory programCategory = getProgramCategory(programVo.getProgramCategoryId());
         if (Objects.nonNull(programCategory)) {
             programVo.setProgramCategoryName(programCategory.getName());
@@ -728,13 +722,11 @@ public class ProgramService {
             programVo.setParentProgramCategoryName(parentProgramCategory.getName());
         }
 
-        //查询节目演出时间
         LambdaQueryWrapper<ProgramShowTime> programShowTimeLambdaQueryWrapper =
                 Wrappers.lambdaQuery(ProgramShowTime.class).eq(ProgramShowTime::getProgramId, programId);
         ProgramShowTime programShowTime = Optional.ofNullable(programShowTimeMapper.selectOne(programShowTimeLambdaQueryWrapper))
                 .orElseThrow(() -> new TicketFlowFrameException(BaseCode.PROGRAM_SHOW_TIME_NOT_EXIST));
 
-        //组装演出时间信息
         programVo.setShowTime(programShowTime.getShowTime());
         programVo.setShowDayTime(programShowTime.getShowDayTime());
         programVo.setShowWeekTime(programShowTime.getShowWeekTime());

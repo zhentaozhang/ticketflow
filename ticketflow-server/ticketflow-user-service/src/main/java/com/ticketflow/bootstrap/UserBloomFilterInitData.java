@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
  * 那部分用户就被永久漏掉了——布隆的假阴性会让人"注册成功但账号重复"，
  * 而误判率随时间劣化且没有任何信号。
  * <p>
- * 现在的流程：只有一轮全量加载<b>完整走完</b>才写 {@code USER_BLOOM_READY}；
+ * 流程：只有一轮全量加载<b>完整走完</b>才写 {@code USER_BLOOM_READY}；
  * 下次启动读不到标记就重新灌一遍（重复 add 是幂等的，不会放大位图）。
  */
 @Slf4j

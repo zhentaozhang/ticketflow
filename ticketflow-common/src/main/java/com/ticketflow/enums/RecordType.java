@@ -14,7 +14,7 @@ import java.util.Objects;
  * （扣减 → 改状态 → 增加）。这个顺序是业务流程属性，与 {@link #code} 无关，
  * 必须显式声明，不能依赖 code 数值的相对大小。
  * <p>
- * 1/2/3 只存在于原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}），当前库不存在存量 -1/0/1 的行。
+ * 原始 DDL（{@code sql/cloud/ticketflow_order_*.sql}）直接使用 1/2/3；库中不存在 -1/0/1 的存量行。
  */
 public enum RecordType {
     /**

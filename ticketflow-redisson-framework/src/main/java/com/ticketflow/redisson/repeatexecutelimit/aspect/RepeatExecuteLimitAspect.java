@@ -78,59 +78,46 @@ public class RepeatExecuteLimitAspect {
             log.warn("repeatLimit:{} 在已开启的事务内获取，幂等标记写入可能早于事务提交；请将 @RepeatExecuteLimit 与 @Transactional 标注在同一方法",
                     repeatLimit.name());
         }
-        //指定保持幂等的时间
         long durationTime = repeatLimit.durationTime();
-        //提示信息
         String message = repeatLimit.message();
         Object obj;
-        //获取锁信息
         LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoType.REPEAT_EXECUTE_LIMIT);
-        //解析锁名字
         String lockName = lockInfoHandle.getLockName(joinPoint, repeatLimit.name(), repeatLimit.keys());
-        //幂等标识
         String repeatFlagName = PREFIX_NAME + lockName;
-        //durationTime=0 时不写幂等标记，GET 恒为 null；跳过幂等标识查询以省 2 次 Redis 往返，
-        //仍保留本地锁 + 分布式锁防并发（并发语义不变）
+        // durationTime=0 时不写幂等标记，GET 恒为 null；跳过幂等标识查询以省 2 次 Redis 往返，
+        // 仍保留本地锁 + 分布式锁防并发（并发语义不变）
         boolean needIdempotentCheck = durationTime > 0;
-        //获得幂等标识
         if (needIdempotentCheck) {
             String flagObject = redissonDataHandle.get(repeatFlagName);
-            //如果幂等标识的值为success，说明已经有请求在执行了，这次请求直接结束
+            // 如果幂等标识的值为success，说明已经有请求在执行了，这次请求直接结束
             if (SUCCESS_FLAG.equals(flagObject)) {
                 throw new TicketFlowFrameException(message);
             }
         }
-        //获取本地锁
         ReentrantLock localLock = localLockCache.getLock(lockName, false);
-        //本地锁获取锁
         boolean localLockResult = localLock.tryLock();
-        //如果上锁失败，说明已经有请求在执行了，这次请求直接结束
+        // 如果上锁失败，说明已经有请求在执行了，这次请求直接结束
         if (!localLockResult) {
             throw new TicketFlowFrameException(message);
         }
         try {
-            //获取分布式锁
             ServiceLocker lock = serviceLockFactory.getLock(LockType.Reentrant);
-            //分布式锁获取锁
             boolean result = lock.tryLock(lockName, TimeUnit.SECONDS, 0);
-            //加锁成功执行
             if (result) {
                 try {
-                    //再次获取幂等标识（锁内二次校验）：GET 在锁外与拿到锁之间可能被并发请求置位，
-                    //该语义有测试契约（successFlagSetBetweenLocksShouldRejectInsideDistributedLock）保护，保留。
+                    // 再次获取幂等标识（锁内二次校验）：GET 在锁外与拿到锁之间可能被并发请求置位，
+                    // 该语义有测试契约（successFlagSetBetweenLocksShouldRejectInsideDistributedLock）保护，保留。
                     if (needIdempotentCheck) {
                         String flagObject = redissonDataHandle.get(repeatFlagName);
-                        //如果幂等标识的值为success，说明已经有请求在执行了，这次请求直接结束
+                        // 如果幂等标识的值为success，说明已经有请求在执行了，这次请求直接结束
                         if (SUCCESS_FLAG.equals(flagObject)) {
                             throw new TicketFlowFrameException(message);
                         }
                     }
-                    //执行业务逻辑
                     obj = joinPoint.proceed();
                     if (durationTime > 0) {
-                        //业务逻辑执行成功 并且 指定了设置幂等保持时间 设置请求标识
-                        //事务同步：若外层仍有未提交事务，延迟到 afterCommit 再写幂等标记，
-                        //避免"事务回滚但幂等标记已置成功"导致后续请求被误拒
+                        // 事务同步：若外层仍有未提交事务，延迟到 afterCommit 再写幂等标记，
+                        // 避免"事务回滚但幂等标记已置成功"导致后续请求被误拒
                         writeIdempotentFlagAfterCommit(repeatFlagName, durationTime);
                     }
                     return obj;
@@ -138,7 +125,6 @@ public class RepeatExecuteLimitAspect {
                     lock.unlock(lockName);
                 }
             } else {
-                //获取锁失败，说明已经有请求在执行了，这次请求直接结束
                 throw new TicketFlowFrameException(message);
             }
         } finally {

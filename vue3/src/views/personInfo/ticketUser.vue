@@ -163,7 +163,7 @@ const formTicketRules: FormRules<TicketForm> = {
       validator: (_rule, value: string, callback) => {
         // 只有身份证（1）有确定格式可校验，其他证件类型后端自有规则。
         // 本地下拉给的是字符串 '1'，但 TicketUserVo.idType 从后端来是 Integer，
-        // 统一走 codeEquals 归一化，避免以后接入回填时 1 === '1' 恒假。
+        // 统一走 codeEquals 归一化，避免回填数据接入时 1 === '1' 恒假。
         if (codeEquals(formTicket.value.idType, 1) && value && !ID_CARD_PATTERN.test(value)) {
           callback(new Error('请输入正确的 18 位身份证号'))
           return

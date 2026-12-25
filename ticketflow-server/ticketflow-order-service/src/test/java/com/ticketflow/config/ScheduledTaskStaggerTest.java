@@ -24,7 +24,7 @@ import java.util.stream.Stream;
  * {@code @Scheduled} 走同一个线程串行执行；而所有 cron 又都写在「第 0 秒」，
  * 多个服务（order/pay/customize）会在同一瞬间一起去扫库、抢连接池。
  *
- * <p>本测试把两条规约固化下来，避免新增任务时又被默认值带回老路：
+ * <p>本测试把两条规约固化下来，避免新增任务沿用默认值再次踩坑：
  * <ol>
  *   <li>所有 cron 的秒位必须互不相同（错峰）；</li>
  *   <li>声明了 cron 任务的模块必须显式配置调度线程池，且 {@code size >= 2}。</li>

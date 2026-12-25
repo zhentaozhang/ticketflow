@@ -92,11 +92,10 @@ public class OrderProgramCacheReverseService {
     }
 
     /**
-     * 构造 4 个 JSON 参数传给 OrderProgramDataResolution.lua：
-     * data[0] = unLockSeatIdjsonArray   —— 从 LOCK hash 删除的座位
-     * data[1] = addSeatDatajsonArray     —— 写入 NO_SOLD / SOLD hash 的座位
-     * data[2] = jsonArray                —— 调整余票数量（cancel 加回 / pay 扣减）
-     * data[3] = seatIdAndTicketUserIdDomainList —— 购票人关联记录
+     * 调用 OrderProgramDataResolution.lua 收敛 Redis 位图座位与余票：
+     * - 支付：owner 归属本单的座位 avail=0、sold=1 并清 owner，余票不变；
+     * - 取消/退款：按实际迁移的座位数回补余票，恢复 avail_bm/sold_bm 并清 owner；
+     * - 同时写入节目操作流水与座位-购票人映射。
      * V2 路径只负责 Lua 收敛 Redis；节目服务 DB 的收敛由订单事务里登记的 outbox 推动
      * （{@link OrderProgramSyncService}），推不动就退避重试，不能"推一次失败只看日志"。
      *
@@ -119,8 +118,8 @@ public class OrderProgramCacheReverseService {
     }
 
     /**
-     * 失效排级未售座位索引。失败只告警：索引本身有 TTL，最坏情况退化为短时自动配座不准，
-     * 不能因为一次 Redis 删除失败把已经提交的支付/取消流程标记成失败。
+     * 取消/退款释放的座位交给暗池撮合候补，命中后登记正式订单。
+     * 失败只告警：不能因为暗池释放失败把已经提交的支付/取消流程标记成失败。
      */
     private void releaseToDarkPool(Long programId, Map<Long, List<Long>> seatMap) {
         for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
@@ -148,10 +147,10 @@ public class OrderProgramCacheReverseService {
     /**
      * 丢弃订单（消息延迟超时被 CreateOrderConsumer 丢弃）的 Redis 座位回滚。
      * 订单从未入库，DB 座位/余票从未扣减，因此只回滚 Redis 缓存：
-     * 座位 LOCK → NO_SOLD，余票恢复，写入 INCREASE 流水。
+     * 座位恢复为未售状态，余票恢复，写入 INCREASE 流水。
      * 安全约束：
      * 1. 订单已存在（如消息重放）不执行回滚，避免释放已建订单的座位
-     * 2. 座位已不在锁定集合（如缓存重建后复活）自动跳过，避免余票虚增
+     * 2. 座位 owner 不属于本单（已被别人买走或已释放）自动跳过，避免余票虚增
      */
     public void rollbackProgramSeatByDiscard(OrderCreateMq orderCreateMq) {
         tryRollbackProgramSeatByDiscard(orderCreateMq, true);

@@ -32,7 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 出票与核销（T3-2）。
+ * 出票与核销。
  * <p>
  * 票面二维码 = base64url(keyId|ticketNo|orderNumber|HMAC-SHA256(secret, keyId|ticketNo|orderNumber))。
  * 核销端必须先验签再查库，签名不对直接拒绝——这样即使有人构造票号，也伪造不出有效票面。
@@ -103,17 +103,14 @@ public class TicketService {
     }
 
     /**
-     * 核销：验签 → 查票 → 状态 CAS。已核销的重复扫码按幂等成功返回。
-     */
-    /**
-     * 核销入口。操作人必须来自网关注入身份，不能信任请求体里的 verifyBy。
+     * 核销：验签 → 查票 → 状态 CAS，已核销的重复扫码按幂等成功返回。
+     * 操作人必须来自网关注入身份，不能信任请求体里的 verifyBy。
      */
     public TicketVo verify(TicketVerifyDto ticketVerifyDto, String authenticatedOperator) {
         String decoded = decodeQrCode(ticketVerifyDto.getQrCode());
         // 票面格式固定为 base64url(keyId|ticketNo|orderNumber|signature)，只有 4 段。
-        // 不接受 3 段（无 keyId、逐个试历史密钥）的宽松格式：本项目从未上线，
-        // 出票唯一入口 buildQrCode 一直产的就是 4 段，也没有对应的历史票面，
-        // 宽松解析只会放大验签可试的密钥数量。
+        // 出票唯一入口 buildQrCode 只产出 4 段，没有 3 段的历史票面；
+        // 接受无 keyId 的宽松格式只会放大一次验签可试的密钥数量。
         String[] parts = decoded.split("\\|");
         if (parts.length != 4) {
             throw new TicketFlowFrameException(BaseCode.TICKET_SIGNATURE_INVALID);

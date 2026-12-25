@@ -15,7 +15,7 @@ public interface LockInfoHandle {
      * @param name 锁业务名
      * @param keys 锁
      * @return 锁信息
-     * */
+     */
     String getLockName(JoinPoint joinPoint, String name, String[] keys);
     
     /**
@@ -23,6 +23,6 @@ public interface LockInfoHandle {
      * @param name 锁业务名
      * @param keys 锁
      * @return 锁信息
-     * */
+     */
     String buildLockName(String name,String[] keys);
 }

@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 后台管理写入口（T3-3）：节目 / 票档 / 座位的增删改、上下架与库存重置。
+ * 后台管理写入口：节目 / 票档 / 座位的增删改、上下架与库存重置。
  * <p>
  * 所有写操作完成后统一走 afterCommit 失效：
  * 元数据失效与库存失效分开；库存失效前必须确认没有锁定/已售座位，避免缓存重建复活在途库存。
@@ -119,6 +119,7 @@ public class ProgramAdminService {
         TicketCategory latest = ticketCategoryMapper.selectById(ticketCategory.getId());
         if (Objects.nonNull(latest)) {
             if (inventoryChanged(previous, latest)) {
+                // 库存变更先校验：有锁定/已售座位时抛错回滚整个事务，避免缓存重建复活在途库存
                 programService.assertNoLiveInventory(latest.getProgramId(), latest.getId());
                 programService.evictProgramInventoryAfterCommit(latest.getProgramId());
             }

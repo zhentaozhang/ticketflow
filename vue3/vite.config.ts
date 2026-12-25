@@ -17,7 +17,7 @@ import type { ConfigEnv, UserConfig } from 'vite'
  * rollup 无法裁掉，于是不管项目实际用到几个组件，整个库都会被打进 chunk：
  * 实测只用到 34 个组件，产物仍有 145 个组件的定义、813 KB。
  *
- * 这里改成直接指向 `element-plus/es/components/<dir>/index.mjs`，
+ * 这里直接指向 `element-plus/es/components/<dir>/index.mjs`，
  * 该文件只导出该组件族的几个符号，且不会回引 barrel，才能得到真正的按需结果。
  *
  * 子组件（ElBreadcrumbItem / ElFormItem / ElMenuItem / ElTableColumn …）

@@ -10,7 +10,7 @@ import lombok.Getter;
 public enum MessageConsumerStatus {
     /**
      * 消息消费状态枚举
-     * */
+     */
     UNCONSUMED(1,"未消费"),
     CONSUMER_FAIL(3,"消费失败"),
     CONSUMER_SUCCESS(2,"消费成功"),

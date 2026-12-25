@@ -82,7 +82,6 @@ public class ProgramCategoryService {
      * @return 节目分类实体
      */
     public ProgramCategory getProgramCategory(Long programCategoryId) {
-        // 从 Redis Hash 中获取单个分类，缓存未命中时全量初始化回填
         ProgramCategory programCategory = redisCache.getForHash(RedisKeyBuild.createRedisKey(
                 RedisKeyManage.PROGRAM_CATEGORY_HASH), String.valueOf(programCategoryId), ProgramCategory.class);
         if (Objects.isNull(programCategory)) {

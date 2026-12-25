@@ -55,39 +55,37 @@ public class DatabaseOrderComplexGeneArithmetic implements ComplexKeysShardingAl
     @Override
     public Collection<String> doSharding(Collection<String> allActualSplitDatabaseNames,
                                          ComplexKeysShardingValue<Long> complexKeysShardingValue) {
-        //查询中的列名和值
         Map<String, Collection<Long>> columnNameAndShardingValuesMap =
                 complexKeysShardingValue.getColumnNameAndShardingValuesMap();
-        //如果没有条件查询，那么就查所有的分表
+        // 没有条件查询时扫描所有分库
         if (CollectionUtil.isEmpty(columnNameAndShardingValuesMap)) {
             return allActualSplitDatabaseNames;
         }
-        //order_number条件的值
+        // order_number 条件的值
         Collection<Long> orderNumberValues = columnNameAndShardingValuesMap.get("order_number");
-        //user_id条件的值
+        // user_id 条件的值
         Collection<Long> userIdValues = columnNameAndShardingValuesMap.get("user_id");
-        //id条件的值
         Collection<Long> idValues = columnNameAndShardingValuesMap.get("id");
-        //program_id条件的值（program_id 与 id 同值域，分片结果一致）
+        // program_id 条件的值（program_id 与 id 同值域，分片结果一致）
         Collection<Long> programIdValues = columnNameAndShardingValuesMap.get("program_id");
-        //payment表的分片列 out_order_no 值即订单号字符串，与 order_number 等价
+        // payment 表的分片列 out_order_no 值即订单号字符串，与 order_number 等价
         Collection<Long> outOrderNoValues = columnNameAndShardingValuesMap.get("out_order_no");
-        //mobile条件的值（用户手机映射表分片键）
+        // mobile 条件的值（用户手机映射表分片键）
         Collection<?> mobileValues = (Collection<?>) (Object) columnNameAndShardingValuesMap.get("mobile");
-        //email条件的值（用户邮箱映射表分片键）
+        // email 条件的值（用户邮箱映射表分片键）
         Collection<?> emailValues = (Collection<?>) (Object) columnNameAndShardingValuesMap.get("email");
 
-        //订单号与用户ID同时出现时（如订单详情双条件查询），两个分片键必须路由到同一分片，
-        //否则说明基因位定义已不一致，fail-fast 防止静默错误路由
+        // 订单号与用户 ID 同时出现时（如订单详情双条件查询），两个分片键必须路由到同一分库，
+        // 否则说明基因位定义已不一致，fail-fast 防止静默错误路由
         ComplexGeneRoute.checkGeneConsistency(orderNumberValues, userIdValues,
                 value -> ShardingGeneUtils.databaseIndex(shardingCount, value, tableShardingCount), "库");
-        //IN (...) 查询必须把每个分片键都路由到各自的库：只取 findFirst 会静默丢掉其余库的数据
+        // IN (...) 查询必须把每个分片键都路由到各自的库：只取 findFirst 会静默丢掉其余库的数据
         Set<Long> databaseIndexes = new LinkedHashSet<>();
         for (Long shardingValue : ComplexGeneRoute.resolveValues(orderNumberValues, userIdValues, idValues,
                 programIdValues, outOrderNoValues, mobileValues, emailValues)) {
             databaseIndexes.add(ShardingGeneUtils.databaseIndex(shardingCount, shardingValue, tableShardingCount));
         }
-        //如果没有分片键查询，则把所有真实库返回
+        // 没有分片键条件时返回所有真实库
         if (databaseIndexes.isEmpty()) {
             return allActualSplitDatabaseNames;
         }
@@ -96,7 +94,7 @@ public class DatabaseOrderComplexGeneArithmetic implements ComplexKeysShardingAl
             String databaseIndexStr = String.valueOf(databaseIndex);
             boolean matched = false;
             for (String actualSplitDatabaseName : allActualSplitDatabaseNames) {
-                //将所有的分库名和得到的分库索引进行精确匹配（contains 在库名为 ds_1/ds_10 时存在前缀误匹配）
+                // 精确匹配分库名与索引（contains 在库名为 ds_1/ds_10 时存在前缀误匹配）
                 if (actualSplitDatabaseName.equals("ds_" + databaseIndexStr)) {
                     matched = true;
                     break;

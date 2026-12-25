@@ -44,7 +44,7 @@ rate:
   # 压测实测 21,634 次 TicketFlowFrameException 全部来自这里。放宽到 600 后仍保留保护语义，
   # 真正该压下去的是下游延迟（DB 座位锁），不是把闸门开到无限。
   permits: 600
-  # Redis 令牌桶：全局稳态 QPS 与突发上限不随副本数放大（修掉 Semaphore 的缺陷）。
+  # Redis 令牌桶：全局稳态 QPS 与突发上限不随副本数放大。
   # 与 Semaphore 同时生效；Redis 故障时本层 fail-open，由 Semaphore 兜底。qps/burst 按压测校准。
   distributed:
     enabled: true

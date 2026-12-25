@@ -7,7 +7,7 @@ import lombok.Data;
 
 /**
  * 通用分页请求参数。
- **/
+ */
 @Data
 public class BasePageDto {
 

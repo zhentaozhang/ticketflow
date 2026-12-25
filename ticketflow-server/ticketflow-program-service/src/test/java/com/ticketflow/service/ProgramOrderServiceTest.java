@@ -846,7 +846,7 @@ class ProgramOrderServiceTest {
             String result = createV2Order(dto, ProgramOrderVersion.V2_VERSION.getValue());
 
             assertNotNull(result);
-            // 降级路径：写入 PENDING 待确认队列（不做缓存回滚，回滚由 A2 对账任务裁决）
+            // 降级路径：写入 PENDING 待确认队列（不做缓存回滚，回滚由对账任务裁决）
             verify(redisCache).rightPushForList(pendingKeyCaptor.capture(), pendingCaptor.capture());
             assertEquals(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_CREATE_PENDING, PROGRAM_ID),
                     pendingKeyCaptor.getValue());

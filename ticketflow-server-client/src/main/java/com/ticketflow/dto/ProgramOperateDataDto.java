@@ -40,7 +40,7 @@ public class ProgramOperateDataDto {
     /**
      * 触发本次节目数据变更的订单操作状态：PAY / CANCEL / REFUND。
      * <p>
-     * 新链路必须显式传递，避免节目服务仅凭座位当前状态猜测“取消”还是“退款”。
+     * 调用方必须显式传递，避免节目服务仅凭座位当前状态猜测“取消”还是“退款”。
      * 旧客户端/旧 outbox 可能不带该字段，节目服务保留按历史数据推断的兜底。
      */
     @Schema(description = "订单操作状态：PAY/CANCEL/REFUND")

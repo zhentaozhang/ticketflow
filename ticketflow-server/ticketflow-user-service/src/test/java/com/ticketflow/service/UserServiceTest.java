@@ -92,7 +92,7 @@ class UserServiceTest {
     private LoginErrorCountOperate loginErrorCountOperate;
 
     /**
-     * 验证码校验器：登录现在会调它。
+     * 验证码校验器：登录会调它。
      * <p>
      * 单测用 mock 而不是真实实现——真实实现要查 Redis、调验证码框架，
      * 那是 CaptchaVerifierTest 的责任；这里只关心"登录流程有没有调用校验"。

@@ -189,7 +189,7 @@ public enum BaseCode {
     SEAT_OPERATE_IS_NOT_NOT_SOLD_OR_SOLD(300115, "座位操作状态只能是售卖或者未售卖",
             "program.seat.operate_status_invalid", Module.PROGRAM, Category.PARAM),
     /**
-     * 运行期座位当前状态不允许这次迁移（如退款回滚时座位既不在锁定区也不在已售区）。
+     * 运行期座位当前状态不允许这次操作（如退款回滚时座位已不在可回滚状态）。
      * <p>
      * 这是并发仲裁的结果，不是调用方传错：同一份入参在座位就位时是能成功的。
      */

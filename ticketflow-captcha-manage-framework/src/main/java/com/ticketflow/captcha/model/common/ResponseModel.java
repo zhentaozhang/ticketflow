@@ -12,7 +12,7 @@ import java.io.Serializable;
 
 /**
  * 验证码响应模型。封装验证码接口的统一响应结构和错误码。
- **/
+ */
 public class ResponseModel implements Serializable {
 
     private static final long serialVersionUID = 8445617032523881407L;
@@ -33,7 +33,7 @@ public class ResponseModel implements Serializable {
 
     /**
      * 成功
-     * */
+     */
     public static ResponseModel success(){
         return ResponseModel.successMsg("成功");
     }
@@ -51,7 +51,7 @@ public class ResponseModel implements Serializable {
 
     /**
      * 失败
-     * */
+     */
     public static ResponseModel errorMsg(RepCodeEnum message){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepCodeEnum(message);

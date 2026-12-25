@@ -28,17 +28,14 @@ public class RefundBillReconciler {
     private final PayBillMapper payBillMapper;
 
     /**
-     * 回填渠道退款结果。
-     * <p>
-     * 账单置 REFUND 只统计 refund_status=2 的单：在途（0/1）单最终可能失败，
-     * 若按含在途的累计判断，在途单失败后账单已置 REFUND 无法继续退款，会导致少退。
-     */
-    /**
      * 回填渠道退款结果（CAS）。
      * <p>
      * 必须带期望状态：退款确认任务与 {@code PayService.refund} 是两个写入方且不共享锁，
      * 无条件的 {@code updateById} 会让"确认到账"（2）被并发的"重新驱动/失败回置"（0/1）
      * 覆盖掉，本地就永远拿不到退款终态。
+     * <p>
+     * 账单置 REFUND 只统计 refund_status=2 的单：在途（0/1）单最终可能失败，
+     * 若按含在途的累计判断，在途单失败后账单已置 REFUND 无法继续退款，会导致少退。
      *
      * @return true = 本次真正推进了退款单状态；false = 状态已被并发改动或已是目标状态
      */

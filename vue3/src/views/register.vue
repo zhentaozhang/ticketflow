@@ -259,7 +259,7 @@ function onShow(type: string): void {
 const captchaVerify = ref<string>('')
 
 /**
- * 验证票据由 Verify 组件直接 emit（不再走 $parent / update:value 协议）
+ * 验证票据由 Verify 组件直接 emit，不走 $parent / update:value 协议；
  * 拿到票据后立即走与「弹窗关闭」相同的提交分支。
  */
 function handleCaptchaSuccess(verification: string): void {

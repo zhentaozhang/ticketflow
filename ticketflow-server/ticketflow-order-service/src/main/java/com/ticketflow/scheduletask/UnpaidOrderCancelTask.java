@@ -53,13 +53,6 @@ import static com.ticketflow.core.DistributedLockConstants.UNPAID_ORDER_CANCEL_T
 public class UnpaidOrderCancelTask {
 
     /**
-     * 判定为超时未支付的窗口（分钟）= 延迟队列的订单失效时长 + 兜底容差。
-     * <p>
-     * 从 {@link ProgramOrderConstant} 派生，与延迟队列共用同一口径：正常路径在
-     * DELAY_ORDER_CANCEL_TIME 到期关单，本任务仅在其后 ORDER_CANCEL_FALLBACK_TOLERANCE_MINUTES
-     * 介入，避免与延迟队列在同一时刻重复关单。
-     */
-    /**
      * 延迟队列的订单失效时长（分钟），默认 2，与 {@link ProgramOrderConstant#DELAY_ORDER_CANCEL_TIME} 一致。
      * <p>
      * 做成可配置是为了压测：每单落库后固定 2 分钟就会生成一条"取消"任务，250 rps 时

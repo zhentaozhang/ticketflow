@@ -11,17 +11,17 @@ import lombok.NoArgsConstructor;
 public class DiscardOrder {
     /**
      * 参数信息
-     * */
+     */
     private OrderCreateMq orderCreateMq;
     
     /**
      * 原因
-     * */
+     */
     private Integer discardOrderReason;
     
     /**
      * 错误信息
-     * */
+     */
     private String errorMsg;
 
     /**

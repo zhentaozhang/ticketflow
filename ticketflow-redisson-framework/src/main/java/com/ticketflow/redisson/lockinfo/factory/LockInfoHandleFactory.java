@@ -17,7 +17,7 @@ import org.springframework.context.ApplicationContextAware;
  * 通过 ApplicationContextAware 注入容器，而不是 @Autowired，
  * 是因为这个类在 AutoConfiguration 中作为 @Bean 创建，
  * 此时 BeanFactory 可能还未完成所有后置处理器的注册。
- **/
+ */
 public class LockInfoHandleFactory implements ApplicationContextAware {
 
     private ApplicationContext applicationContext;

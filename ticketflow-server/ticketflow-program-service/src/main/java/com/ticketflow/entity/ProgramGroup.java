@@ -34,6 +34,6 @@ public class ProgramGroup extends BaseTableData implements Serializable {
     
     /**
      * 最近的节目演出时间
-     * */
+     */
     private Date recentShowTime;
 }

@@ -41,9 +41,11 @@ public class WaitingRoomService {
     @Value("${ticketflow.waiting-room.enabled:false}")
     private boolean waitingRoomEnabled = false;
 
+    /** 直通阈值：在途未落库订单低于该值且队列为空才允许直通。 */
     @Value("${ticketflow.waiting-room.direct-pass-max-in-flight:500}")
     private long directPassMaxInFlight = 500L;
 
+    /** 通行证有效期：短时有效，过期需重新取号/轮询，避免长期绕过排队。 */
     @Value("${ticketflow.waiting-room.pass-ttl-ms:60000}")
     private long passTtlMillis = 60_000L;
 
@@ -80,6 +82,7 @@ public class WaitingRoomService {
     }
 
     public boolean consumePass(Long programId, String userId, String token) {
+        // 验签通过后仍由 Lua 校验序号未被消费，防止通行证重放
         var claims = admissionPassSigner.verify(token, userId, programId);
         if (claims.isEmpty()) {
             return false;
@@ -114,6 +117,7 @@ public class WaitingRoomService {
         vo.setAdmitted(admitted);
         vo.setAheadCount(Math.max(0, seq - cursor));
         vo.setEstimatedSeconds(Math.max(0, seq - cursor));
+        // 未放行时把序号清零，让 consumePass 的序号比对失败
         if (ACTION_CONSUME.equals(action) && !admitted) {
             vo.setSeq(0L);
         }
@@ -137,6 +141,7 @@ public class WaitingRoomService {
                 RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, programId).getRelKey(),
                 RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_CURSOR, programId).getRelKey());
         String gate = redisCache.executeScript(ENTER_GATE_SCRIPT, keys);
+        // 读取失败时放行，排队室故障不阻断下单
         if (gate == null) {
             return true;
         }
@@ -147,6 +152,7 @@ public class WaitingRoomService {
         long inFlight = parseLong(parts[0]);
         long seq = parseLong(parts[1]);
         long cursor = parseLong(parts[2]);
+        // 在途低于阈值且无人排队才直通，避免队列有人时插队
         return inFlight < directPassMaxInFlight && Math.max(0, seq - cursor) <= 0;
     }
 

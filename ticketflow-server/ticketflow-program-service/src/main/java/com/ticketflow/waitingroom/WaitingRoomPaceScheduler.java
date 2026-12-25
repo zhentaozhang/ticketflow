@@ -41,6 +41,7 @@ public class WaitingRoomPaceScheduler {
 
     @Scheduled(fixedDelay = 1000L)
     public void pace() {
+        // 单轮最多扫描 1000 个节目，限制调度耗时
         List<String> seqKeys = redisCache.scan("d_mai_wr_*_seq", 1000);
         if (seqKeys == null || seqKeys.isEmpty()) {
             return;
@@ -52,6 +53,7 @@ public class WaitingRoomPaceScheduler {
                 continue;
             }
             long grant = grantPerSecByProgram.getOrDefault(programId, initialGrantPerSec);
+            // AIMD：在途低于目标时每秒加 200，高于高水位时乘性减半
             if (inFlight < targetInFlight) {
                 grant = Math.min(maxGrantPerSec, grant + 200L);
             } else if (inFlight > highWatermarkInFlight) {
@@ -69,6 +71,7 @@ public class WaitingRoomPaceScheduler {
     }
 
     private long readInFlight() {
+        // 在途积压 = 已受理订单号水位 - 已落库水位
         long accepted = readLong(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ));
         long persisted = readLong(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ));
         return Math.max(0L, accepted - persisted);
@@ -93,6 +96,7 @@ public class WaitingRoomPaceScheduler {
             return null;
         }
         String body = key.substring(prefix.length(), key.length() - suffix.length());
+        // 兼容集群 hash tag：Redis key 中的 programId 可能被 {...} 包裹
         if (body.startsWith("{") && body.endsWith("}")) {
             body = body.substring(1, body.length() - 1);
         }

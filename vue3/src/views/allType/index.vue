@@ -100,14 +100,11 @@ import FilterPanel from './components/FilterPanel.vue'
  * 筛选面板在 components/FilterPanel.vue（含全部筛选样式），
  * 本文件只负责「状态 + 请求 + 编排」。
  *
- * 三处容易写错的地方：
- * 1. areaId 语义不一致 —— onMounted 塞城市名字符串、cityClick 塞 id，
- *    后端收到字符串无法匹配，城市筛选实际失效。现在统一取
- *    cityStore.selectedAreaId（数字 id 或 null）。
- * 2. 子类高亮永不命中 —— 模板传 (item, index) 但函数只接 item，写入的是
- *    item.id 而比较的是 index。现在统一以 index 作为高亮依据。
- * 3. 四个 el-tab-pane 各挂一份 ProgramList —— 同一份数据渲染四份 DOM。
- *    现在只渲染一份，排序只改请求参数。
+ * 约定：
+ * 1. areaId 统一取 cityStore.selectedAreaId（数字 id 或 null），
+ *    不能混入城市名字符串，否则后端无法匹配、城市筛选会失效。
+ * 2. 子类高亮统一以 index 为依据，不要写入 item.id 却拿 index 比较。
+ * 3. 只渲染一份 ProgramList，排序只改请求参数，不要按 tab 各挂一份。
  */
 const route = useRoute()
 const router = useRouter()
@@ -244,7 +241,7 @@ async function loadChildrenList(parentId: number | string | undefined): Promise<
  * 列表请求：有关键词走搜索接口，否则走分页接口。
  *
  * areaId 统一取 cityStore.selectedAreaId（数字 id 或 null），
- * 不再出现「有时是城市名、有时是 id」的两套语义。
+ * 全链路只保留一套语义。
  */
 async function getList(): Promise<void> {
   listLoading.value = true

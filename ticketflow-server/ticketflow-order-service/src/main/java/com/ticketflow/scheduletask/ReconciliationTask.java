@@ -84,7 +84,8 @@ public class ReconciliationTask {
         runner.shutdown();
     }
 
-    //对账任务每1分钟执行一次：补偿 DB 有单 Redis 无流水的记录，并回滚 DISCARD_ORDER 丢弃订单的 Redis 扣减
+    // 对账任务每分钟执行一次：补偿 DB 有单而 Redis 无流水的记录，
+    // 并回滚 DISCARD_ORDER 丢弃订单的 Redis 扣减
     @Scheduled(cron = "30 0/1 * * * ? ")
     public void reconciliationTask() {
         // 多实例互斥：对账扫的是同一批数据，补偿又是幂等的，所以多实例同时跑不会算错，
@@ -102,7 +103,6 @@ public class ReconciliationTask {
             log.info("对账任务执行");
             ProgramRecordTaskListDto programRecordTaskListDto = new ProgramRecordTaskListDto();
             programRecordTaskListDto.setHandleStatus(HandleStatus.NO_HANDLE.getCode());
-            //查询当前时间前3分钟的对账记录
             programRecordTaskListDto.setCreateTime(DateUtils.addMinute(DateUtils.now(), -3));
             programRecordTaskListDto.setLimit(PAGE_SIZE);
             List<ProgramRecordTaskVo> programRecordTaskVoList = selectAllPendingTasks(programRecordTaskListDto);
@@ -112,12 +112,11 @@ public class ReconciliationTask {
             // 触发源不依赖对账记录：先把已登记的待对账节目并入集合，再判断对账记录是否为空——
             // 否则低峰期无新订单时（常态）会提前 return，库存补偿永久失效（库存黑洞）。
             //
-            // 这里**只**读 dirty-program，不做 keyspace SCAN 兜底：
-            // SCAN 是用来"捞上线前已存在、没有登记标记的 key"的，而本项目未上线；
-            // 而 DISCARD_ORDER / ORDER_CREATE_PENDING 的每一个写入点
-            //（CreateOrderDiscardRecorder、ProgramOrderCompensationService、
-            // ProgramOrderMqService.writePendingOrder）都紧接着调用了 markProgramReconciliationDirty，
-            // 所以 SCAN 能捞到的 key 必然已经在 dirty 集合里。留着它只是每 5 分钟一次全库扫描。
+            // 只读 dirty-program，不做 keyspace SCAN 兜底：
+            // DISCARD_ORDER / ORDER_CREATE_PENDING 的每个写入点
+            // （CreateOrderDiscardRecorder、ProgramOrderCompensationService、
+            // ProgramOrderMqService.writePendingOrder）都会调用 markProgramReconciliationDirty，
+            // 所以需要补偿的 key 必然已在 dirty 集合里，全库 SCAN 只会增加无效开销。
             Set<Long> programIdSet = new HashSet<>();
             programIdSet.addAll(loadDirtyProgramIds());
             // 采样积压年龄：条数看不出"正在烂掉"，最老那条等了多久才看得出。
@@ -147,7 +146,7 @@ public class ReconciliationTask {
                             Metrics.RESULT, Metrics.RESULT_SUCCESS);
                     orderTaskService.reconciliationTask(programId);
                     orderTaskService.discardOrderCompensation(programId);
-                    //PENDING 发送超时订单补偿：已建单则移除，未建单则回滚 Redis 座位
+                    // PENDING 发送超时订单补偿：已建单则移除，未建单则回滚 Redis 座位
                     orderTaskService.pendingOrderCompensation(programId);
                     if (orderTaskService.isCompensationQueueEmpty(programId)) {
                         redisCache.delForHash(RedisKeyBuild.createRedisKey(
@@ -161,7 +160,7 @@ public class ReconciliationTask {
                     log.error("节目对账补偿失败，继续处理其余节目 programId : {}", programId, e);
                 }
             }
-            //修改对账记录任务集合为已处理（按主键 id 精确更新，避免时间戳精度/时区导致误更）
+            // 按主键 id 精确更新，避免时间戳精度/时区导致误更
             if (CollectionUtil.isNotEmpty(handledProgramRecordTaskIdSet)) {
                 ProgramRecordTaskUpdateDto programRecordTaskUpdateDto = new ProgramRecordTaskUpdateDto();
                 programRecordTaskUpdateDto.setBeforeHandleStatus(HandleStatus.NO_HANDLE.getCode());
@@ -336,7 +335,7 @@ public class ReconciliationTask {
     }
 
     /**
-     * 新链路登记过的待对账节目。读取失败时返回空集合，本轮跳过补偿。
+     * 登记过的待对账节目。读取失败时返回空集合，本轮跳过补偿。
      */
     private Set<Long> loadDirtyProgramIds() {
         Set<Long> result = new HashSet<>();

@@ -40,6 +40,9 @@ public class ProgramSearchIndexService {
     private final RedisCache redisCache;
     private final MeterRegistry meterRegistry;
 
+    /** 待补偿记录的保留时长：与日志窗口对齐，足够人工发现并处理。 */
+    private static final long RETRY_RETAIN_HOURS = 24L;
+
     /**
      * 把单个节目写入/刷新到 ES 索引。
      * <p>
@@ -48,9 +51,6 @@ public class ProgramSearchIndexService {
      *
      * @param programId 节目 id
      */
-    /** 待补偿记录的保留时长：与日志窗口对齐，足够人工发现并处理。 */
-    private static final long RETRY_RETAIN_HOURS = 24L;
-
     public boolean indexProgram(Long programId) {
         if (programId == null) {
             return true;

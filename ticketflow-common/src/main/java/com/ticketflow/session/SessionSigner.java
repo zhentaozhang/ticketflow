@@ -8,10 +8,8 @@ import java.security.MessageDigest;
 /**
  * 会话签名工具（HMAC-SHA256）。
  * <p>
- * 背景：网关判断"是否登录"过去只依赖 Redis key 是否存在（{@code EXISTS user_login_{code}_{userId}}）。
- * Redis 一旦可被外部写入（无密码/无 ACL），攻击者可以直接 SET 该 key 伪造任意用户会话。
- * 因此会话值现在由 {@link UserSessionVo} 承载，并对
- * {@code userId|code|issuedAt|payload} 做 HMAC 签名，网关校验签名通过才认这条会话。
+ * 会话值由 {@link UserSessionVo} 承载，并对 {@code userId|code|issuedAt|payload} 做 HMAC 签名，
+ * 网关校验签名通过才认这条会话。只依赖 Redis key 是否存在会被外部写入（无密码/无 ACL 时 SET 该 key）伪造任意用户会话。
  * <p>
  * 签名密钥只存在于网关与 user-service 的配置里（{@code ticketflow.session.sign-secret}），
  * 不落 Redis，所以仅有 Redis 写权限不足以伪造合法会话。

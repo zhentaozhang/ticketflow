@@ -36,7 +36,6 @@ public final class BaseThreadPool {
     public static Map<String, String> getContextForHold() {
         // 必须返回副本：原引用会被父子线程共享，而 BaseParameterHolder 内部是普通 HashMap。
         // 子任务里任何 setParameter 都会改到父线程上下文，多 worker 并发写还会在扩容期丢数据。
-        // TraceContextHandle 早就因为同一个坑改成了 copyOrNull，这里漏了。
         Map<String, String> current = BaseParameterHolder.getParameterMap();
         return current == null ? null : new HashMap<>(current);
     }

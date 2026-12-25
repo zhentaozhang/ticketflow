@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
 
 /**
- * 用户主动退票闭环（T3-1）：申请 → 审核 → 渠道退款 → 订单/座位/限购收敛。
+ * 用户主动退票闭环：申请 → 审核 → 渠道退款 → 订单/座位/限购收敛。
  * <p>
  * 资金顺序：先把订单推进到 {@link OrderStatus#REFUNDING}（本地可恢复的中间态），再向渠道发起退款；
  * 只有渠道确认 {@code refundStatus=2} 才把订单置为已退单并释放座位。
@@ -85,6 +85,7 @@ public class OrderRefundApplyService {
     private final com.ticketflow.toolkit.UidGenerator uidGenerator;
     private final ServiceLockTool serviceLockTool;
 
+    /** 获取订单分布式锁的等待上限：超时快速失败，避免请求线程长时间挂起。 */
     private static final long ORDER_LOCK_WAIT_SECONDS = 3L;
 
     /**
@@ -426,9 +427,6 @@ public class OrderRefundApplyService {
     }
 
     /**
-     * 定时确认任务按状态扫描用。
-     */
-    /**
      * 当前登录用户的退票申请列表（最近 50 条）。
      */
     public List<RefundApplyVo> listMine() {
@@ -455,15 +453,6 @@ public class OrderRefundApplyService {
     }
 
     /**
-     * 本轮没有结论：把这条的下次确认时间往后推，不动业务状态。
-     * <p>
-     * 调度用显式游标 {@code next_confirm_time}，不能用 {@code order by edit_time asc} 轮转：
-     * 刷新 edit_time 每确认一次就要写一次这张分片表，还把"调度游标"和"最后修改时间"
-     * 混在同一个字段上，任何业务更新都会意外改变调度顺序。
-     * 显式游标只推这一列，语义单一，且 {@code (apply_status, next_confirm_time)} 上有索引，
-     * 取批不再依赖全表排序。
-     */
-    /**
      * 确认过程抛出异常时的退避（供定时任务在 catch 里调用）。
      * <p>
      * 任务 catch 里若不推进 {@code next_confirm_time}，这条申请会在下一轮
@@ -480,6 +469,15 @@ public class OrderRefundApplyService {
         pushNextConfirmTime(apply);
     }
 
+    /**
+     * 本轮没有结论：把这条的下次确认时间往后推，不动业务状态。
+     * <p>
+     * 调度用显式游标 {@code next_confirm_time}，不能用 {@code order by edit_time asc} 轮转：
+     * 刷新 edit_time 每确认一次就要写一次这张分片表，还把"调度游标"和"最后修改时间"
+     * 混在同一个字段上，任何业务更新都会意外改变调度顺序。
+     * 显式游标只推这一列，语义单一，且 {@code (apply_status, next_confirm_time)} 上有索引，
+     * 取批不再依赖全表排序。
+     */
     private void pushNextConfirmTime(OrderRefundApply apply) {
         try {
             orderRefundApplyMapper.update(null, Wrappers.lambdaUpdate(OrderRefundApply.class)

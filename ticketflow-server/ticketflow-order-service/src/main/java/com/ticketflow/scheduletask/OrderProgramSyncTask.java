@@ -21,7 +21,8 @@ import static com.ticketflow.core.DistributedLockConstants.ORDER_PROGRAM_SYNC_TA
  * 靠事务外一次 Feign 调用推进。那次调用会失败（超时、节目服务重启、网络抖动），
  * 而失败只会留下一行日志——Redis 与 DB 从此永久分叉，座位在 Redis 里已售出、在 DB 里还是锁定，
  * 后台报表、选座校验全部读到脏数据，且没有任何东西会再去修正它。
- * 现在这次"必须完成"的推送被登记进订单行（和状态 CAS 同一个本地事务），失败由这里重试到成功或转死信。
+ * 这类"必须完成"的推送与状态 CAS 在同一个本地事务里登记进 outbox 表（{@code d_order_program_sync}），
+ * 失败由这里重试到成功或转死信。
  * <p>
  * <b>两条不可违反的规则</b>：
  * <ul>

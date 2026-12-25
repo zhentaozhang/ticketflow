@@ -58,6 +58,7 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 @RequiredArgsConstructor
 public class OrderTaskService {
 
+    /** 单轮最多处理 200 条待对账记录，避免一次拉爆 DB/Redis。 */
     private static final int RECONCILIATION_BATCH_SIZE = 200;
 
     /**
@@ -199,7 +200,7 @@ public class OrderTaskService {
      * Redis 侧（producer Lua 已扣）无回滚。该方法按节目读取丢弃记录逐条回滚。
      * <p>
      * 幂等：rollbackProgramSeatByDiscard 内置双重安全约束
-     * （订单已存在跳过、座位不在锁定集合跳过），重复执行无害；
+     * （订单已存在跳过、座位 owner 不属于本单跳过），重复执行无害；
      * 回滚成功（含终态跳过）后移除当条记录（LREM），
      * 失败保留由下轮对账重试兜底。
      *
@@ -219,7 +220,7 @@ public class OrderTaskService {
      *   <li>订单已建（ORDER_MQ 标记或订单行存在）→ 直接移除记录；</li>
      *   <li>订单未建 → 60s 后先做只读裁决；超过 3 分钟仍无法确认才强制回滚座位。</li>
      * </ul>
-     * 幂等：rollbackProgramSeatByDiscard 内置双重安全约束（订单已存在跳过、座位不在锁定集合跳过），
+     * 幂等：rollbackProgramSeatByDiscard 内置双重安全约束（订单已存在跳过、座位 owner 不属于本单跳过），
      * 同时容忍"late-failureCallback 已提前回滚"的状态；
      * 处理失败保留的条目将在该节目产生新的对账任务时（新订单触发 ProgramRecordTask）随下一轮对账重试，
      * 与 discardOrderCompensation 的补偿语义一致。
@@ -498,11 +499,10 @@ public class OrderTaskService {
                     seat.setSeatId(r.getSeatId());
                     seat.setTicketCategoryId(r.getTicketCategoryId());
                     seat.setTicketUserId(r.getTicketUserId());
-                    // 根据记录类型设置座位的前后状态
                     setSeatStatusByRecordType(seat, recordTypeCode);
                     return seat;
                 })
-                .collect(Collectors.groupingBy(SeatRecord::getTicketCategoryId))  // 按票档分组
+                .collect(Collectors.groupingBy(SeatRecord::getTicketCategoryId))
                 .entrySet().stream()
                 .map(e -> {
                     TicketCategoryRecord tcr = new TicketCategoryRecord();

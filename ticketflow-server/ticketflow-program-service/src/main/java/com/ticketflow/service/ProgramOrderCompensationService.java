@@ -48,6 +48,7 @@ public class ProgramOrderCompensationService {
 
     private static final RedisScript<Long> SAFE_DECR_ACCOUNT_ORDER_COUNT_SCRIPT =
             new DefaultRedisScript<>(AccountOrderCountScript.SAFE_DECREMENT, Long.class);
+    /** 节目派生缓存最短有效期：演出临近或时间查询失败时保底 30 分钟，避免缓存立刻过期反复重建。 */
     private static final long PROGRAM_HASH_MIN_EXPIRE_SECONDS = 1800L;
     private static final long PROGRAM_RECORD_RETAIN_SECONDS = 604800L;
 
@@ -108,6 +109,7 @@ public class ProgramOrderCompensationService {
             DiscardOrder discardOrder = new DiscardOrder(mq, DiscardOrderReason.ROLLBACK_FAIL.getCode(),
                     cause == null ? "rollback_failed" : String.valueOf(cause.getMessage()));
             redisCache.rightPushForList(discardKey, discardOrder);
+            // 留痕保留 7 天，覆盖对账重试与人工排查窗口
             redisCache.expire(discardKey, 7, TimeUnit.DAYS);
             markProgramReconciliationDirty(programId);
             log.error("已写入 DISCARD_ORDER 等待对账重试回滚 programId : {} orderNumber : {}", programId, orderNumber);
@@ -131,6 +133,9 @@ public class ProgramOrderCompensationService {
         }
     }
 
+    /**
+     * 只有全部座位仍归本单时才允许即时回滚，避免误释放已被新订单锁定的座位。
+     */
     public boolean seatsAllOwnedBy(Long orderNumber, Long programId, List<SeatVo> purchaseSeatVoList) {
         try {
             String expectedOwner = String.valueOf(orderNumber);
@@ -170,6 +175,7 @@ public class ProgramOrderCompensationService {
         DiscardOrder discardOrder = new DiscardOrder(orderCreateMq,
                 DiscardOrderReason.ROLLBACK_FAIL.getCode(), String.valueOf(rollbackEx.getMessage()));
         redisCache.rightPushForList(discardKey, discardOrder);
+        // 留痕保留 7 天，覆盖对账重试与人工排查窗口
         redisCache.expire(discardKey, 7, TimeUnit.DAYS);
         markProgramReconciliationDirty(orderCreateMq.getProgramId());
     }
@@ -179,6 +185,7 @@ public class ProgramOrderCompensationService {
             return;
         }
         try {
+            // 待对账标记保留 7 天，覆盖对账任务周期
             redisCache.putHash(RedisKeyBuild.createRedisKey(
                             RedisKeyManage.PROGRAM_RECONCILIATION_DIRTY),
                     String.valueOf(programId), "1", 7, TimeUnit.DAYS);
@@ -189,6 +196,7 @@ public class ProgramOrderCompensationService {
 
     public void rollbackProgramCache(Long programId, Long orderNumber, List<SeatVo> seatVoList,
                                      OrderStatus orderStatus) {
+        // 只允许按取消语义回滚，防止误用支付状态释放座位
         if (!Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())) {
             throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT);
         }

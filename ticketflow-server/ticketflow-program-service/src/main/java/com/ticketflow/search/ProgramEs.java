@@ -62,7 +62,6 @@ public class ProgramEs {
         List<ProgramHomeVo> programHomeVoList = new ArrayList<>();
 
         try {
-            // 遍历每个父分类，分别从 ES 查询前 7 条节目
             for (Long parentProgramCategoryId : programListDto.getParentProgramCategoryIds()) {
                 List<EsDataQueryDto> programEsQueryDto = new ArrayList<>();
                 // 有 areaId 则按地区过滤；无 areaId 则取 prime=1（全国推荐）作为默认区域
@@ -109,7 +108,6 @@ public class ProgramEs {
     public List<ProgramListVo> recommendList(ProgramRecommendListDto programRecommendListDto) {
         List<ProgramListVo> programListVoList = new ArrayList<>();
         try {
-            // 构建布尔查询：无筛选条件时使用 match_all，否则按 areaId/parentCategoryId 过滤，按 programId 排除
             boolean allQueryFlag = true;
             JSONArray must = new JSONArray();
             JSONArray mustNot = new JSONArray();
@@ -173,33 +171,30 @@ public class ProgramEs {
             List<EsDataQueryDto> esDataQueryDtoList = new ArrayList<>();
 
             if (Objects.nonNull(programPageListDto.getAreaId())) {
-                //地区id条件
                 EsDataQueryDto areaIdQueryDto = new EsDataQueryDto();
                 areaIdQueryDto.setParamName(ProgramDocumentParamName.AREA_ID);
                 areaIdQueryDto.setParamValue(programPageListDto.getAreaId());
                 esDataQueryDtoList.add(areaIdQueryDto);
             } else {
-                //如果查全部地区，那么需要指定同一个节目分组内的主要节目
+                // 查全部地区时只返回同一节目分组内的主要节目
                 EsDataQueryDto primeQueryDto = new EsDataQueryDto();
                 primeQueryDto.setParamName(ProgramDocumentParamName.PRIME);
                 primeQueryDto.setParamValue(BusinessStatus.YES.getCode());
                 esDataQueryDtoList.add(primeQueryDto);
             }
-            //父节目类型条件
             if (Objects.nonNull(programPageListDto.getParentProgramCategoryId())) {
                 EsDataQueryDto parentProgramCategoryIdQueryDto = new EsDataQueryDto();
                 parentProgramCategoryIdQueryDto.setParamName(ProgramDocumentParamName.PARENT_PROGRAM_CATEGORY_ID);
                 parentProgramCategoryIdQueryDto.setParamValue(programPageListDto.getParentProgramCategoryId());
                 esDataQueryDtoList.add(parentProgramCategoryIdQueryDto);
             }
-            //节目类型条件
             if (Objects.nonNull(programPageListDto.getProgramCategoryId())) {
                 EsDataQueryDto programCategoryIdQueryDto = new EsDataQueryDto();
                 programCategoryIdQueryDto.setParamName(ProgramDocumentParamName.PROGRAM_CATEGORY_ID);
                 programCategoryIdQueryDto.setParamValue(programPageListDto.getProgramCategoryId());
                 esDataQueryDtoList.add(programCategoryIdQueryDto);
             }
-            //开始日期和结束日期条件
+            // 开始日期和结束日期条件
             if (Objects.nonNull(programPageListDto.getStartDateTime()) &&
                     Objects.nonNull(programPageListDto.getEndDateTime())) {
                 EsDataQueryDto showDayTimeQueryDto = new EsDataQueryDto();
@@ -208,7 +203,6 @@ public class ProgramEs {
                 showDayTimeQueryDto.setEndTime(programPageListDto.getEndDateTime());
                 esDataQueryDtoList.add(showDayTimeQueryDto);
             }
-            //构建排序信息
             ProgramPageOrder programPageOrder = getProgramPageOrder(programPageListDto);
 
             pageVo = businessEsHandle.queryPage(

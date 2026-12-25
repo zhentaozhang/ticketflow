@@ -79,8 +79,7 @@ class OrderVersionDdlContractTest {
     /**
      * 向上查找含 {@code sql/cloud} 的目录作为仓库根。
      * <p>
-     * 不写死 {@code ../..}：模块在 reactor 里的层级会变（现在是 ticketflow-server/ 下的子模块，
-     * 以后并回一层就对不上了），写死相对路径的护栏测试一改目录就静默失效。
+     * 不写死 {@code ../..}：模块在 reactor 里的层级会变，写死相对路径的护栏测试一改目录就静默失效。
      */
     private Path repoRoot() {
         Path current = Path.of(System.getProperty("basedir", ".")).toAbsolutePath();

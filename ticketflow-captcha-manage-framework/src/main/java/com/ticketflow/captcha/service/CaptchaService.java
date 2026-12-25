@@ -5,7 +5,7 @@ import com.ticketflow.captcha.model.vo.CaptchaVO;
 
 /**
  * 验证码服务接口。定义验证码的获取、校验和验证接口。
- **/
+ */
 public interface CaptchaService {
 
     /**

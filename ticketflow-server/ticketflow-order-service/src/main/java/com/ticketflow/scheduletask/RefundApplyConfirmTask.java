@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 退票在途确认任务（T3-1）。
+ * 退票在途确认任务。
  * <p>
  * 审核通过只代表"已向渠道发起退款"，钱是否到账要看渠道结果。
  * 这里逐笔确认：确认到账 → 订单置已退单；渠道明确失败 → 回退已支付并允许重新申请；

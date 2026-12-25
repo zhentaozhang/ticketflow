@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 /**
  * 缓存工具类。提供缓存数据的类型安全转换方法，支持批量查询和泛型反序列化。
- **/
+ */
 public class CacheUtil {
 
     public static final TimeUnit DEFAULT_TIME_UNIT = TimeUnit.SECONDS;
@@ -20,8 +20,8 @@ public class CacheUtil {
     /**
      * 构建类型
      *
-     * @param types
-     * @return
+     * @param types 泛型类型参数
+     * @return 构造出的参数化类型；无有效参数时返回 null
      */
     public static Type buildType(Type... types) {
         ParameterizedTypeImpl beforeType = null;
@@ -42,7 +42,7 @@ public class CacheUtil {
     /**
      * 检查 Key 是否为空或空的字符串
      *
-     * @param key
+     * @param key 待校验的 key 列表
      */
     public static void checkNotBlank(String... key) {
         for (String s : key) {
@@ -66,7 +66,7 @@ public class CacheUtil {
     /**
      * 检查 list 是否为空或空的字符串
      *
-     * @param list
+     * @param list 待校验的 key 集合
      */
     public static void checkNotBlank(Collection<String> list) {
         for (String s : list) {
@@ -77,9 +77,9 @@ public class CacheUtil {
     }
 
     /**
-     * 检查 list 是否为空或空的字符串
+     * 检查集合中是否存在 null 元素
      *
-     * @param list key集合
+     * @param list key 集合
      */
     public static void checkNotEmpty(Collection<?> list) {
         for (Object o : list) {
@@ -92,7 +92,7 @@ public class CacheUtil {
     /**
      * 检查 object 是否为空
      *
-     * @param object
+     * @param object 待校验对象
      */
     public static void checkNotEmpty(Object object) {
         if (isEmpty(object)) {

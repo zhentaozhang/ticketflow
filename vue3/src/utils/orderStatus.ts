@@ -34,7 +34,7 @@ export function isPayableStatus(orderStatus: OrderStatus | number): boolean {
   return Number(orderStatus) === 1
 }
 
-/** 已支付：金额已到账，可查看票夹/退款入口（由后续页面决定具体动作） */
+/** 已支付：金额已到账，可查看票夹/退款入口（具体动作由页面决定） */
 export function isPaidStatus(orderStatus: OrderStatus | number): boolean {
   return Number(orderStatus) === 3
 }

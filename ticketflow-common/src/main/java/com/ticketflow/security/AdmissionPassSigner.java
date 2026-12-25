@@ -20,10 +20,12 @@ public final class AdmissionPassSigner {
 
     public static final String HEADER = "X-Admission-Pass";
     public static final String VERSION = "v1";
+    /** 默认通行证有效期：60 秒，过期需重新取号，避免长期绕过排队。 */
     public static final long DEFAULT_TTL_MILLIS = 60_000L;
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
 
+    /** 按 keyId 保存多把密钥：轮换期间旧通行证仍可用旧 keyId 验签，新签发只用 activeKeyId。 */
     private final Map<String, String> secretsByKeyId;
     private final String activeKeyId;
 
@@ -81,6 +83,7 @@ public final class AdmissionPassSigner {
         }
         String payload = String.join("|", parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
         String expectedSignature = sign(payload, secret);
+        // 常量时间比较，避免按字节提前返回泄露签名
         if (!MessageDigest.isEqual(expectedSignature.getBytes(StandardCharsets.UTF_8),
                 parts[6].getBytes(StandardCharsets.UTF_8))) {
             return Optional.empty();

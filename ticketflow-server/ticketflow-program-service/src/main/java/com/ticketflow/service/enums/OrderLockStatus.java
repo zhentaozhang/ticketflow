@@ -4,15 +4,14 @@ package com.ticketflow.service.enums;
  * {@code d_order_lock_record.lock_status} 的取值：一笔订单对一批座位的锁定凭据状态。
  * <p>
  * <b>为什么码值从 11 起</b>：本枚举与 {@code SellStatus}（{@code d_seat.sell_status}）
- * 描述的是同一笔订单下的同一批座位，但两张表的编号在 1/2 上是<b>相反</b>的
- * （SellStatus 1=未售卖、2=锁定；本枚举原 1=LOCKED、2=RELEASED），只有 3=SOLD 巧合相同。
+ * 描述的是同一笔订单下的同一批座位，但两张表在 1/2 上的编号<b>相反</b>
+ * （SellStatus 1=未售卖、2=锁定；本枚举 LOCKED/RELEASED/SOLD 取 11/12/13）。
  * 两者都是 int，编译器不会拦住 {@code sellStatus == lockStatus} 这种比较，
- * 而它算出来的结果看起来还"有值"。所以把本枚举整体落到 11/12/13，
- * 让两组取值集合互不相交：一旦有人跨枚举比较，得到的必然是任何常量都不匹配的值，
+ * 而它算出来的结果看起来还"有值"。两组取值集合互不相交后，
+ * 一旦有人跨枚举比较，得到的必然是任何常量都不匹配的值，
  * 而不是一个"刚好等于另一个枚举的某个状态"的数。
  * <p>
- * <b>为什么码值不改语义顺序</b>：旧值 LOCKED(1)→RELEASED(2)→SOLD(3) 的相对大小保持
- * 11→12→13，这样这次改动只是整体位移，没有任何排序逻辑会受影响
+ * 码值顺序 LOCKED(11) → RELEASED(12) → SOLD(13) 与语义顺序一致
  * （全仓无按 lock_status 排序的代码）。
  * <p>
  * 取值判断一律走 {@link #getRc(Integer)} 或枚举常量，不要写数字。

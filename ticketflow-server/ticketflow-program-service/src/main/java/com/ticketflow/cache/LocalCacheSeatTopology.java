@@ -18,6 +18,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LocalCacheSeatTopology {
 
+    /** 拓扑缓存容量上限，防止长尾节目无限堆积。 */
     private static final long MAX_SIZE = 1000L;
 
     private final SeatMapper seatMapper;

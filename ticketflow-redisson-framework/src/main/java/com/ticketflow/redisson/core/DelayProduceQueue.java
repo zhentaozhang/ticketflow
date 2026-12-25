@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
  *   Redisson 内部会在到期后自动将元素转移到关联的 RBlockingQueue。
  *
  * 消费者端通过 RBlockingQueue.take() 阻塞获取已到期的元素。
- **/
+ */
 public class DelayProduceQueue extends DelayBaseQueue{
     
     private final RDelayedQueue<String> delayedQueue;

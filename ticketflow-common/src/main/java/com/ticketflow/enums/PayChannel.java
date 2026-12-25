@@ -7,7 +7,7 @@ package com.ticketflow.enums;
 public enum PayChannel {
     /**
      * 支付渠道
-     * */
+     */
     ALIPAY(1,"alipay","支付宝"),
     ;
 

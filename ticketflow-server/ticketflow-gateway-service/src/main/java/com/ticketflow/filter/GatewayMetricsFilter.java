@@ -65,7 +65,7 @@ public class GatewayMetricsFilter implements WebFilter {
         return chain.filter(exchange)
                 .doFinally(signal -> {
                     inflightRequests.decrementAndGet();
-                    // status 也是有限标签：513/401 这类业务拒绝在 Prometheus 里原本全是 "200 成功"，
+                    // status 也是有限标签：513/401 这类业务拒绝若只按 HTTP 200 上报，在 Prometheus 里会被当成成功，
                     // HPA 与 SLO 都看不到拒绝率。网关把业务异常压成 200，只能靠这里补出可区分的维度。
                     String status = resolveStatus(exchange);
                     meterRegistry.timer(DURATION_TIMER, "method", method, "status", status)

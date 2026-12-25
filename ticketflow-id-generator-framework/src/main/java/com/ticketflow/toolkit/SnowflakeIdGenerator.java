@@ -13,6 +13,7 @@ import java.util.concurrent.locks.LockSupport;
  */
 public class SnowflakeIdGenerator implements UidGenerator {
 
+    /** Snowflake 起始纪元（2010-11-04）。 */
     private static final long BASIS_TIME = 1288834974657L;
 
     // 位宽与移位量是算法常量，与实例无关：每个实例各存一份既浪费对象头，
@@ -128,17 +129,13 @@ public class SnowflakeIdGenerator implements UidGenerator {
     }
 
     /**
-     * 【方案1】生成订单编号 - 固定预留6位基因位
-     * 核心思想：预留足够多的基因位，支持未来扩容而无需修改生成逻辑
+     * 生成带基因位的订单编号：固定预留 6 位基因位，扩容时只改分片配置，不改生成逻辑。
      * <p>
-     * 基因位分配（6位可支持64种组合）：
-     * - 当前：2库4表 = 8种组合，占用3位
-     * - 最大支持：8库 × 8表 = 64种组合
-     * - 或：4库 × 16表 = 64种组合
+     * 基因位分配（6 位最多 64 种组合）：
+     * - 当前：2 库 × 8 表 = 16 种组合
+     * - 最大支持：8 库 × 8 表 = 64 种组合
      * <p>
-     * 订单号结构：[时间戳][数据中心ID][机器ID][序列号][userId后6位]
-     * <p>
-     * 扩容时只需修改分片算法配置，无需修改此方法
+     * 订单号结构：[时间戳][数据中心ID][机器ID][序列号左移6位][userId 后6位]
      *
      * @param userId 用户ID
      * @return 订单编号
@@ -152,13 +149,9 @@ public class SnowflakeIdGenerator implements UidGenerator {
         // 6位 = 可支持最大 2^6 = 64 种分片组合（8库8表）
         long fixedGeneLength = 6L;
 
-        // 创建基因掩码：0b111111 (6个1)
         long geneMask = (1L << fixedGeneLength) - 1;
-
-        // 从用户ID中提取后6位作为基因
         long userGene = userId & geneMask;
 
-        // 生成订单编号
         // 结构：[时间戳][数据中心ID][机器ID][序列号左移6位][基因6位]
         return ((timestamp - BASIS_TIME) << TIMESTAMP_LEFT_SHIFT)
                 | (datacenterId << DATACENTER_ID_SHIFT)

@@ -37,9 +37,9 @@ import java.util.List;
 import static com.ticketflow.core.DistributedLockConstants.DATA_RETENTION_TASK_LOCK;
 
 /**
- * 数据生命周期治理（T2-2）：清理对账/流水、归档终态订单。
+ * 数据生命周期治理：清理对账/流水、归档终态订单。
  * <p>
- * 默认<b>关闭</b>且默认 dry-run：先观察一周统计，确认量级与筛选口径后再打开真实执行。
+ * 默认<b>关闭</b>且默认 dry-run：只统计不执行；确认量级与筛选口径后再显式开启真实执行。
  * 只处理已经进入终态、且对账完成的数据；未对账、有问题、在途订单一律不动。
  * <p>
  * 清理口径：
@@ -71,6 +71,7 @@ public class DataRetentionTask {
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate transactionTemplate;
 
+    /** 全局单锁：清理/归档跨全表，多实例不能并发执行。 */
     private static final String[] LOCK_KEYS = {"all"};
 
     @Value("${ticketflow.retention.enabled:false}")

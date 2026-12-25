@@ -32,7 +32,7 @@ public class OrderProgram extends BaseTableData implements Serializable {
     
     /**
      * 订单编号
-     * */
+     */
     private Long orderNumber;
 
     /**

@@ -9,7 +9,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 /**
  * Redis框架自动配置。配置RedisTemplate序列化方式和StringRedisTemplate Bean。
- **/
+ */
 public class RedisFrameWorkAutoConfig {
 
     @Primary

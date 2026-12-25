@@ -21,14 +21,14 @@ public interface PayStrategyHandler {
      * @param notifyUrl 回调地址
      * @param returnUrl 支付后返回地址
      * @return 结果
-     * */
+     */
     PayResult pay(String outTradeNo, BigDecimal price, String subject, String notifyUrl, String returnUrl);
     
     /**
      * 验签
      * @param params 参数
      * @return 结果
-     * */
+     */
     boolean signVerify(Map<String, String> params);
     
     /**
@@ -36,14 +36,14 @@ public interface PayStrategyHandler {
      * @param params 参数
      * @param payBill 支付账单
      * @return 结果
-     * */
+     */
     boolean dataVerify(Map<String, String> params, PayBill payBill);
     
     /**
      * 状态查询
      * @param outTradeNo 订单号
      * @return 结果
-     * */
+     */
     TradeResult queryTrade(String outTradeNo);
     
     /**
@@ -54,7 +54,7 @@ public interface PayStrategyHandler {
      * @param reason 原因
      * @param outRefundNo 退款单号（渠道侧幂等键，重复请求返回原结果）
      * @return 结果
-     * */
+     */
     RefundResult refund(String outTradeNo, BigDecimal price, BigDecimal originalAmount, String reason, String outRefundNo);
     
     /**
@@ -62,12 +62,12 @@ public interface PayStrategyHandler {
      * @param outTradeNo 订单号
      * @param outRefundNo 退款单号
      * @return 结果（refundStatus 1=处理中 2=已退款成功；success=false 表示退款失败/关闭）
-     * */
+     */
     RefundResult queryRefund(String outTradeNo, String outRefundNo);
     
     /**
      * 支付渠道
      * @return 结果
-     * */
+     */
     String getChannel();
 }

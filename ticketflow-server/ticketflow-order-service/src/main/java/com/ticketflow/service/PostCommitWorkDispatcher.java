@@ -7,7 +7,7 @@ package com.ticketflow.service;
  * <ol>
  *   <li><b>可测</b>：单测要验证「提交后确实推送了 outbox」，异步派发会让断言变成"等线程"，
  *       脆弱且慢。测试里注入同步实现（{@code Runnable::run}）就能直接断言；</li>
- *   <li><b>可换</b>：将来若改成 outbox-only 或换成专用池，只改实现，不动业务编排。</li>
+ *   <li><b>可换</b>：可替换为 outbox-only 或专用池实现，不动业务编排。</li>
  * </ol>
  * <p>
  * <b>为什么有两个方法</b>：提交后工作分为两类，它们的失败后果完全不同——

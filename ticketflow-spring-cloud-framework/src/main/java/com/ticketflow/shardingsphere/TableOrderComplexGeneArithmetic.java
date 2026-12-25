@@ -52,41 +52,38 @@ public class TableOrderComplexGeneArithmetic implements ComplexKeysShardingAlgor
      */
     @Override
     public Collection<String> doSharding(Collection<String> allActualSplitTableNames, ComplexKeysShardingValue<Long> complexKeysShardingValue) {
-        //逻辑表名
         String logicTableName = complexKeysShardingValue.getLogicTableName();
-        //查询中的列名和值
         Map<String, Collection<Long>> columnNameAndShardingValuesMap = complexKeysShardingValue.getColumnNameAndShardingValuesMap();
-        //如果没有条件查询，那么就查所有的分表
+        // 没有条件查询时扫描所有分表
         if (CollectionUtil.isEmpty(columnNameAndShardingValuesMap)) {
             return allActualSplitTableNames;
         }
-        //order_number条件的值
+        // order_number 条件的值
         Collection<Long> orderNumberValues = columnNameAndShardingValuesMap.get("order_number");
-        //user_id条件的值
+        // user_id 条件的值
         Collection<Long> userIdValues = columnNameAndShardingValuesMap.get("user_id");
-        //id条件的值
         Collection<Long> idValues = columnNameAndShardingValuesMap.get("id");
-        //program_id条件的值（program_id 与 id 同值域，分片结果一致）
+        // program_id 条件的值（program_id 与 id 同值域，分片结果一致）
         Collection<Long> programIdValues = columnNameAndShardingValuesMap.get("program_id");
-        //payment表的分片列 out_order_no 值即订单号字符串，与 order_number 等价
+        // payment 表的分片列 out_order_no 值即订单号字符串，与 order_number 等价
         Collection<Long> outOrderNoValues = columnNameAndShardingValuesMap.get("out_order_no");
-        //mobile条件的值（用户手机映射表分片键）
+        // mobile 条件的值（用户手机映射表分片键）
         Collection<?> mobileValues = (Collection<?>) (Object) columnNameAndShardingValuesMap.get("mobile");
-        //email条件的值（用户邮箱映射表分片键）
+        // email 条件的值（用户邮箱映射表分片键）
         Collection<?> emailValues = (Collection<?>) (Object) columnNameAndShardingValuesMap.get("email");
 
-        //订单号与用户ID同时出现时（如订单详情双条件查询），两个分片键必须路由到同一分片表，
-        //否则说明基因位定义已不一致，fail-fast 防止静默错误路由
+        // 订单号与用户 ID 同时出现时（如订单详情双条件查询），两个分片键必须路由到同一分片表，
+        // 否则说明基因位定义已不一致，fail-fast 防止静默错误路由
         ComplexGeneRoute.checkGeneConsistency(orderNumberValues, userIdValues,
                 value -> ShardingGeneUtils.tableIndex(shardingCount, value), "表");
-        //IN (...) 查询必须把每个分片键都路由到各自的物理表：只取 findFirst 会静默丢掉 N-1 张表的数据
+        // IN (...) 查询必须把每个分片键都路由到各自的物理表：只取 findFirst 会静默丢掉 N-1 张表的数据
         Set<Long> tableIndexes = new LinkedHashSet<>();
         for (Long shardingValue : ComplexGeneRoute.resolveValues(orderNumberValues, userIdValues, idValues,
                 programIdValues, outOrderNoValues, mobileValues, emailValues)) {
-            //表索引 = 分片键的低N位（N = log2(表数量)）
+            // 表索引 = 分片键的低 N 位（N = log2(表数量)）
             tableIndexes.add(ShardingGeneUtils.tableIndex(shardingCount, shardingValue));
         }
-        //如果没有分片键查询，则把所有真实表返回
+        // 没有分片键条件时返回所有真实表
         if (tableIndexes.isEmpty()) {
             return allActualSplitTableNames;
         }

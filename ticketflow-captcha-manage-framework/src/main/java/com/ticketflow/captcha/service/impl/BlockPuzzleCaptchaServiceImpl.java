@@ -26,7 +26,7 @@ import static com.ticketflow.captcha.service.impl.CaptchaConstant.TWO;
 /**
  * 滑块验证码实现。生成拼图滑块并校验用户拖动轨迹。
  * 用户需将滑块拖动到目标位置以完成验证。
- **/
+ */
 @Component("blockPuzzle")
 public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
 
@@ -68,7 +68,7 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_INVALID);
         }
         String s = cacheService.get(codeKey);
-        //验证码只用一次，即刻失效
+        // 验证码只用一次，即刻失效
         cacheService.delete(codeKey);
         PointVO point;
         PointVO point1;
@@ -86,7 +86,6 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
                 || point.getY() != point1.getY()) {
             return ResponseModel.errorMsg(RepCodeEnum.API_CAPTCHA_COORDINATE_ERROR);
         }
-        //校验成功，将信息存入缓存
         String secretKey = point.getSecretKey();
         String value;
         try {
@@ -125,14 +124,13 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             Graphics2D graphics = newJigsawImage.createGraphics();
 
             int bold = 5;
-            //如果需要生成RGB格式，需要做如下配置,Transparency 设置透明
+            // 如果需要生成RGB格式，需要做如下配置,Transparency 设置透明
             newJigsawImage = graphics.getDeviceConfiguration().createCompatibleImage(jigsawWidth, jigsawHeight, Transparency.TRANSLUCENT);
             // 新建的图像根据模板颜色赋值,源图生成遮罩
             cutByTemplate(originalImage, jigsawImage, newJigsawImage, x);
 
             extracted(originalImage, jigsawImageBase64, originalWidth, jigsawWidth, x);
 
-            // 设置“抗锯齿”的属性
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             graphics.setStroke(new BasicStroke(bold, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL));
             graphics.drawImage(newJigsawImage, 0, 0, null);
@@ -145,12 +143,11 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
             byte[] oriCopyImages = oriImagesOs.toByteArray();
             Base64.Encoder encoder = Base64.getEncoder();
             dataVO.setOriginalImageBase64(encoder.encodeToString(oriCopyImages).replaceAll("\r|\n", ""));
-            //point信息不传到前端，只做后端check校验
+            // point信息不传到前端，只做后端check校验
             dataVO.setJigsawImageBase64(encoder.encodeToString(jigsawImages).replaceAll("\r|\n", ""));
             dataVO.setToken(UUID.randomUUID().toString().replace("-", ""));
             dataVO.setSecretKey(point.getSecretKey());
 
-            //将坐标信息存入redis中
             String codeKey = checkKey(dataVO.getToken());
             cacheService.set(codeKey, JSON.toJSONString(point), EXPIRE_SIN_SECONDS);
             logger.debug("token：{},point:{}", dataVO.getToken(), JSON.toJSONString(point));
@@ -228,34 +225,31 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
      * @param x             随机扣取坐标X
      */
     private static void cutByTemplate(BufferedImage oriImage, BufferedImage templateImage, BufferedImage newImage, int x) {
-        //临时数组遍历用于高斯模糊存周边像素值
+        // 临时数组遍历用于高斯模糊存周边像素值
         int[][] martrix = new int[3][3];
         int[] values = new int[9];
 
         int xLength = templateImage.getWidth();
         int yLength = templateImage.getHeight();
-        // 模板图像宽度
         for (int i = 0; i < xLength; i++) {
-            // 模板图片高度
             for (int j = 0; j < yLength; j++) {
                 // 如果模板图像当前像素点不是透明色 copy源文件信息到目标图片中
                 int rgb = templateImage.getRGB(i, j);
                 if (rgb < 0) {
                     newImage.setRGB(i, j, oriImage.getRGB(x + i, j));
 
-                    //抠图区域高斯模糊
+                    // 抠图区域高斯模糊
                     readPixel(oriImage, x + i, j, values);
                     fillMatrix(martrix, values);
                     oriImage.setRGB(x + i, j, avgMatrix(martrix));
                 }
 
-                //防止数组越界判断
                 if (i == (xLength - 1) || j == (yLength - 1)) {
                     continue;
                 }
                 int rightRgb = templateImage.getRGB(i + 1, j);
                 int downRgb = templateImage.getRGB(i, j + 1);
-                //描边处理，,取带像素和无像素的界点，判断该点是不是临界轮廓点,如果是设置该坐标像素是白色
+                // 描边处理，取带像素和无像素的界点，判断该点是不是临界轮廓点，如果是设置该坐标像素是白色
                 if (case1(rgb, rightRgb) || case2(rgb, rightRgb) || case3(rgb, downRgb) || case4(rgb, downRgb)) {
                     newImage.setRGB(i, j, Color.white.getRGB());
                     oriImage.setRGB(x + i, j, Color.white.getRGB());
@@ -289,31 +283,28 @@ public class BlockPuzzleCaptchaServiceImpl extends AbstractCaptchaService {
      * @param x             随机扣取坐标X
      */
     private static void interferenceByTemplate(BufferedImage oriImage, BufferedImage templateImage, int x) {
-        //临时数组遍历用于高斯模糊存周边像素值
+        // 临时数组遍历用于高斯模糊存周边像素值
         int[][] martrix = new int[3][3];
         int[] values = new int[9];
 
         int xLength = templateImage.getWidth();
         int yLength = templateImage.getHeight();
-        // 模板图像宽度
         for (int i = 0; i < xLength; i++) {
-            // 模板图片高度
             for (int j = 0; j < yLength; j++) {
                 // 如果模板图像当前像素点不是透明色 copy源文件信息到目标图片中
                 int rgb = templateImage.getRGB(i, j);
                 if (rgb < 0) {
-                    //抠图区域高斯模糊
+                    // 抠图区域高斯模糊
                     readPixel(oriImage, x + i, j, values);
                     fillMatrix(martrix, values);
                     oriImage.setRGB(x + i, j, avgMatrix(martrix));
                 }
-                //防止数组越界判断
                 if (i == (xLength - 1) || j == (yLength - 1)) {
                     continue;
                 }
                 int rightRgb = templateImage.getRGB(i + 1, j);
                 int downRgb = templateImage.getRGB(i, j + 1);
-                //描边处理，,取带像素和无像素的界点，判断该点是不是临界轮廓点,如果是设置该坐标像素是白色
+                // 描边处理，取带像素和无像素的界点，判断该点是不是临界轮廓点，如果是设置该坐标像素是白色
                 if (case1(rgb, rightRgb) || case2(rgb, rightRgb) || case3(rgb, downRgb) || case4(rgb, downRgb)) {
                     oriImage.setRGB(x + i, j, Color.white.getRGB());
                 }

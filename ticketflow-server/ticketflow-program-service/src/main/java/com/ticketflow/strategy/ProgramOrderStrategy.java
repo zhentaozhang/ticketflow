@@ -7,7 +7,7 @@ import com.ticketflow.dto.ProgramOrderCreateDto;
  * <p>
  * 当前只注册 V2 实现；V1 仅用于解析存量订单落库的版本值。
  * ProgramOrderController 根据客户端传入的版本号路由到对应的策略。
- **/
+ */
 public interface ProgramOrderStrategy {
 
     /**

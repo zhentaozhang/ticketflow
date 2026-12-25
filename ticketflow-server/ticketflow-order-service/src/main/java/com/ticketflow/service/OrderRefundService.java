@@ -32,9 +32,9 @@ import java.util.Objects;
  * 「渠道已收款、本地订单已取消」时的退款与对账：发起关闭退款、确认退款到账、单笔支付对账。
  * <p>
  * 为什么从 {@link OrderService} 里拆出来：这三个动作有三条入口——支付回调（{@code alipayNotify}）、
- * 用户端轮询（{@code payCheck}）、定时对账（{@code PaymentReconciliationTask}）——原本各自抄了一遍
- * 「组 RefundDto + 幂等键 + 查退款单状态 + 本地收尾」的流程，任何一处改动都要同步三处。
- * 收敛到一个 bean 之后，资金相关的判定只有一份实现。
+ * 用户端轮询（{@code payCheck}）、定时对账（{@code PaymentReconciliationTask}），
+ * 都需要「组 RefundDto + 幂等键 + 查退款单状态 + 本地收尾」的流程。
+ * 收敛到一个 bean 后，资金相关的判定只有一份实现。
  * <p>
  * 资金顺序不可颠倒：先向渠道发起退款（幂等键保证重试不二次退款），再确认退款单到账，最后做本地收尾。
  * 只认 {@code refundStatus=2}（渠道确认已退款）：支付宝「受理即成功」、微信「受理中」都可能还没把钱退给用户，

@@ -20,24 +20,24 @@ public class DelayQueueProperties {
     
     /**
      * 从队列拉取数据的线程池中的核心线程数量，如果业务过慢可调大
-     * */
+     */
     private Integer corePoolSize = 4;
     /**
      * 从队列拉取数据的线程池中的最大线程数量，如果业务过慢可调大
-     * */
+     */
     private Integer maximumPoolSize = 4;
     
     /**
      * 从队列拉取数据的线程池中的最大线程回收时间
-     * */
+     */
     private long keepAliveTime = 30;
     /**
      * 从队列拉取数据的线程池中的最大线程回收时间的时间单位
-     * */
+     */
     private TimeUnit unit = TimeUnit.SECONDS;
     /**
      * 从队列拉取数据的线程池中的队列数量，如果业务过慢可调大
-     * */
+     */
     private Integer workQueueSize = 256;
     
     /**
@@ -49,17 +49,17 @@ public class DelayQueueProperties {
      * isolationRegionCount 必须一致，否则分区不匹配导致消息无法消费。
      *
      * 调大可提升吞吐，但会增加 Redis 的 CPU 开销（每个分区有独立的延时排序）。
-     * */
+     */
     private Integer isolationRegionCount = 5;
 
     /**
      * 消费失败最大重试次数。超过后消息转入死信队列（topic + ":dead-letter"），
      * 避免订单超时取消等任务因瞬时故障被静默丢弃。
-     * */
+     */
     private Integer maxRetry = 3;
 
     /**
      * 消费失败重试的基础退避时间（秒）。第 N 次重试延迟 = N * retryBackoffSeconds。
-     * */
+     */
     private long retryBackoffSeconds = 5L;
 }

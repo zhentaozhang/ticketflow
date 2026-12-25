@@ -20,7 +20,7 @@ import static com.ticketflow.redisson.servicelock.LockType.Write;
  * <p>
  * ServiceLockFactory 通过策略模式选择对应的 locker。
  * 为什么启动时就建好并缓存：如果每次加锁都 new 一个 Locker，高并发下创建开销浪费且没必要——Redisson 的锁对象是轻量壳，复用同一个即可。用 Map 缓存 = 用空间换时间。
- **/
+ */
 public class ManageLocker {
 
     private final Map<LockType, ServiceLocker> cacheLocker = new HashMap<>();

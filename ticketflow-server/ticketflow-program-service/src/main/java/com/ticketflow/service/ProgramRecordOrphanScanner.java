@@ -80,8 +80,8 @@ public class ProgramRecordOrphanScanner {
     private volatile boolean enabled = false;
 
     /**
-     * 只统计不回收。灰度第一阶段必须开它跑满一周，先看清「一天有多少条、年龄分布如何」，
-     * 再决定是否真的动手——回收动作是不可逆的（座位被放回未售区就可能被别人买走）。
+     * 只统计不回收。开启回收前先以 dry-run 跑一段时间，看清「一天有多少条、年龄分布如何」，
+     * 再决定是否真的动手——回收动作是不可逆的（座位被放回未售状态就可能被别人买走）。
      */
     @Value("${ticketflow.order.orphan-reclaim.dry-run:true}")
     private volatile boolean dryRun = true;
@@ -96,7 +96,7 @@ public class ProgramRecordOrphanScanner {
     @Value("${ticketflow.order.orphan-reclaim.threshold-minutes:10}")
     private volatile long thresholdMinutes = 10L;
 
-    /** 单节目白名单（逗号分隔），空表示全部节目。灰度第二阶段用。 */
+    /** 单节目白名单（逗号分隔），空表示全部节目；用于限定回收的节目范围。 */
     @Value("${ticketflow.order.orphan-reclaim.program-whitelist:}")
     private volatile String programWhitelist = "";
 
@@ -215,7 +215,7 @@ public class ProgramRecordOrphanScanner {
         long ageSeconds = (System.currentTimeMillis() - candidate.getTimestamp()) / 1000L;
         BusinessMetrics.recordSeconds(meterRegistry, Metrics.ORPHAN_LOCK_AGE_SECONDS, ageSeconds);
         if (dryRun) {
-            // 灰度第一阶段：只统计不动作。这里必须打出足够的信息，才能人工核对「这条是不是真孤儿」
+            // dry-run 只统计不动作。这里必须打出足够的信息，才能人工核对「这条是不是真孤儿」
             log.warn("[DRY-RUN] 疑似孤儿锁座 programId : {} orderNumber : {} userId : {} ageSeconds : {} seats : {}",
                     candidate.getProgramId(), candidate.getOrderNumber(), candidate.getUserId(), ageSeconds,
                     candidate.getTicketCategorySeats().size());
@@ -339,7 +339,7 @@ public class ProgramRecordOrphanScanner {
      * 节目发现：SCAN {@code *d_mai_program_record_*}。
      * <p>
      * 孤儿锁座不写任何 dirty 标记，只能按 key 反查。SCAN 而不是 KEYS：后者会阻塞 Redis 主线程。
-     * 白名单非空时按白名单收敛（灰度第二阶段）。
+     * 白名单非空时只处理白名单内的节目。
      */
     private Set<Long> resolveProgramIds() {
         Set<Long> programIds = new java.util.HashSet<>();

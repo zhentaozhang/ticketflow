@@ -52,6 +52,7 @@ import static com.ticketflow.core.RepeatExecuteLimitConstants.PAY_OR_CANCEL_PROG
 public class ProgramInventoryService {
 
     private static final int SEAT_OWNER_EXPIRE_SECONDS = 1800;
+    /** Redis 锁座凭据 10 分钟过期，过期后 PENDING 裁决回落到 DB 订单存在性检查。 */
     private static final int LOCK_RECORD_EXPIRE_MINUTES = 10;
 
     private final SeatMapper seatMapper;
@@ -271,7 +272,7 @@ public class ProgramInventoryService {
                     .eq(Seat::getSellStatus, SellStatus.LOCK.getCode())
                     .in(Seat::getId, seatIdList);
             if (orderNumber != null) {
-                // 兼容上线前没有 lock_order_number 的在途座位；有归属时必须仍是本单。
+                // 兼容没有 lock_order_number 的存量在途座位；有归属时必须仍是本单。
                 soldWrapper.and(item -> item.eq(Seat::getLockOrderNumber, orderNumber)
                         .or().isNull(Seat::getLockOrderNumber));
             }
@@ -399,6 +400,7 @@ public class ProgramInventoryService {
     private void writeLockRecordRedisAfterCommit(Long programId, Long orderNumber) {
         RedisKeyBuild lockRecordKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.PROGRAM_ORDER_LOCK_RECORD, programId, orderNumber);
+        // 事务提交后再写 Redis 凭据，避免 DB 回滚留下假锁座信号
         runAfterCommit(() -> {
             try {
                 redisCache.set(lockRecordKey, "1", LOCK_RECORD_EXPIRE_MINUTES, TimeUnit.MINUTES);

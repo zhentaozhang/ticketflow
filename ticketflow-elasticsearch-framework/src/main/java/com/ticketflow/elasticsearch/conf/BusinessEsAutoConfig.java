@@ -61,9 +61,7 @@ public class BusinessEsAutoConfig {
             return httpClientBuilder;
         });
         Header[] defaultHeaders = {new BasicHeader(HttpHeaders.CONTENT_TYPE, "application/json")};
-        // 设置每个请求需要发送的默认headers，这样就不用在每个请求中指定它们。
         builder.setDefaultHeaders(defaultHeaders);
-        // 设置相关参数
         builder.setRequestConfigCallback(requestConfigBuilder -> requestConfigBuilder.setConnectTimeout(businessEsProperties.getConnectTimeOut()).setSocketTimeout(businessEsProperties.getSocketTimeOut()).setConnectionRequestTimeout(businessEsProperties.getConnectionRequestTimeOut()));
         return builder.build();
     }

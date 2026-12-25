@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Redis验证码缓存实现。基于Spring Data Redis的验证码缓存实现，支持分布式部署。
- **/
+ */
 public class CaptchaCacheServiceRedisImpl implements CaptchaCacheService {
 
     private final StringRedisTemplate stringRedisTemplate;

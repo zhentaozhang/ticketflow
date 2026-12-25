@@ -25,7 +25,7 @@ public class TicketRemainNumberHandler {
     private final RedisCache redisCache;
     /**
      * 从redis中删除余票数据
-     * */
+     */
     @ServiceLock(lockType= LockType.Write,name = REMAIN_NUMBER_LOCK,keys = {"#programId","#ticketCategoryId"})
     public void delRedisSeatData(Long programId,Long ticketCategoryId){
         redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION,programId,ticketCategoryId));

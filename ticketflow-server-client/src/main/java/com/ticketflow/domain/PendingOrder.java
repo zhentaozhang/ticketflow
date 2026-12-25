@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 public class PendingOrder {
     /**
      * 参数信息
-     * */
+     */
     private OrderCreateMq orderCreateMq;
 
     /**

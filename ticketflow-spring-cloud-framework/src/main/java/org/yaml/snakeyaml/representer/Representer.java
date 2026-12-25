@@ -38,7 +38,7 @@ import java.util.Set;
 
 /**
  * SnakeYAML自定义Representer。扩展SafeRepresenter，解决ShardingSphere低版本snakeyaml与Spring Boot 3的不兼容问题。
- **/
+ */
 public class Representer extends SafeRepresenter {
 
     protected Map<Class<? extends Object>, TypeDescription> typeDefinitions = Collections.emptyMap();

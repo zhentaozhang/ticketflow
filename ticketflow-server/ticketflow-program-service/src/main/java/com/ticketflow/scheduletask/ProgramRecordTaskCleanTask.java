@@ -16,12 +16,12 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 节目对账记录清理（T2-2，program-service 侧）。
+ * 节目对账记录清理（program-service 侧）。
  * <p>
  * d_program_record_task 只用于触发对账：已处理（handle_status=2）且超过保留期的记录不再有业务价值。
  * 未处理记录永远不删——它们是"还没对齐"的证据。
  * <p>
- * 默认关闭；打开后先跑 dry-run 观察量级。
+ * 默认关闭；支持 dry-run 只统计不删除。
  */
 @Slf4j
 @Component
@@ -46,6 +46,7 @@ public class ProgramRecordTaskCleanTask {
     @Value("${ticketflow.retention.batch-size:200}")
     private int batchSize;
 
+    // 凌晨 03:50 低峰执行，避免与白天对账和下单争抢 DB
     @Scheduled(cron = "55 50 3 * * ?")
     public void run() {
         if (!enabled) {

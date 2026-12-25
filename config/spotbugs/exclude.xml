@@ -102,22 +102,20 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
-      CreateOrderConsumer 原先用 Lombok @AllArgsConstructor 生成构造器，SpotBugs 不扫生成代码；
-      为了让「丢弃闸时长」可配置（新增 @Value 字段），改成了显式四参构造器，于是同一批
-      容器单例（OrderService / MeterRegistry / CreateOrderDiscardRecorder /
-      OrderConsumerBackpressureController）开始被判 EI_EXPOSE_REP2。
-      这是第 1 类误报：四个依赖都是 Spring 管理的共享单例，不是调用方拥有的可变数据。
+      CreateOrderConsumer 使用显式四参构造器（含 @Value 可配置的丢弃闸时长），SpotBugs 会把
+      构造器注入的容器单例判为 EI_EXPOSE_REP2：OrderService / MeterRegistry /
+      CreateOrderDiscardRecorder / OrderConsumerBackpressureController 都是 Spring 管理的
+      共享单例，不是调用方拥有的可变数据，属误报。
     -->
     <Match>
         <Class name="com.ticketflow.messaging.inbound.kafka.CreateOrderConsumer"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
-      RequestValidationFilter 原先用 Lombok @RequiredArgsConstructor，SpotBugs 不扫生成代码；
-      为了在构造器参数上给 ChannelDataService 加 @Lazy（断开 filter → ChannelDataService →
-      Feign UserClient → filteringWebHandler 的循环），改成了显式构造器，于是
-      ChannelDataService / GatewayProperty / RateLimiterProperty 被判 EI_EXPOSE_REP2。
-      三者都是容器管理的共享单例（服务 Bean 与 @ConfigurationProperties），属第 1 类误报。
+      RequestValidationFilter 使用显式构造器（ChannelDataService 参数加 @Lazy，以断开
+      filter → ChannelDataService → Feign UserClient → filteringWebHandler 的循环），
+      SpotBugs 会把注入的 ChannelDataService / GatewayProperty / RateLimiterProperty 判为
+      EI_EXPOSE_REP2；三者都是容器管理的共享单例（服务 Bean 与 @ConfigurationProperties），属误报。
     -->
     <Match>
         <Class name="com.ticketflow.filter.RequestValidationFilter"/>

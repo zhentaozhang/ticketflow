@@ -31,6 +31,9 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class ProgramBloomFilterInit implements StartupTask {
 
+    /**
+     * 就绪标记保留 30 天而非永久：布隆有容量上限，定期过期重灌一次，避免陈旧过滤器永久驻留。
+     */
     private static final long READY_MARK_TTL_DAYS = 30L;
 
     private final ProgramService programService;

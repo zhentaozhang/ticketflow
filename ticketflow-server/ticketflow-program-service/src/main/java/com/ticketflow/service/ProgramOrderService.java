@@ -86,10 +86,12 @@ public class ProgramOrderService {
         orderCreateMq.setIdentifierId(temporaryData.getIdentifierId());
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_ACCEPT_TOTAL,
                 Metrics.VERSION, String.valueOf(orderVersion));
+        // 先登记待对账任务再发 Kafka，投递后进程崩溃也能由对账兜底
         recordService.submit(orderCreateMq.getProgramId());
 
         String orderNumber = mqService.createOrderByMq(
                 orderCreateMq, temporaryData.getPurchaseSeatList());
+        // 建单消息已受理后再投递延迟取消，避免建单失败仍触发关单
         DelayOrderCancelDto delayOrderCancelDto = new DelayOrderCancelDto();
         delayOrderCancelDto.setProgramId(orderCreateMq.getProgramId());
         delayOrderCancelDto.setOrderNumber(orderCreateMq.getOrderNumber());

@@ -8,7 +8,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 票核销请求。qrCode 由出票时生成，新格式包含 keyId、票号、订单号与 HMAC 签名。
+ * 票核销请求。qrCode 由出票时生成，格式为 base64url(keyId|ticketNo|orderNumber|signature)。
  */
 @Data
 @Schema(description = "票核销")

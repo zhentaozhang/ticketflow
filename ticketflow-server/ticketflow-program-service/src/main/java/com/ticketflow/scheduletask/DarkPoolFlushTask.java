@@ -19,6 +19,7 @@ public class DarkPoolFlushTask {
 
     private final ProgramDarkPoolService programDarkPoolService;
 
+    // 每 5 秒扫一次到期任务，粒度与 5~15s 抖动到期对齐
     @Scheduled(fixedDelay = 5000L)
     public void flush() {
         try {

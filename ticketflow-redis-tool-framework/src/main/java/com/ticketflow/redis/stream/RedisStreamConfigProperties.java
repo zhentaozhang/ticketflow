@@ -15,17 +15,17 @@ public class RedisStreamConfigProperties {
     
     /**
      * stream名字
-     * */
+     */
     private String streamName;
     
     /**
      * 消费组名字
-     * */
+     */
     private String consumerGroup;
     
     /**
      * 消费者名
-     * */
+     */
     private String consumerName;
     
     /**

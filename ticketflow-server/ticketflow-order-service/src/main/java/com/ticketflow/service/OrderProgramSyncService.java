@@ -74,9 +74,6 @@ public class OrderProgramSyncService {
     private static final int MAX_ATTEMPTS = 6;
 
     /**
-     * 单轮最多处理多少条。每条都是一次 Feign 调用，必须限量。
-     */
-    /**
      * 单批条数。原值 50 + 每分钟 1 轮 = 最多 50 条/分钟，
      * 而压测里取消高峰是每分钟上万条，outbox 会以三个数量级的差距堆积
      * （长跑后实测 pending 40,081 行）。
@@ -390,18 +387,6 @@ public class OrderProgramSyncService {
     }
 
     /**
-     * Redis 是否已经收敛到目标状态：
-     * 目标座位的 owner 不再指向本单，且 avail/sold 位图符合目标（支付：sold=1、avail=0；
-     * 取消/退款：avail=1、sold=0）。
-     * <p>
-     * 如果 denseIndex、位图和 owner 缓存都缺失，说明 Redis 缓存已经过期/被清理，而不是 Lua 未执行。
-     * 这时允许继续推进节目 DB：DB 是派生投影，缓存重建时会从 DB 读取最新状态。
-     * 如果 owner 仍指向当前订单，或位图状态不符，则说明反向同步尚未完成，必须重试。
-     * <p>
-     * 逐座位读取 owner/位图而不是 multiGet：{@code multiGetForHash} 会丢掉 null 位（且首个元素为 null 时直接返回空列表），
-     * 用它判断“某座位是否仍归本单”会漏判。
-     */
-    /**
      * Redis 相对目标状态的收敛判定结果。
      * <p>
      * 必须区分三种情形，不能用 boolean：
@@ -415,6 +400,18 @@ public class OrderProgramSyncService {
      */
     private enum Convergence { CONVERGED, NOT_CONVERGED, OCCUPIED_ELSEWHERE }
 
+    /**
+     * Redis 是否已经收敛到目标状态：
+     * 目标座位的 owner 不再指向本单，且 avail/sold 位图符合目标（支付：sold=1、avail=0；
+     * 取消/退款：avail=1、sold=0）。
+     * <p>
+     * 如果 denseIndex、位图和 owner 缓存都缺失，说明 Redis 缓存已经过期/被清理，而不是 Lua 未执行。
+     * 这时允许继续推进节目 DB：DB 是派生投影，缓存重建时会从 DB 读取最新状态。
+     * 如果 owner 仍指向当前订单，或位图状态不符，则说明反向同步尚未完成，必须重试。
+     * <p>
+     * 逐座位读取 owner/位图而不是 multiGet：{@code multiGetForHash} 会丢掉 null 位（且首个元素为 null 时直接返回空列表），
+     * 用它判断“某座位是否仍归本单”会漏判。
+     */
     private Convergence redisConverged(ProgramSyncPayload payload) {
         Map<Long, List<Long>> ticketCategorySeatMap = payload.getTicketCategorySeatMap();
         Integer sellStatus = payload.getSellStatus();

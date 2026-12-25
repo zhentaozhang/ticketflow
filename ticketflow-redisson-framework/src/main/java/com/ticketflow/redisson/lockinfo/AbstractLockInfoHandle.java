@@ -40,7 +40,7 @@ import static com.ticketflow.redisson.core.Constants.SEPARATOR;
  * 两个子类通过 getLockPrefixName() 使用不同的前缀，防止锁名冲突：
  * ServiceLockHandle              → "SERVICE_LOCK"
  * RepeatExecuteLimitLockInfoHandle → "REPEAT_EXECUTE_LIMIT"
- **/
+ */
 @Slf4j
 public abstract class AbstractLockInfoHandle implements LockInfoHandle {
 
@@ -100,12 +100,9 @@ public abstract class AbstractLockInfoHandle implements LockInfoHandle {
         return method;
     }
 
-    /*
-    * #orderCancelDto.orderNumber 的意思是"取第一个参数 orderCancelDto 的 orderNumber 属性"。
-    * MethodBasedEvaluationContext 提供了"参数名 → 参数值"的映射，Spring 的 SpelExpressionParser 负责解析表达式
-    */
     /**
-     * 解析注解上的 SpEL 键。
+     * 解析注解上的 SpEL 键：{@code #orderCancelDto.orderNumber} 表示取第一个参数 orderCancelDto 的 orderNumber 属性，
+     * MethodBasedEvaluationContext 提供参数名到参数值的映射，SpelExpressionParser 负责解析表达式。
      * <p>
      * 解析失败必须包成可定位的业务异常：注解里写错一个 {@code #dto.xxx} 若直接抛
      * SpelEvaluationException 到调用方（该接口 100% 500），日志里只有 SpEL 的原始栈，

@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ThreadPoolFactory {
 
+    /** 非核心线程空闲 60 秒回收，流量回落后释放线程。 */
     private static final long BULKHEAD_KEEP_ALIVE_SECONDS = 60L;
 
     /**
@@ -59,14 +60,6 @@ public final class ThreadPoolFactory {
     }
 
     /**
-     * 把启动期建好的静态池补上指标。由各服务的自动配置在拿到 MeterRegistry 后调用一次。
-     * <p>
-     * 幂等：重复调用不会重复注册 gauge（Micrometer 按 name+tags 去重）。
-     */
-    /**
-     * 释放某个池的 shutdown hook（池自己已经负责停机时调用，避免重复 awaitTermination 拖长停机）。
-     */
-    /**
      * 释放某个池自己的 shutdown hook。
      * <p>
      * 必须按池实例匹配：只按名字释放会误摘另一个同名池（重建后的新 pool）的 hook，
@@ -91,6 +84,11 @@ public final class ThreadPoolFactory {
         }
     }
 
+    /**
+     * 把启动期建好的静态池补上指标。由各服务的自动配置在拿到 MeterRegistry 后调用一次。
+     * <p>
+     * 幂等：重复调用不会重复注册 gauge（Micrometer 按 name+tags 去重）。
+     */
     public static void attachDefaultRegistry(MeterRegistry registry) {
         if (registry == null) {
             return;

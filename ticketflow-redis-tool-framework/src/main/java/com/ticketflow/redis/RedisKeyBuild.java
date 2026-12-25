@@ -18,7 +18,7 @@ import java.util.Objects;
  * <p>
  * RedisKeyManage 枚举集中管理所有 key 模板和过期时间，
  * 避免 key 命名散落在业务代码中。
- **/
+ */
 @Getter
 public final class RedisKeyBuild {
     /**

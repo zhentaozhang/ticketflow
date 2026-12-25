@@ -19,8 +19,8 @@ const SUCCESS_CODE = 0
 /**
  * 判断业务响应是否成功
  *
- * 同时接受数字 0 与字符串 '0'：部分网关/旧接口会把 code 序列化成字符串，
- * 而新接口是 Integer，两者都要能过。
+ * 同时接受数字 0 与字符串 '0'：部分网关/接口会把 code 序列化成字符串，
+ * 而多数接口返回 Integer，两者都要能过。
  */
 export function isSuccessCode(code: number | string | null | undefined): boolean {
   if (code === null || code === undefined) return false

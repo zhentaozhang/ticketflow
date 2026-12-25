@@ -45,6 +45,7 @@ public class WaitlistOrderService {
             "redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2]); return 1", Long.class);
     private static final RedisScript<Long> ZREM_SCRIPT = new DefaultRedisScript<>(
             "return redis.call('ZREM', KEYS[1], ARGV[1])", Long.class);
+    /** 候补默认有效期：30 分钟未兑现自动过期。 */
     private static final long DEFAULT_EXPIRE_MINUTES = 30L;
 
     private final WaitlistOrderMapper waitlistOrderMapper;
@@ -62,6 +63,7 @@ public class WaitlistOrderService {
         int count = dto.getTicketCount() == null || dto.getTicketCount() <= 0 ? 1 : dto.getTicketCount();
         boolean requireContiguous = Boolean.TRUE.equals(dto.getRequireContiguous());
         long waitlistNo = uidGenerator.getOrderNumber(userId);
+        // 预生成正式订单号随候补入队，暗池撮合时直接复用
         long preGeneratedOrderNumber = uidGenerator.getOrderNumber(userId);
         long nowMs = System.currentTimeMillis();
         long expireMinutes = dto.getExpireMinutes() == null || dto.getExpireMinutes() <= 0
@@ -83,9 +85,11 @@ public class WaitlistOrderService {
         order.setEditTime(now);
         waitlistOrderMapper.insert(order);
 
+        // member 格式：waitlistNo:userId:count:requireContiguous:preGeneratedOrderNumber
         String member = waitlistNo + ":" + userId + ":" + count + ":" + (requireContiguous ? 1 : 0)
                 + ":" + preGeneratedOrderNumber;
         RedisKeyBuild zsetKey = zsetKey(dto.getProgramId(), dto.getTicketCategoryId());
+        // score 用微秒时间戳，同一毫秒内的候补也能保持入队顺序
         redisCache.executeScript(ZADD_SCRIPT, List.of(zsetKey.getRelKey()),
                 String.valueOf(nowMs * 1000L), member);
         return waitlistNo;
@@ -103,6 +107,7 @@ public class WaitlistOrderService {
         if (!Objects.equals(order.getWaitlistStatus(), 1)) {
             return false;
         }
+        // CAS 只取消仍待兑现的候补，避免覆盖已兑现/已过期终态
         waitlistOrderMapper.update(null, Wrappers.lambdaUpdate(WaitlistOrder.class)
                 .eq(WaitlistOrder::getWaitlistNo, order.getWaitlistNo())
                 .eq(WaitlistOrder::getUserId, userId)
@@ -123,6 +128,7 @@ public class WaitlistOrderService {
         List<WaitlistOrder> expired = waitlistOrderMapper.selectExpired(new Date(), 100);
         int count = 0;
         for (WaitlistOrder order : expired) {
+            // 只有 CAS 置过期成功才出队，避免并发兑现的记录被误移出队列
             int rows = waitlistOrderMapper.update(null, Wrappers.lambdaUpdate(WaitlistOrder.class)
                     .eq(WaitlistOrder::getWaitlistNo, order.getWaitlistNo())
                     .eq(WaitlistOrder::getWaitlistStatus, 1)
@@ -205,6 +211,7 @@ public class WaitlistOrderService {
             }
             ticketService.issueForPaidOrder(order, ticketUsers);
 
+            // 账单登记是附加留痕：失败不回滚已出票的正式订单，只告警
             try {
                 WaitlistPayBillDto payBillDto = new WaitlistPayBillDto();
                 payBillDto.setOrderNumber(String.valueOf(match.getOrderNumber()));

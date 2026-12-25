@@ -40,6 +40,7 @@ import com.ticketflow.util.StringUtil;
 @AllArgsConstructor
 public class BusinessEsHandle {
 
+    /** 单批 bulk 大小，避免一次请求体过大。 */
     private static final int BULK_BATCH_SIZE = 500;
 
     private static final String NDJSON_CONTENT_TYPE = "application/x-ndjson";
@@ -48,12 +49,6 @@ public class BusinessEsHandle {
 
     private final Boolean esSwitch;
 
-    /**
-     * 创建索引
-     *
-     * @param indexName 索引名字
-     * @param list      参数集合
-     */
     /**
      * 创建索引。
      * <p>
@@ -464,7 +459,7 @@ public class BusinessEsHandle {
      * 包成 {@code bool{should:[...]}} 嵌进外层 must，表示"该字段上任一值命中即可"——
      * 没有 must 兄弟子句时 ES 的 minimum_should_match 默认为 1，所以必须命中一条才算通过。
      * <p>
-     * 若以后同时传 must 和 should，注意 should 会退化成只影响打分、不参与过滤。
+     * 若同时传 must 和 should，注意 should 会退化成只影响打分、不参与过滤。
      */
     private JSONObject boolQuery(JSONArray must, JSONArray should, JSONArray mustNot) {
         JSONObject bool = new JSONObject();

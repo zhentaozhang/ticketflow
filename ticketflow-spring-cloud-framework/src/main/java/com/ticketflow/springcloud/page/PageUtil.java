@@ -25,9 +25,6 @@ public class PageUtil {
     }
 
     /**
-     * 组装分页参数
-     */
-    /**
      * 组装分页参数（带硬上限）。
      * <p>
      * 必须把 pageNumber/pageSize 夹到 [1, 200]：分页插件没设 maxLimit，

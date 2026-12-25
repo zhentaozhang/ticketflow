@@ -19,13 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 后台管理 API（T3-3）：节目 / 票档 / 座位 CRUD、上下架、库存重置。
+ * 后台管理 API：节目 / 票档 / 座位 CRUD、上下架、库存重置。
  * <p>
  * 整个 {@code /program/admin/**} 前缀由网关管理端令牌过滤器保护；
  * 本控制器不做身份判断，避免"网关放了、服务又漏了"两套逻辑。
  * <p>
- * 当前前端没有消费方，{@code TICKETFLOW_ADMIN_TOKEN} 为空时网关按 404 兜底。
- * 保留为后端能力，接入管理端前不要当作可用功能；已在 README「已实现未接入」中标注。
+ * 当前前端没有消费方，{@code TICKETFLOW_ADMIN_TOKEN} 为空时网关按 404 兜底；
+ * 接入管理端前不要当作可用功能。
  */
 @RestController
 @RequestMapping("/program/admin")

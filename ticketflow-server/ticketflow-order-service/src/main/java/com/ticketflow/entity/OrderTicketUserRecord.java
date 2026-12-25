@@ -29,7 +29,7 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     
     /**
      * 订单编号
-     * */
+     */
     private Long orderNumber;
 
     /**
@@ -39,7 +39,7 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     
     /**
      * 购票人订单id
-     * */
+     */
     private Long ticketUserOrderId;
 
     /**
@@ -64,12 +64,12 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     
     /**
      * 座位信息
-     * */
+     */
     private String seatInfo;
     
     /**
      * 节目票档id
-     * */
+     */
     private Long ticketCategoryId;
 
     /**
@@ -95,6 +95,6 @@ public class OrderTicketUserRecord extends BaseTableData implements Serializable
     
     /**
      * 创建类型 1:正常创建 2:补偿创建
-     * */
+     */
     private Integer createType;
 }

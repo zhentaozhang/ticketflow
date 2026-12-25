@@ -57,8 +57,8 @@ public class ProgramUserExistCheckHandler extends AbstractProgramCheckHandler {
             ApiResponse<List<TicketUserVo>> apiResponse = userClient.list(ticketUserListDto);
             if (Objects.equals(apiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
                 ticketUserVoList = apiResponse.getData();
-                //RPC 结果写回缓存（TTL 与登录态对齐），避免非高热节目每单一次同步 RPC；
-                //只写非空结果，避免缓存"无购票人"导致新增购票人后 TTL 内校验失败
+                // RPC 结果写回缓存（TTL 与登录态对齐），避免非高热节目每单一次同步 RPC；
+                // 只写非空结果，避免缓存"无购票人"导致新增购票人后 TTL 内校验失败
                 List<TicketUserVo> finalTicketUserVoList = ticketUserVoList;
                 if (CollectionUtil.isNotEmpty(finalTicketUserVoList)) {
                     try {

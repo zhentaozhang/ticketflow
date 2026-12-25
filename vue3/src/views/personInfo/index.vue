@@ -67,7 +67,7 @@
  * 1. `proxy.$refs.perInfoRef.validate` 用 `(proxy as any)` 绕过类型，且
  *    el-form 没有 ref 类型，任何 prop 名改动都要到运行时才发现；
  * 2. 真实姓名/身份证号是实名认证结果，不能从普通资料接口修改（后端 UserUpdateDto
- *    已移除这两个字段），这里只做只读展示并引导到 /accountSettings/authentication；
+ *    不接收这两个字段），这里只做只读展示并引导到 /accountSettings/authentication；
  * 3. 性别用了 `<el-radio value="1">`，只写 value 不写 label，
  *    在 Element Plus 2.9 下等价于没有文本的选项。
  */

@@ -14,27 +14,27 @@ public class AlipayProperties {
     
     /**
      * 应用ID
-     * */
+     */
     private String appId;
     
     /**
      * 商户PID
-     * */
+     */
     private String sellerId;
     
     /**
      * 支付宝网关
-     * */
+     */
     private String gatewayUrl;
     
     /**
      * 商户私钥，您的PKCS8格式RSA2私钥
-     * */
+     */
     private String merchantPrivateKey;
     
     /**
      * 支付宝公钥,查看地址：<a href="https://openhome.alipay.com/platform/keyManage.htm"/> 对应APPID下的支付宝公钥
-     * */
+     */
     private String alipayPublicKey;
 
     /**
