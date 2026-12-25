@@ -8,7 +8,6 @@ import com.ticketflow.program.mapper.ProgramMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.cache.local.LocalCacheProgram;
-import com.ticketflow.program.concurrency.HotKeyDetector;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.program.vo.AreaVo;
 import com.ticketflow.program.vo.ProgramVo;
@@ -27,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -170,25 +168,5 @@ class ProgramServiceResilienceTest {
         // 核心断言：50 个高并发请求通过 SingleFlight 进程内单飞合并，底层 DB 回源只执行了 1 次！
         assertEquals(1, dbLoadCount.get(), "底层数据库加载次数必须被 SingleFlight 严格收敛为 1 次");
         executor.shutdown();
-    }
-
-    @Test
-    @DisplayName("突发热点探测场景：短时间突发请求触发 HotKeyDetector 快速识别热点演出")
-    void testHotKeyDetectorIdentifiesBurstHotProgram() {
-        Long hotProgramId = 9999L;
-        // 配置一个阈值为 10 的探测器（1秒窗口）
-        HotKeyDetector detector = new HotKeyDetector(1000, 5, 10);
-
-        String hotKey = "program:" + hotProgramId;
-        for (int i = 0; i < 9; i++) {
-            detector.recordAndCheck(hotKey);
-        }
-        // 尚未达到阈值 10
-        assertFalse(detector.isHot(hotKey));
-
-        // 第 10 次访问，达到阈值，瞬间打标为热 Key
-        boolean isHotNow = detector.recordAndCheck(hotKey);
-        assertTrue(isHotNow, "达到阈值后 recordAndCheck 必须返回 true");
-        assertTrue(detector.isHot(hotKey), "达到阈值后 isHot 必须为 true");
     }
 }

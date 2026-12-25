@@ -28,6 +28,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -310,7 +311,8 @@ class RefundServiceTest {
         when(orderMapper.update(any(Order.class), any(Wrapper.class))).thenThrow(new RuntimeException("数据库抖动"));
 
         // 对账状态只影响“会不会重复核对一遍”，写不进去不能影响资金结果
-        refundService.markPaymentReconciled(ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL);
+        assertDoesNotThrow(() -> refundService.markPaymentReconciled(
+                ORDER_NUMBER, ReconciliationStatus.RECONCILIATION_FAIL));
     }
 
     // ==================== 辅助 ====================

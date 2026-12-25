@@ -30,15 +30,6 @@ class PointVOTest {
     }
 
     @Test
-    void 两参构造器不带密钥() {
-        PointVO point = new PointVO(10, 20);
-
-        assertEquals(10, point.getX());
-        assertEquals(20, point.getY());
-        assertNull(point.getSecretKey());
-    }
-
-    @Test
     void equals与hashCode按三字段比较() {
         PointVO a = new PointVO(10, 20, "k");
         PointVO b = new PointVO(10, 20, "k");

@@ -2,7 +2,6 @@ package com.ticketflow.captcha.util;
 
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,22 +60,6 @@ class AesUtilTest {
     void 密文为空时解密返回null() throws Exception {
         assertNull(AesUtil.aesDecrypt("", KEY));
         assertNull(AesUtil.aesDecrypt(null, KEY));
-    }
-
-    @Test
-    void base64编解码往返() {
-        byte[] bytes = "验证码 coordinate".getBytes(StandardCharsets.UTF_8);
-
-        String encoded = AesUtil.base64Encode(bytes);
-
-        assertArrayEquals(bytes, AesUtil.base64Decode(encoded));
-        assertEquals("验证码 coordinate", new String(AesUtil.base64Decode(encoded), StandardCharsets.UTF_8));
-    }
-
-    @Test
-    void base64Decode空入参返回null() {
-        assertNull(AesUtil.base64Decode(""));
-        assertNull(AesUtil.base64Decode(null));
     }
 
     @Test

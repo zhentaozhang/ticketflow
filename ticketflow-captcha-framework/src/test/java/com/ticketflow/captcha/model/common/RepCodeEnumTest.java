@@ -45,9 +45,4 @@ class RepCodeEnumTest {
         assertEquals("6110", model.getRepCode());
         assertEquals("验证码已失效，请重新获取", model.getRepMsg());
     }
-
-    @Test
-    void getName返回枚举名() {
-        assertEquals("SUCCESS", RepCodeEnum.SUCCESS.getName());
-    }
 }

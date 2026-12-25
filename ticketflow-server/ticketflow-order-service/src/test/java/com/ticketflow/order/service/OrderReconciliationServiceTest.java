@@ -132,6 +132,13 @@ class OrderReconciliationServiceTest {
         return orderProgram;
     }
 
+    private OrderProgram buildOrderProgram(Long id) {
+        OrderProgram orderProgram = buildOrderProgram();
+        orderProgram.setId(id);
+        orderProgram.setOrderNumber(id + 100000L);
+        return orderProgram;
+    }
+
     private OrderTicketUserRecord buildRecord(Long seatId, String recordTypeValue) {
         OrderTicketUserRecord record = new OrderTicketUserRecord();
         record.setId(seatId);
@@ -680,5 +687,34 @@ class OrderReconciliationServiceTest {
 
         verify(orderService).tryRollbackProgramSeatByDiscard(mq, false);
         verify(redisCache, never()).removeForList(any(), any(), anyLong());
+    }
+
+    @Test
+    void reconciliationTask第二轮从上一轮游标继续_不重复扫前200行() {
+        when(redisCache.get(any(RedisKeyBuild.class), eq(String.class))).thenReturn("500");
+        when(orderProgramMapper.selectNoHandleBatch(eq(PROGRAM_ID), eq(500L), anyInt()))
+                .thenReturn(List.of(buildOrderProgram(501L), buildOrderProgram(502L)));
+        // 本批订单没有待对账流水：直接收敛，不进入补偿分支
+        when(orderTicketUserRecordMapper.selectList(any())).thenReturn(List.of());
+
+        orderTaskService.reconciliationTask(PROGRAM_ID);
+
+        verify(orderProgramMapper).selectNoHandleBatch(PROGRAM_ID, 500L, 200);
+        // 游标推进到本批最后一行，下一轮从这里继续
+        verify(redisCache).set(any(RedisKeyBuild.class), eq("502"), anyLong(), any());
+    }
+
+    @Test
+    void reconciliationTask扫到末尾时回到0重新开始() {
+        when(redisCache.get(any(RedisKeyBuild.class), eq(String.class))).thenReturn("900");
+        when(orderProgramMapper.selectNoHandleBatch(eq(PROGRAM_ID), eq(900L), anyInt()))
+                .thenReturn(List.of());
+        when(orderProgramMapper.selectNoHandleBatch(eq(PROGRAM_ID), eq(0L), anyInt()))
+                .thenReturn(List.of(buildOrderProgram(1L)));
+
+        orderTaskService.reconciliationTask(PROGRAM_ID);
+
+        // 回绕后确实从 0 重新扫了一遍，而不是就此认定「没有待对账数据」
+        verify(orderProgramMapper).selectNoHandleBatch(PROGRAM_ID, 0L, 200);
     }
 }
