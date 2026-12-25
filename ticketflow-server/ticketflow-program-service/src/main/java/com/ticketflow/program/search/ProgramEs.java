@@ -10,7 +10,7 @@ import com.ticketflow.program.dto.ProgramRecommendListDto;
 import com.ticketflow.program.dto.ProgramSearchDto;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.page.PageVo;
-import com.ticketflow.program.service.domain.ProgramPageOrder;
+import com.ticketflow.program.domain.ProgramPageOrder;
 import com.ticketflow.elasticsearch.util.BusinessEsHandle;
 import static com.ticketflow.elasticsearch.util.BusinessEsHandle.matchQuery;
 import static com.ticketflow.elasticsearch.util.BusinessEsHandle.rangeQuery;

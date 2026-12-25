@@ -8,7 +8,7 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.contract.dto.ProgramRecordTaskUpdateDto;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.order.service.enums.HandleStatus;
+import com.ticketflow.order.enums.HandleStatus;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;

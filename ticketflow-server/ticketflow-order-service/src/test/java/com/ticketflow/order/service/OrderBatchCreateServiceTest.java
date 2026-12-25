@@ -11,7 +11,7 @@ import com.ticketflow.order.mapper.OrderProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.mapper.OrderTicketUserRecordMapper;
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import com.ticketflow.idgenerator.UidGenerator;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;

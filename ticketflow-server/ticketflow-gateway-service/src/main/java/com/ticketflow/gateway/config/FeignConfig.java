@@ -17,7 +17,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 /**
  * 网关作为 Feign 调用方所需的客户端配置。
  * <p>
- * 网关是 WebFlux 模块，不依赖 ticketflow-spring-cloud-framework，
+ * 网关是 WebFlux 模块，不依赖 ticketflow-platform-framework，
  * 因此下游服务共用的 FeignRequestInterceptor / 消息转换器需要在这里各补一份最小实现。
  */
 @Configuration

@@ -53,7 +53,7 @@ import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.cache.local.LocalCacheProgram;
 import com.ticketflow.program.cache.local.LocalCacheProgramCategory;
 import com.ticketflow.program.cache.local.LocalCacheProgramGroup;
-import com.ticketflow.program.service.enums.ProgramTimeType;
+import com.ticketflow.program.enums.ProgramTimeType;
 import com.ticketflow.program.search.ProgramEs;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.threadlocal.BaseParameterHolder;

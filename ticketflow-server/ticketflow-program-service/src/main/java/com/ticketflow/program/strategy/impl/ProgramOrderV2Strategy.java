@@ -9,7 +9,7 @@ import com.ticketflow.redisson.repeatexecutelimit.annotation.RepeatExecuteLimit;
 import com.ticketflow.program.observability.ProgramQpsMeter;
 import com.ticketflow.program.service.order.OrderRequestIdempotencyService;
 import com.ticketflow.program.service.order.ProgramOrderService;
-import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.program.domain.CreateOrderTemporaryData;
 import com.ticketflow.program.strategy.BaseProgramOrder;
 import com.ticketflow.program.strategy.ProgramOrderStrategy;
 import lombok.RequiredArgsConstructor;

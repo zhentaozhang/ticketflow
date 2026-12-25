@@ -15,7 +15,7 @@ import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.order.service.order.OrderBatchCreateService;
 import com.ticketflow.order.service.order.OrderService;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

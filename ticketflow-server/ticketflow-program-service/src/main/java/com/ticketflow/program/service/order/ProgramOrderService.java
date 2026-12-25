@@ -9,7 +9,7 @@ import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.program.messaging.outbound.DelayOrderCancelSend;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.program.domain.CreateOrderTemporaryData;
 import com.ticketflow.contract.vo.SeatVo;
 import com.ticketflow.contract.vo.TicketCategoryVo;
 import io.micrometer.core.instrument.MeterRegistry;

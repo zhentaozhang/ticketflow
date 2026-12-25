@@ -14,7 +14,7 @@ import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
-import com.ticketflow.program.service.domain.OrphanLockCandidate;
+import com.ticketflow.program.domain.OrphanLockCandidate;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;

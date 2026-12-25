@@ -7,7 +7,7 @@ import com.ticketflow.program.service.seat.AutoMatchSeatService;
 import com.ticketflow.program.service.seat.SeatBitsetService;
 import com.ticketflow.program.service.seat.SeatService;
 
-import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.program.domain.CreateOrderTemporaryData;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;

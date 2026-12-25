@@ -11,7 +11,7 @@ import com.ticketflow.program.entity.Seat;
 import com.ticketflow.program.mapper.OrderLockRecordMapper;
 import com.ticketflow.program.mapper.SeatMapper;
 import com.ticketflow.program.mapper.TicketCategoryMapper;
-import com.ticketflow.program.service.enums.OrderLockStatus;
+import com.ticketflow.program.enums.OrderLockStatus;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

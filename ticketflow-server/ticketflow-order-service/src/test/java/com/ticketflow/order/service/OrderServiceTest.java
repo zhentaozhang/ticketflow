@@ -28,7 +28,7 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.contract.dto.OrderCreateCommand;
 import com.ticketflow.contract.domain.OrderCreateMq;
-import com.ticketflow.order.service.domain.ProgramSyncPayload;
+import com.ticketflow.order.domain.ProgramSyncPayload;
 import com.ticketflow.contract.dto.*;
 import com.ticketflow.order.dto.OrderCancelDto;
 import com.ticketflow.order.dto.OrderGetDto;

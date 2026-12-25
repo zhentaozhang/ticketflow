@@ -9,7 +9,7 @@ import com.ticketflow.contract.dto.OrderCreateCommand;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.mapper.OrderMapper;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

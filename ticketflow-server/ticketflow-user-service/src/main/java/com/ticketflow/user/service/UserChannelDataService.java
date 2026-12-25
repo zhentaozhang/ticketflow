@@ -8,7 +8,7 @@ import com.ticketflow.user.entity.ChannelTableData;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.user.mapper.ChannelDataMapper;
-import com.ticketflow.user.service.enums.Status;
+import com.ticketflow.user.enums.Status;
 import com.ticketflow.contract.vo.GetChannelDataVo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

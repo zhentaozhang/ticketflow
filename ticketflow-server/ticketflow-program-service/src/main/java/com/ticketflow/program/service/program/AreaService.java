@@ -11,7 +11,7 @@ import com.ticketflow.program.dto.AreaSelectDto;
 import com.ticketflow.program.entity.Area;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.program.mapper.AreaMapper;
-import com.ticketflow.program.service.enums.AreaType;
+import com.ticketflow.program.enums.AreaType;
 import com.ticketflow.program.vo.AreaVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

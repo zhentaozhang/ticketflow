@@ -15,7 +15,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.seat.SeatLayoutTopology;
-import com.ticketflow.program.service.enums.SeatType;
+import com.ticketflow.program.enums.SeatType;
 import com.ticketflow.program.util.CacheTtlUtil;
 import com.ticketflow.program.vo.ProgramVo;
 import com.ticketflow.program.vo.SeatRelateInfoVo;

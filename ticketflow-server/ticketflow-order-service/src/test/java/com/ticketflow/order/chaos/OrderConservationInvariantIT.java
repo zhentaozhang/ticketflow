@@ -12,7 +12,7 @@ import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.mapper.TicketMapper;
 import com.ticketflow.order.service.order.OrderBatchCreateService;
 import com.ticketflow.order.service.ticket.TicketService;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

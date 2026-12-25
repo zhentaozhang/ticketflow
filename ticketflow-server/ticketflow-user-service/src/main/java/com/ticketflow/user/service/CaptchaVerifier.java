@@ -8,7 +8,7 @@ import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.user.service.enums.VerifyCaptcha;
+import com.ticketflow.user.enums.VerifyCaptcha;
 import com.ticketflow.util.StringUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

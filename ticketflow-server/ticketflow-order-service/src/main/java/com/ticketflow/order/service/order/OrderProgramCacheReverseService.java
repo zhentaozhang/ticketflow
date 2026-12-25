@@ -15,7 +15,7 @@ import com.ticketflow.constant.AccountOrderCountScript;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.domain.LuaSeatUser;
-import com.ticketflow.order.service.domain.SeatIdAndTicketUserIdDomain;
+import com.ticketflow.order.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;

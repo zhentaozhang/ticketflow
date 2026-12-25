@@ -7,7 +7,7 @@ import com.ticketflow.observability.Metrics;
 import com.ticketflow.order.service.order.OrderBatchCreateService;
 import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.order.messaging.backpressure.OrderConsumerBackpressureController;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import com.ticketflow.util.StringUtil;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.NoArgsConstructor;

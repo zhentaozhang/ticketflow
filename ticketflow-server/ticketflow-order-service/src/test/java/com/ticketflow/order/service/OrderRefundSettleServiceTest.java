@@ -7,7 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.ticketflow.order.entity.Order;
 import com.ticketflow.order.entity.OrderTicketUser;
 import com.ticketflow.enums.OrderStatus;
-import com.ticketflow.order.service.enums.ReconciliationStatus;
+import com.ticketflow.order.enums.ReconciliationStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.service.statemachine.OrderStateMachine;

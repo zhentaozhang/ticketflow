@@ -6,7 +6,7 @@ import com.ticketflow.captcha.service.CaptchaService;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
-import com.ticketflow.user.service.enums.VerifyCaptcha;
+import com.ticketflow.user.enums.VerifyCaptcha;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

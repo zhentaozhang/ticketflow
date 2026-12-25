@@ -26,7 +26,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.program.domain.CreateOrderTemporaryData;
 import com.ticketflow.program.cache.local.LocalCacheSeatTopology;
 import com.ticketflow.program.seat.SeatLayoutTopology;
 import com.ticketflow.idgenerator.UidGenerator;

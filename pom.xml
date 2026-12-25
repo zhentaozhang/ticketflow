@@ -34,7 +34,7 @@
 	<modules>
 		<module>ticketflow-common</module>
 		<module>ticketflow-thread-pool-framework</module>
-		<module>ticketflow-spring-cloud-framework</module>
+		<module>ticketflow-platform-framework</module>
 		<module>ticketflow-redis-framework</module>
 		<module>ticketflow-redisson-framework</module>
 		<module>ticketflow-elasticsearch-framework</module>
@@ -231,7 +231,7 @@
 			</dependency>
 			<dependency>
 				<groupId>com.ticketflow</groupId>
-				<artifactId>ticketflow-spring-cloud-framework</artifactId>
+				<artifactId>ticketflow-platform-framework</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<dependency>

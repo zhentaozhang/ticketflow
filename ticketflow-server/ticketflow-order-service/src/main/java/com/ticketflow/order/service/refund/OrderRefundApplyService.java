@@ -20,7 +20,7 @@ import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderRefundApplyMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.order.service.enums.RefundApplyStatus;
+import com.ticketflow.order.enums.RefundApplyStatus;
 import com.ticketflow.order.service.idempotent.IdempotentExecutor;
 import com.ticketflow.order.service.statemachine.OrderStateMachine;
 import com.ticketflow.threadlocal.RequestIdentity;

@@ -21,7 +21,7 @@ import com.ticketflow.program.mapper.TicketCategoryMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.redisson.repeatexecutelimit.annotation.RepeatExecuteLimit;
-import com.ticketflow.program.service.enums.OrderLockStatus;
+import com.ticketflow.program.enums.OrderLockStatus;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.contract.vo.SeatSellStatusVo;
 import lombok.RequiredArgsConstructor;

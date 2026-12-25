@@ -1,6 +1,6 @@
 package com.ticketflow.order.mapper;
 
-import com.ticketflow.order.service.domain.OrderProgramSyncRecord;
+import com.ticketflow.order.domain.OrderProgramSyncRecord;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;

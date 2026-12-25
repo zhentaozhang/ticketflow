@@ -21,7 +21,7 @@ import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.mapper.OrderTicketUserRecordMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.order.service.domain.BatchCreateResult;
+import com.ticketflow.order.domain.BatchCreateResult;
 import com.ticketflow.shardingsphere.ShardingGeneUtils;
 import com.ticketflow.idgenerator.UidGenerator;
 import lombok.RequiredArgsConstructor;

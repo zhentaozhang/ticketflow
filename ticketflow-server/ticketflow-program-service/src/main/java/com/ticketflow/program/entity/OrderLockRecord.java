@@ -42,7 +42,7 @@ public class OrderLockRecord extends BaseTableData implements Serializable {
     private Long programId;
 
     /**
-     * 锁座记录状态：11=LOCKED，12=RELEASED，13=SOLD（见 {@link com.ticketflow.program.service.enums.OrderLockStatus}）。
+     * 锁座记录状态：11=LOCKED，12=RELEASED，13=SOLD（见 {@link com.ticketflow.program.enums.OrderLockStatus}）。
      * <p>
      * 刻意与 {@code d_seat.sell_status}（1未售卖/2锁定/3已售卖）的编号错开：
      * 同一批座位在这两张表里的"1"和"2"含义相反，用互不相交的取值集合可以让

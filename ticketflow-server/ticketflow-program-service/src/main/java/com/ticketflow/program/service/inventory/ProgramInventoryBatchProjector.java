@@ -13,7 +13,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.program.mapper.OrderLockRecordMapper;
 import com.ticketflow.program.mapper.SeatMapper;
 import com.ticketflow.program.mapper.TicketCategoryMapper;
-import com.ticketflow.program.service.enums.OrderLockStatus;
+import com.ticketflow.program.enums.OrderLockStatus;
 import com.ticketflow.util.DateUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

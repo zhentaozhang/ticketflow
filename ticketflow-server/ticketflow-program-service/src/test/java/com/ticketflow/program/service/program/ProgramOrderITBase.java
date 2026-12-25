@@ -2,7 +2,7 @@ package com.ticketflow.program.service.program;
 
 import com.ticketflow.program.service.order.ProgramOrderService;
 
-import com.ticketflow.program.service.domain.CreateOrderTemporaryData;
+import com.ticketflow.program.domain.CreateOrderTemporaryData;
 
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.program.dto.ProgramOrderCreateDto;

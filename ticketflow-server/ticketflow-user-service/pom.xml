@@ -25,13 +25,13 @@
             <artifactId>ticketflow-contract</artifactId>
         </dependency>
 
-        <!-- 必须声明在第一位：ticketflow-spring-cloud-framework 里的兼容 shim
+        <!-- 必须声明在第一位：ticketflow-platform-framework 里的兼容 shim
              （org.yaml.snakeyaml.representer.Representer 无参构造器）靠 classpath 顺序压过
              snakeyaml-2.4，否则 ShardingSphere 5.3.2 启动即 NoSuchMethodError。
              父 POM 也声明了本依赖，但父 POM 的依赖会排在模块自身依赖之后，顺序语义继承不过来。 -->
         <dependency>
             <groupId>com.ticketflow</groupId>
-            <artifactId>ticketflow-spring-cloud-framework</artifactId>
+            <artifactId>ticketflow-platform-framework</artifactId>
         </dependency>
         <!-- @EnableFeignClients + ticketflow-contract 的 FeignClient 契约 -->
         <dependency>

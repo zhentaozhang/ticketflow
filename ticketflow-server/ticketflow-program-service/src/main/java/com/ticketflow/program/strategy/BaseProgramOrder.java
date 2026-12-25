@@ -7,7 +7,7 @@ import com.ticketflow.contract.dto.SeatDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redisson.locallock.LocalLockCache;
-import com.ticketflow.program.service.domain.LockTask;
+import com.ticketflow.program.domain.LockTask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
