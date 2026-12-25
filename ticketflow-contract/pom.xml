@@ -11,7 +11,7 @@
 
     <artifactId>ticketflow-contract</artifactId>
 
-    <name>server-client</name>
+    <name>contract</name>
     <description>各服务 Feign 客户端与 DTO 契约（单一模块）</description>
 
     <dependencies>

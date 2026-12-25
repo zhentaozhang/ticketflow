@@ -10,7 +10,7 @@
     </parent>
 
     <artifactId>ticketflow-platform-framework</artifactId>
-    <name>spring-cloud-framework</name>
+    <name>platform-framework</name>
     <description>Spring Cloud 服务端公共组件（Web、MyBatis、ShardingSphere、Feign、过滤器、可观测性）</description>
 
     <dependencies>
