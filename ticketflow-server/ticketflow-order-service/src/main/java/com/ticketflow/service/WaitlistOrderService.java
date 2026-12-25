@@ -6,7 +6,13 @@ import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.WaitlistCancelDto;
 import com.ticketflow.dto.WaitlistCreateDto;
+import com.ticketflow.entity.Order;
+import com.ticketflow.entity.OrderTicketUser;
 import com.ticketflow.entity.WaitlistOrder;
+import com.ticketflow.enums.OrderStatus;
+import com.ticketflow.mapper.OrderMapper;
+import com.ticketflow.mapper.OrderTicketUserMapper;
+import org.springframework.transaction.annotation.Transactional;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.WaitlistOrderMapper;
@@ -40,6 +46,9 @@ public class WaitlistOrderService {
     private final WaitlistOrderMapper waitlistOrderMapper;
     private final UidGenerator uidGenerator;
     private final RedisCache redisCache;
+    private final OrderMapper orderMapper;
+    private final OrderTicketUserMapper orderTicketUserMapper;
+    private final TicketService ticketService;
 
     public Long create(Long userId, WaitlistCreateDto dto) {
         if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null) {
@@ -133,22 +142,82 @@ public class WaitlistOrderService {
     }
 
     /**
-     * 暗池撮合命中后更新候补终态与兑现订单号。
+     * 暗池撮合命中后：创建已支付正式订单、出票，并更新候补终态与兑现订单号。
      */
+    @Transactional(rollbackFor = Exception.class)
     public void markFulfilled(List<WaitlistMatchResult> matches, Long programId, Long ticketCategoryId) {
         if (matches == null || matches.isEmpty()) {
             return;
         }
         for (WaitlistMatchResult match : matches) {
-            if (match.getWaitlistNo() == null) {
+            if (match.getWaitlistNo() == null || match.getOrderNumber() == null) {
                 continue;
             }
+            WaitlistOrder waitlist = waitlistOrderMapper.selectOne(Wrappers.lambdaQuery(WaitlistOrder.class)
+                    .eq(WaitlistOrder::getWaitlistNo, match.getWaitlistNo())
+                    .eq(WaitlistOrder::getWaitlistStatus, 1));
+            if (waitlist == null) {
+                continue;
+            }
+            List<Long> ticketUserIds = parseTicketUserIds(waitlist.getTicketUserIds());
+            List<Long> seatIds = match.getSeatIds() == null ? List.of() : match.getSeatIds();
+            if (seatIds.isEmpty()) {
+                continue;
+            }
+            Date now = new Date();
+            Order order = new Order();
+            order.setId(uidGenerator.getUid());
+            order.setOrderNumber(match.getOrderNumber());
+            order.setIdentifierId(uidGenerator.getUid());
+            order.setProgramId(programId);
+            order.setUserId(waitlist.getUserId());
+            order.setProgramPermitChooseSeat(1);
+            order.setDistributionMode("电子票");
+            order.setTakeTicketMode("请使用购票人身份证直接入场");
+            order.setOrderPrice(waitlist.getTotalAmount());
+            order.setOrderStatus(OrderStatus.PAY.getCode());
+            order.setCreateOrderTime(now);
+            order.setPayOrderTime(now);
+            orderMapper.insert(order);
+
+            List<OrderTicketUser> ticketUsers = new java.util.ArrayList<>();
+            for (int i = 0; i < seatIds.size(); i++) {
+                OrderTicketUser ticketUser = new OrderTicketUser();
+                ticketUser.setId(uidGenerator.getUid());
+                ticketUser.setOrderNumber(match.getOrderNumber());
+                ticketUser.setProgramId(programId);
+                ticketUser.setUserId(waitlist.getUserId());
+                ticketUser.setTicketUserId(i < ticketUserIds.size() ? ticketUserIds.get(i) : 0L);
+                ticketUser.setSeatId(seatIds.get(i));
+                ticketUser.setTicketCategoryId(ticketCategoryId);
+                ticketUser.setOrderPrice(waitlist.getTotalAmount());
+                ticketUser.setPayOrderPrice(waitlist.getTotalAmount());
+                ticketUser.setOrderStatus(OrderStatus.PAY.getCode());
+                ticketUser.setCreateOrderTime(now);
+                ticketUser.setPayOrderTime(now);
+                orderTicketUserMapper.insert(ticketUser);
+                ticketUsers.add(ticketUser);
+            }
+            ticketService.issueForPaidOrder(order, ticketUsers);
+
             waitlistOrderMapper.update(null, Wrappers.lambdaUpdate(WaitlistOrder.class)
                     .eq(WaitlistOrder::getWaitlistNo, match.getWaitlistNo())
                     .eq(WaitlistOrder::getWaitlistStatus, 1)
                     .set(WaitlistOrder::getWaitlistStatus, 2)
                     .set(WaitlistOrder::getFulfilledOrderNumber, match.getOrderNumber())
-                    .set(WaitlistOrder::getEditTime, new Date()));
+                    .set(WaitlistOrder::getEditTime, now));
+        }
+    }
+
+    private List<Long> parseTicketUserIds(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<Long> ids = JSON.parseArray(json, Long.class);
+            return ids == null ? List.of() : ids;
+        } catch (Exception e) {
+            return List.of();
         }
     }
 }

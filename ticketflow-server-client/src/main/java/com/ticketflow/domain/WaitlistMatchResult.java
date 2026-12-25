@@ -19,4 +19,6 @@ public class WaitlistMatchResult {
     private Integer count;
 
     private List<Integer> denseIndices;
+
+    private List<Long> seatIds;
 }

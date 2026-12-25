@@ -66,10 +66,10 @@ public class ProgramDarkPoolService {
         String result = redisCache.executeScript(DARK_POOL_SCRIPT, keys,
                 JSON.toJSONString(denseIndices), topology.getTopologyDescriptor(),
                 String.valueOf(MATCH_WINDOW));
-        return parseMatched(result);
+        return parseMatched(result, topology);
     }
 
-    private List<WaitlistMatchResult> parseMatched(String result) {
+    private List<WaitlistMatchResult> parseMatched(String result, SeatLayoutTopology topology) {
         List<WaitlistMatchResult> matches = new ArrayList<>();
         if (result == null) {
             return matches;
@@ -92,6 +92,20 @@ public class ProgramDarkPoolService {
             if (item.getString("orderNumber") != null) {
                 match.setOrderNumber(Long.parseLong(item.getString("orderNumber")));
             }
+            JSONArray indexArray = item.getJSONArray("indices");
+            List<Integer> denseIndices = new ArrayList<>();
+            List<Long> seatIds = new ArrayList<>();
+            if (indexArray != null) {
+                for (int j = 0; j < indexArray.size(); j++) {
+                    int idx = indexArray.getIntValue(j);
+                    denseIndices.add(idx);
+                    if (idx >= 0 && idx < topology.size()) {
+                        seatIds.add(topology.getSeatId(idx));
+                    }
+                }
+            }
+            match.setDenseIndices(denseIndices);
+            match.setSeatIds(seatIds);
             matches.add(match);
         }
         return matches;

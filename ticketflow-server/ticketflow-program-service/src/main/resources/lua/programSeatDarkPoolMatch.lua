@@ -125,8 +125,10 @@ for _, member in ipairs(candidates) do
                     redis.call('HDEL', owner_key, tostring(idx))
                     redis.call('HSET', owner_key, tostring(idx), pre_order)
                 end
+                local idx_json = table.concat(idxs, ',')
                 table.insert(matched, string.format(
-                    '{"member":"%s","orderNumber":"%s","count":%d}', member, pre_order, count))
+                    '{"member":"%s","orderNumber":"%s","count":%d,"indices":[%s]}',
+                    member, pre_order, count, idx_json))
                 table.insert(matched_members, member)
             end
         end
