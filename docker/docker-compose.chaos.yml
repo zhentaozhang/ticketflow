@@ -1,0 +1,24 @@
+# =============================================================================
+# Toxiproxy 混沌故障注入覆盖档（配合 docker-compose.yml 使用）
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.chaos.yml up -d
+# 映射：mysql:3306、redis:6379、kafka:9092；需把业务容器连接地址切到 toxiproxy 端口。
+# =============================================================================
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: ticketflow-toxiproxy
+    ports:
+      - "8474:8474"
+      - "23306:23306"
+      - "26379:26379"
+      - "29092:29092"
+    command:
+      - "-host=0.0.0.0"
+      - "-config=/config/toxiproxy.json"
+    volumes:
+      - ./chaos/toxiproxy.json:/config/toxiproxy.json:ro
+    restart: unless-stopped
+
+  mysql:
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-root}"
