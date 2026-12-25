@@ -8,8 +8,8 @@ package com.ticketflow.enums;
  * <p>
  * V1 常量保留是因为 {@code d_order.order_version} 是落库字段，存量行可能为 1，
  * 读到它时需要可读的枚举值而不是裸数字。
- * 新增版本时：加常量 + 加对应 {@code ProgramOrderStrategy} 实现即可，
- * {@code ProgramOrderContext} 会按 {@code version()} 自动注册。
+ * 新增版本时：加常量 + 加对应 {@code OrderStrategy} 实现即可，
+ * {@code OrderContext} 会按 {@code version()} 自动注册。
  */
 public enum ProgramOrderVersion {
     /**

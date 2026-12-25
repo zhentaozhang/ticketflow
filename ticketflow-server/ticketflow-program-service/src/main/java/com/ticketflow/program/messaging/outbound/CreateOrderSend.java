@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 
 /**
  * Kafka 异步订单创建生产者。
- * V2 策略使用的消息通道——ProgramOrderV2Strategy 调用 createNewAsyncAfterLock()
+ * V2 策略使用的消息通道——OrderV2Strategy 调用 createNewAsyncAfterLock()
  * 发送到此 Kafka topic，由消费端异步处理订单持久化。
  * <p>
  * 两个 sendMessage 重载只在「有没有分区 key」上不同，发送与回调绑定共用 {@link #doSend}，

@@ -7,8 +7,8 @@ import com.ticketflow.order.enums.ReconciliationStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.order.service.refund.OrderRefundService;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.order.service.refund.RefundService;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
@@ -36,7 +36,7 @@ import static com.ticketflow.core.DistributedLockConstants.PAYMENT_RECONCILE_TAS
  * 路由：扫"最近取消、且还没做过支付对账"的订单，逐笔向渠道确认真实结果：
  * <ul>
  *   <li>渠道没收到钱 → 正常（取消的订单里绝大多数都是这样），标记对账完成；</li>
- *   <li>渠道收了钱 → 退款（唯一的补救方式，见 {@link OrderRefundService#reconcilePayment}）；</li>
+ *   <li>渠道收了钱 → 退款（唯一的补救方式，见 {@link RefundService#reconcilePayment}）；</li>
  *   <li>查渠道失败 → <b>不</b>标记对账完成，下一轮重试。</li>
  * </ul>
  * 所以每笔订单最多问渠道一次，不会反复打扰渠道接口。
@@ -84,7 +84,7 @@ public class PaymentReconciliationTask {
     @Value("${ticketflow.payment-reconcile-task.backlog-days:30}")
     private int backlogDays;
 
-    private final OrderRefundService orderRefundService;
+    private final RefundService orderRefundService;
     private final OrderMapper orderMapper;
     private final MeterRegistry meterRegistry;
     private final ServiceLockTool serviceLockTool;
@@ -214,7 +214,7 @@ public class PaymentReconciliationTask {
      * 第二段：重试「退款已受理但渠道还没确认到账」的订单。
      * <p>
      * 顺序刻意是「先只查退款单状态，必要时才重新驱动渠道」：查询是幂等读操作，重新退款才是有资金含义的写操作。
-     * 退款单号由订单号 + 金额推导（见 OrderRefundService#reconfirmRefund），重试复用同一个幂等键，不会退第二次款。
+     * 退款单号由订单号 + 金额推导（见 RefundService#reconfirmRefund），重试复用同一个幂等键，不会退第二次款。
      */
     private void retryUnconfirmedRefunds() {
         List<Order> candidates = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)

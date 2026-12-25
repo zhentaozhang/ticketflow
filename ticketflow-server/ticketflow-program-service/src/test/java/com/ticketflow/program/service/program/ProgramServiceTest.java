@@ -1,6 +1,6 @@
 package com.ticketflow.program.service.program;
 
-import com.ticketflow.program.service.inventory.ProgramInventoryService;
+import com.ticketflow.program.service.inventory.InventoryService;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -119,17 +119,17 @@ class ProgramServiceTest {
         LocalCacheProgramGroup localCacheProgramGroup = mock(LocalCacheProgramGroup.class);
         LocalCacheProgramShowTime localCacheProgramShowTime = mock(LocalCacheProgramShowTime.class);
         LocalCacheTicketCategory localCacheTicketCategory = mock(LocalCacheTicketCategory.class);
-        ProgramCacheInvalidationService cacheInvalidationService = new ProgramCacheInvalidationService(
+        CacheInvalidationService cacheInvalidationService = new CacheInvalidationService(
                 programMapper, ticketCategoryMapper, seatMapper, redisCache,
                 mock(RedisStreamPushHandler.class), localCacheProgram, localCacheProgramGroup,
                 localCacheProgramShowTime, localCacheTicketCategory,
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
-        ProgramInventoryService inventoryService = new ProgramInventoryService(
+        InventoryService inventoryService = new InventoryService(
                 seatMapper, ticketCategoryMapper, orderLockRecordMapper, redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,
                 programCategoryMapper, ticketCategoryMapper,
                 areaService, mock(UserClient.class),
-                mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
+                mock(OrderClient.class), redisCache, mock(ShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), programEs,
                 mock(ServiceLockTool.class), localCacheProgram, localCacheProgramGroup,
                 mock(LocalCacheProgramCategory.class), compositeContainer, cacheInvalidationService,

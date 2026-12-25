@@ -1,7 +1,7 @@
 package com.ticketflow.base;
 
 
-import com.ticketflow.rejectedexecutionhandler.ThreadPoolRejectedExecutionHandler;
+import com.ticketflow.rejectedexecutionhandler.ThreadPoolRejectHandler;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
@@ -28,7 +28,7 @@ public class BusinessThreadPool {
             /* workQueue = 600，有界防 OOM */
             intEnv("TICKETFLOW_BUSINESS_POOL_QUEUE", 600),
             /* 拒绝策略：记录积压/活跃/池大小后抛异常（原有语义，不丢任务但显式失败） */
-            new ThreadPoolRejectedExecutionHandler.BusinessAbortPolicy());
+            new ThreadPoolRejectHandler.BusinessAbortPolicy());
     /**
      * 线程池容量支持环境变量覆盖，默认仍按 CPU 推导。
      * <p>

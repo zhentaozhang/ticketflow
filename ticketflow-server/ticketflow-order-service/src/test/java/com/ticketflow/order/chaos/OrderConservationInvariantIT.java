@@ -10,7 +10,7 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.mapper.TicketMapper;
-import com.ticketflow.order.service.order.OrderBatchCreateService;
+import com.ticketflow.order.service.order.BatchCreateService;
 import com.ticketflow.order.service.ticket.TicketService;
 import com.ticketflow.order.domain.BatchCreateResult;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,7 +84,7 @@ class OrderConservationInvariantIT {
     }
 
     @Autowired
-    private OrderBatchCreateService orderBatchCreateService;
+    private BatchCreateService orderBatchCreateService;
 
     @Autowired
     private TicketService ticketService;

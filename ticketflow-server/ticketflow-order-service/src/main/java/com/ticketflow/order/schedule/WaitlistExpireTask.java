@@ -1,6 +1,6 @@
 package com.ticketflow.order.schedule;
 
-import com.ticketflow.order.service.waitlist.WaitlistOrderService;
+import com.ticketflow.order.service.waitlist.WaitlistService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WaitlistExpireTask {
 
-    private final WaitlistOrderService waitlistOrderService;
+    private final WaitlistService waitlistOrderService;
 
     @Scheduled(cron = "35 0/1 * * * ? ")
     public void expire() {

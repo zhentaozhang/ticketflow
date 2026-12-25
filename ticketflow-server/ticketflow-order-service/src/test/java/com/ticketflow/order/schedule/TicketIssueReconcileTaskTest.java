@@ -5,7 +5,7 @@ import com.ticketflow.order.entity.OrderTicketUser;
 import com.ticketflow.order.entity.Ticket;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.order.service.ticket.TicketService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

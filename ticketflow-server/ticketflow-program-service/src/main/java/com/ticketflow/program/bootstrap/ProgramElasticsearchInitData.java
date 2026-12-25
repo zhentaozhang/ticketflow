@@ -2,7 +2,7 @@ package com.ticketflow.program.bootstrap;
 
 import com.ticketflow.program.entity.TicketCategoryAggregate;
 import com.ticketflow.program.search.ProgramDocumentParamName;
-import com.ticketflow.program.search.ProgramSearchIndexService;
+import com.ticketflow.program.search.SearchIndexService;
 
 import com.ticketflow.base.BusinessThreadPool;
 import com.ticketflow.core.SpringUtil;
@@ -32,7 +32,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
 
     private final BusinessEsHandle businessEsHandle;
     private final ProgramService programService;
-    private final ProgramSearchIndexService programSearchIndexService;
+    private final SearchIndexService programSearchIndexService;
     private final MeterRegistry meterRegistry;
 
     /**
@@ -96,7 +96,7 @@ public class ProgramElasticsearchInitData implements StartupTask {
         List<Map<String, Object>> programDocList = new ArrayList<>(allProgramIdList.size());
         for (Long programId : allProgramIdList) {
             ProgramVo programVo = programService.getDetailFromDb(programId);
-            // 字段映射与增量刷新（ProgramSearchIndexService）共用一份，避免两处漂移
+            // 字段映射与增量刷新（SearchIndexService）共用一份，避免两处漂移
             programDocList.add(programSearchIndexService.buildDocument(
                     programVo, ticketCategoryMap.get(programVo.getId())));
         }

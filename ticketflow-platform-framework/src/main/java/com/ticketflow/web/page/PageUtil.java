@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
  */
 public class PageUtil {
 
-    /** 单页最大条数：与 ProgramRecordTaskService 已采用的口径一致。 */
+    /** 单页最大条数：与 RecordTaskService 已采用的口径一致。 */
     private static final int MAX_PAGE_SIZE = 200;
 
     /**

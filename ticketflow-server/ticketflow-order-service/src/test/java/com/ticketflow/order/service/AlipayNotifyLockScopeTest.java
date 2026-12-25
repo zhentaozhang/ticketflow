@@ -2,8 +2,8 @@ package com.ticketflow.order.service;
 
 import com.ticketflow.order.service.order.OrderLifecycleService;
 import com.ticketflow.order.service.order.OrderQueryService;
-import com.ticketflow.order.service.payment.OrderPaymentService;
-import com.ticketflow.order.service.refund.OrderRefundService;
+import com.ticketflow.order.service.payment.PaymentService;
+import com.ticketflow.order.service.refund.RefundService;
 
 import com.ticketflow.contract.client.PayClient;
 import com.ticketflow.api.ApiResponse;
@@ -13,7 +13,7 @@ import com.ticketflow.order.entity.Order;
 import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.enums.PayChannel;
 import com.ticketflow.order.mapper.OrderMapper;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.request.CustomizeRequestWrapper;
 import com.ticketflow.contract.vo.NotifyVo;
@@ -69,7 +69,7 @@ class AlipayNotifyLockScopeTest {
     private OrderLifecycleService orderLifecycleService;
 
     @Mock
-    private OrderRefundService orderRefundService;
+    private RefundService orderRefundService;
 
     @Mock
     private PayClient payClient;
@@ -87,11 +87,11 @@ class AlipayNotifyLockScopeTest {
 
     private RLock lock;
 
-    private OrderPaymentService orderPaymentService;
+    private PaymentService orderPaymentService;
 
     @BeforeEach
     void setUp() throws Exception {
-        orderPaymentService = new OrderPaymentService(orderMapper, orderQueryService, orderLifecycleService,
+        orderPaymentService = new PaymentService(orderMapper, orderQueryService, orderLifecycleService,
                 orderRefundService, payClient, orderProperties, serviceLockTool, meterRegistry);
         lock = mock(RLock.class);
         lenient().when(serviceLockTool.getLock(any(LockType.class), anyString(), any(String[].class)))

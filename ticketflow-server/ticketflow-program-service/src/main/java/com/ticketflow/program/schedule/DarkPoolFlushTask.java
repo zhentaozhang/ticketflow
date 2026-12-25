@@ -1,6 +1,6 @@
 package com.ticketflow.program.schedule;
 
-import com.ticketflow.program.service.darkpool.ProgramDarkPoolService;
+import com.ticketflow.program.service.darkpool.DarkPoolService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DarkPoolFlushTask {
 
-    private final ProgramDarkPoolService programDarkPoolService;
+    private final DarkPoolService programDarkPoolService;
 
     // 每 5 秒扫一次到期任务，粒度与 5~15s 抖动到期对齐
     @Scheduled(fixedDelay = 5000L)

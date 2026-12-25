@@ -4,9 +4,9 @@ import com.alibaba.fastjson.JSON;
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.order.service.order.OrderBatchCreateService;
+import com.ticketflow.order.service.order.BatchCreateService;
 import com.ticketflow.order.service.order.OrderService;
-import com.ticketflow.order.messaging.backpressure.OrderConsumerBackpressureController;
+import com.ticketflow.order.messaging.backpressure.BackpressureController;
 import com.ticketflow.order.domain.BatchCreateResult;
 import com.ticketflow.util.StringUtil;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,7 +31,7 @@ import static com.ticketflow.constant.Constant.SPRING_INJECT_PREFIX_DISTINCTION_
 /**
  * Kafka 异步订单创建消费者（批量监听）。
  * <p>
- * 一批记录解析后交给 {@link OrderBatchCreateService} 按分片微批落库；
+ * 一批记录解析后交给 {@link BatchCreateService} 按分片微批落库；
  * 延迟超过阈值只打告警，消息继续落库，不静默丢单。
  */
 @Slf4j
@@ -43,29 +43,29 @@ public class CreateOrderConsumer {
     private OrderService orderService;
 
     @Autowired
-    private OrderBatchCreateService orderBatchCreateService;
+    private BatchCreateService orderBatchCreateService;
 
     @Autowired
-    private CreateOrderDiscardRecorder discardRecorder;
+    private DiscardRecorder discardRecorder;
 
     @Autowired
     private MeterRegistry meterRegistry;
 
     @Autowired(required = false)
-    private OrderConsumerBackpressureController backpressureController;
+    private BackpressureController backpressureController;
 
     public CreateOrderConsumer(OrderService orderService,
-                               OrderBatchCreateService orderBatchCreateService,
-                               CreateOrderDiscardRecorder discardRecorder,
+                               BatchCreateService orderBatchCreateService,
+                               DiscardRecorder discardRecorder,
                                MeterRegistry meterRegistry) {
         this(orderService, orderBatchCreateService, discardRecorder, meterRegistry, null);
     }
 
     public CreateOrderConsumer(OrderService orderService,
-                               OrderBatchCreateService orderBatchCreateService,
-                               CreateOrderDiscardRecorder discardRecorder,
+                               BatchCreateService orderBatchCreateService,
+                               DiscardRecorder discardRecorder,
                                MeterRegistry meterRegistry,
-                               OrderConsumerBackpressureController backpressureController) {
+                               BackpressureController backpressureController) {
         this.orderService = orderService;
         this.orderBatchCreateService = orderBatchCreateService;
         this.discardRecorder = discardRecorder;

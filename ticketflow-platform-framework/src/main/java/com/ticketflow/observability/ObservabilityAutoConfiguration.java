@@ -18,8 +18,8 @@ public class ObservabilityAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(DeadLetterListener.class)
-    public DelayQueueDeadLetterMetricsListener delayQueueDeadLetterMetricsListener() {
-        return new DelayQueueDeadLetterMetricsListener();
+    public DeadLetterMetricsListener delayQueueDeadLetterMetricsListener() {
+        return new DeadLetterMetricsListener();
     }
 
     /**

@@ -68,7 +68,7 @@ public class Order extends BaseTableData implements Serializable {
     /**
      * 创建订单的接口版本，取值见 {@link com.ticketflow.enums.ProgramOrderVersion}：
      * 1=V1（同步锁座，当前无策略实现）、2=V2（异步锁座 + Kafka 建单，唯一在跑的实现）。
-     * 这个字段决定 {@code ProgramInventoryService} 走哪条座位收敛分支，不能随便写。
+     * 这个字段决定 {@code InventoryService} 走哪条座位收敛分支，不能随便写。
      */
     private Integer orderVersion;
 

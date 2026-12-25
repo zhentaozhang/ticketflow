@@ -23,7 +23,7 @@ import static com.ticketflow.constant.ProgramOrderConstant.DELAY_ORDER_CANCEL_TO
 /**
  * 延迟队列消费者：超时未支付订单自动取消。
  * 订单创建时 DelayOrderCancelSend 推送延迟消息 → 此消费者在超时后消费 →
- * 调用 OrderService.cancel() 取消；幂等由 OrderStateMachine 状态 CAS 保证。
+ * 调用 OrderService.cancel() 取消；幂等由 StateMachine 状态 CAS 保证。
  */
 @Slf4j
 @Component

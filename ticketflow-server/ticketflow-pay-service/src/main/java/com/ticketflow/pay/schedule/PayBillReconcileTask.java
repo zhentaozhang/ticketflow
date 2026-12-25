@@ -10,7 +10,7 @@ import com.ticketflow.observability.Metrics;
 import com.ticketflow.pay.PayStrategyHandler;
 import com.ticketflow.pay.PayStrategyContext;
 import com.ticketflow.pay.TradeResult;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;

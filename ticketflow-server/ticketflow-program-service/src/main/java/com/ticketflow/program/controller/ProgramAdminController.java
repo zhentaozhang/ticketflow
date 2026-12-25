@@ -4,7 +4,7 @@ import com.ticketflow.api.ApiResponse;
 import com.ticketflow.program.entity.Program;
 import com.ticketflow.program.entity.Seat;
 import com.ticketflow.program.entity.TicketCategory;
-import com.ticketflow.program.service.program.ProgramAdminService;
+import com.ticketflow.program.service.program.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,7 +33,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProgramAdminController {
 
-    private final ProgramAdminService programAdminService;
+    private final AdminService programAdminService;
 
     @Operation(summary = "新增/更新节目")
     @PostMapping("/program/save")

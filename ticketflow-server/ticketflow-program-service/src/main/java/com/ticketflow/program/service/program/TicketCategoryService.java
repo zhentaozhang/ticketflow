@@ -16,7 +16,7 @@ import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.program.util.CacheTtlUtil;
 import com.ticketflow.concurrency.SingleFlight;
 import com.ticketflow.program.cache.local.LocalCacheTicketCategory;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.contract.vo.TicketCategoryDetailVo;
 import com.ticketflow.contract.vo.TicketCategoryVo;

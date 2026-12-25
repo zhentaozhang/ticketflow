@@ -2,7 +2,7 @@ package com.ticketflow.redisson.config;
 
 import com.ticketflow.redisson.handle.RedissonDataHandle;
 import com.ticketflow.redisson.locallock.LocalLockCache;
-import com.ticketflow.redisson.lockinfo.factory.LockInfoHandleFactory;
+import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;

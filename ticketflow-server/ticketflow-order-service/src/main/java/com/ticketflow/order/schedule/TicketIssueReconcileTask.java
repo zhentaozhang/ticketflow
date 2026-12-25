@@ -8,7 +8,7 @@ import com.ticketflow.order.entity.Ticket;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.order.service.ticket.TicketService;
 import com.ticketflow.util.DateUtils;

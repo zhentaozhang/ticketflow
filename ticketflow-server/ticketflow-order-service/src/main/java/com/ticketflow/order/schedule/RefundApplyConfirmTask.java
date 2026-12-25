@@ -2,9 +2,9 @@ package com.ticketflow.order.schedule;
 
 import com.ticketflow.core.DistributedLockConstants;
 import com.ticketflow.order.entity.OrderRefundApply;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
-import com.ticketflow.order.service.refund.OrderRefundApplyService;
+import com.ticketflow.order.service.refund.RefundApplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
@@ -28,7 +28,7 @@ public class RefundApplyConfirmTask {
 
     private static final String[] LOCK_KEYS = {"all"};
 
-    private final OrderRefundApplyService orderRefundApplyService;
+    private final RefundApplyService orderRefundApplyService;
     private final ServiceLockTool serviceLockTool;
 
     @Value("${ticketflow.refund-apply.confirm-batch-size:50}")

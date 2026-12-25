@@ -1,6 +1,6 @@
 package com.ticketflow.program.service.seat;
 
-import com.ticketflow.program.service.program.ProgramShowTimeService;
+import com.ticketflow.program.service.program.ShowTimeService;
 import com.ticketflow.program.service.program.TicketCategoryService;
 
 import cn.hutool.core.collection.CollectionUtil;
@@ -47,7 +47,7 @@ public class SeatService {
 
     private final RedisCache redisCache;
     private final LocalCacheSeatTopology localCacheSeatTopology;
-    private final ProgramShowTimeService programShowTimeService;
+    private final ShowTimeService programShowTimeService;
     private final TicketCategoryService ticketCategoryService;
 
     /**

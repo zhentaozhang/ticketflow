@@ -1,6 +1,6 @@
 package com.ticketflow.program.service.program;
 
-import com.ticketflow.program.service.inventory.ProgramInventoryService;
+import com.ticketflow.program.service.inventory.InventoryService;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollectionUtil;
@@ -55,7 +55,7 @@ import com.ticketflow.program.cache.local.LocalCacheProgramCategory;
 import com.ticketflow.program.cache.local.LocalCacheProgramGroup;
 import com.ticketflow.program.enums.ProgramTimeType;
 import com.ticketflow.program.search.ProgramEs;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.threadlocal.BaseParameterHolder;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.redisson.util.ServiceLockTool;
@@ -120,7 +120,7 @@ public class ProgramService {
     @Value("${token.expire.time:40}")
     private Long tokenExpireTime = 40L;
 
-    private final ProgramShowTimeService programShowTimeService;
+    private final ShowTimeService programShowTimeService;
     private final TicketCategoryService ticketCategoryService;
     private final ProgramCategoryService programCategoryService;
     private final ProgramEs programEs;
@@ -129,8 +129,8 @@ public class ProgramService {
     private final LocalCacheProgramGroup localCacheProgramGroup;
     private final LocalCacheProgramCategory localCacheProgramCategory;
     private final CompositeContainer compositeContainer;
-    private final ProgramCacheInvalidationService cacheInvalidationService;
-    private final ProgramInventoryService inventoryService;
+    private final CacheInvalidationService cacheInvalidationService;
+    private final InventoryService inventoryService;
     private final SingleFlight singleFlight = new SingleFlight();
 
     /**
@@ -628,7 +628,7 @@ public class ProgramService {
     }
 
     /**
-     * 座位锁定 + 票档库存扣减入口，事务与重复执行限制在 {@link ProgramInventoryService}。
+     * 座位锁定 + 票档库存扣减入口，事务与重复执行限制在 {@link InventoryService}。
      */
     public Boolean operateSeatLockAndTicketCategoryRemainNumber(ReduceRemainNumberDto reduceRemainNumberDto) {
         return inventoryService.operateSeatLockAndTicketCategoryRemainNumber(reduceRemainNumberDto);

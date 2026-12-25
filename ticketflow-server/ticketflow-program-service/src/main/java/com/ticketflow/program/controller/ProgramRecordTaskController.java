@@ -4,7 +4,7 @@ import com.ticketflow.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.contract.dto.ProgramRecordTaskListDto;
 import com.ticketflow.contract.dto.ProgramRecordTaskUpdateDto;
-import com.ticketflow.program.service.inventory.ProgramRecordTaskService;
+import com.ticketflow.program.service.inventory.RecordTaskService;
 import com.ticketflow.contract.vo.ProgramRecordTaskVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,7 +25,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProgramRecordTaskController {
     
-    private final ProgramRecordTaskService programRecordTaskService;
+    private final RecordTaskService programRecordTaskService;
     
     @Operation(summary  = "获取节目对账记录任务集合")
     @PostMapping(value = "/select")

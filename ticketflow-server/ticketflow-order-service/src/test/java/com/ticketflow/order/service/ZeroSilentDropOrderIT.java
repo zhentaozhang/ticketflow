@@ -1,12 +1,12 @@
 package com.ticketflow.order.service;
 
-import com.ticketflow.order.service.order.OrderBatchCreateService;
+import com.ticketflow.order.service.order.BatchCreateService;
 
 import com.ticketflow.contract.domain.OrderCreateMq;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderProgramMapper;
-import com.ticketflow.order.mapper.OrderProgramSyncMapper;
+import com.ticketflow.order.mapper.ProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.order.mapper.OrderTicketUserRecordMapper;
 import com.ticketflow.redis.RedisCache;
@@ -46,7 +46,7 @@ class ZeroSilentDropOrderIT {
         OrderTicketUserMapper ticketUserMapper = mock(OrderTicketUserMapper.class);
         OrderTicketUserRecordMapper recordMapper = mock(OrderTicketUserRecordMapper.class);
         OrderProgramMapper programMapper = mock(OrderProgramMapper.class);
-        OrderProgramSyncMapper syncMapper = mock(OrderProgramSyncMapper.class);
+        ProgramSyncMapper syncMapper = mock(ProgramSyncMapper.class);
         RedisCache redisCache = mock(RedisCache.class);
         KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
         when(kafkaTemplate.send(anyString(), anyString(), anyString()))
@@ -59,12 +59,12 @@ class ZeroSilentDropOrderIT {
         when(session.getMapper(OrderTicketUserMapper.class)).thenReturn(ticketUserMapper);
         when(session.getMapper(OrderTicketUserRecordMapper.class)).thenReturn(recordMapper);
         when(session.getMapper(OrderProgramMapper.class)).thenReturn(programMapper);
-        when(session.getMapper(OrderProgramSyncMapper.class)).thenReturn(syncMapper);
+        when(session.getMapper(ProgramSyncMapper.class)).thenReturn(syncMapper);
         UidGenerator uid = mock(UidGenerator.class);
         when(uid.getUid()).thenReturn(1L, 2L, 3L, 4L, 5L);
         PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
         when(tx.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        OrderBatchCreateService service = new OrderBatchCreateService(uid, orderMapper, ticketUserMapper,
+        BatchCreateService service = new BatchCreateService(uid, orderMapper, ticketUserMapper,
                 recordMapper, programMapper, syncMapper, redisCache,
                 new TransactionTemplate(tx), factory, kafkaTemplate);
 

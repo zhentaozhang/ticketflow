@@ -53,7 +53,7 @@
       构造器注入容器单例在这里是唯一正确写法，EI_EXPOSE_REP2 恒为误报。
     -->
     <Match>
-        <Class name="com.ticketflow.captcha.service.impl.CaptchaCacheServiceRedisImpl"/>
+        <Class name="com.ticketflow.captcha.service.CaptchaCacheServiceRedisImpl"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
@@ -104,7 +104,7 @@
     <!--
       CreateOrderConsumer 使用显式四参构造器（含 @Value 可配置的丢弃闸时长），SpotBugs 会把
       构造器注入的容器单例判为 EI_EXPOSE_REP2：OrderService / MeterRegistry /
-      CreateOrderDiscardRecorder / OrderConsumerBackpressureController 都是 Spring 管理的
+      DiscardRecorder / BackpressureController 都是 Spring 管理的
       共享单例，不是调用方拥有的可变数据，属误报。
     -->
     <Match>
@@ -136,7 +136,7 @@
     </Match>
     <!-- Spring AOP 切面持有的锁工厂/句柄工厂都是容器单例。 -->
     <Match>
-        <Class name="com.ticketflow.redisson.servicelock.aspect.ServiceLockAspect"/>
+        <Class name="com.ticketflow.redisson.lock.aspect.ServiceLockAspect"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 </FindBugsFilter>

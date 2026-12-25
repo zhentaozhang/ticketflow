@@ -1,7 +1,6 @@
 package com.ticketflow.redisson.lockinfo;
 
 import com.ticketflow.core.SpringUtil;
-import com.ticketflow.redisson.lockinfo.impl.ServiceLockInfoHandle;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

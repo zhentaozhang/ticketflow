@@ -16,7 +16,7 @@ import java.util.concurrent.locks.ReentrantLock;
  *           避免内存泄漏。锁不存在时由 Caffeine 自动创建新的 ReentrantLock。
  *
  * 使用场景：
- *   - RepeatExecuteLimitAspect 防重复提交（同一 key 在同一 JVM 内串行化）
+ *   - RepeatLimitAspect 防重复提交（同一 key 在同一 JVM 内串行化）
  *   - BaseProgramOrder 本地锁层（分布式锁前的第一层屏障，减少 Redis 压力）
  */
 public class LocalLockCache {

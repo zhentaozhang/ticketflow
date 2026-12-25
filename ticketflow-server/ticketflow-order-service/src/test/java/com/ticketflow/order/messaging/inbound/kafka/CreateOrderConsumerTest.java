@@ -13,7 +13,7 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.order.service.order.OrderBatchCreateService;
+import com.ticketflow.order.service.order.BatchCreateService;
 import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.order.domain.BatchCreateResult;
 import io.micrometer.core.instrument.Counter;
@@ -44,18 +44,18 @@ import static org.mockito.Mockito.*;
  * 2. 延迟未超时的消息：走正常建单（createMq），不回滚
  * 3. 回滚失败不阻断丢弃记录写入
  * 4. 建单失败不再被吞掉，异常上抛给容器的错误处理器（重试/留痕由它决定）
- * 5. 重试穷尽的恢复回调（CreateOrderDiscardRecorder）：留痕 + 指标，且自身不抛异常
+ * 5. 重试穷尽的恢复回调（DiscardRecorder）：留痕 + 指标，且自身不抛异常
  *
  * 说明：SpringUtil 静态容器需 @BeforeAll 初始化（createRedisKey 依赖前缀）。
  */
 class CreateOrderConsumerTest {
 
     private OrderService orderService;
-    private OrderBatchCreateService orderBatchCreateService;
+    private BatchCreateService orderBatchCreateService;
     private RedisCache redisCache;
     private MeterRegistry meterRegistry;
     private KafkaTemplate<String, String> kafkaTemplate;
-    private CreateOrderDiscardRecorder discardRecorder;
+    private DiscardRecorder discardRecorder;
     private CreateOrderConsumer createOrderConsumer;
 
     private static final String TOPIC = "create_order";
@@ -82,7 +82,7 @@ class CreateOrderConsumerTest {
     @BeforeEach
     void setUp() {
         orderService = mock(OrderService.class);
-        orderBatchCreateService = mock(OrderBatchCreateService.class);
+        orderBatchCreateService = mock(BatchCreateService.class);
         BatchCreateResult batchResult = new BatchCreateResult();
         batchResult.addCreated(ORDER_NUMBER);
         lenient().when(orderBatchCreateService.createBatch(anyList())).thenReturn(batchResult);
@@ -93,7 +93,7 @@ class CreateOrderConsumerTest {
                 .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(mock(Counter.class));
         when(meterRegistry.timer(anyString(), any(String[].class))).thenReturn(mock(Timer.class));
-        discardRecorder = new CreateOrderDiscardRecorder(redisCache, meterRegistry, kafkaTemplate);
+        discardRecorder = new DiscardRecorder(redisCache, meterRegistry, kafkaTemplate);
         createOrderConsumer = new CreateOrderConsumer(orderService, orderBatchCreateService, discardRecorder, meterRegistry);
     }
 

@@ -1,4 +1,4 @@
 org.springframework.boot.env.EnvironmentPostProcessor=\
-  com.ticketflow.environment.ShardingSphereConfigEnvironmentPostProcessor
+  com.ticketflow.environment.ShardingSphereEnvironmentPostProcessor
 org.springframework.context.ApplicationContextInitializer=\
   com.ticketflow.core.SpringUtil

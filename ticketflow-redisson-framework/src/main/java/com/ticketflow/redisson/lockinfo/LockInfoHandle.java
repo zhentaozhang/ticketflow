@@ -3,7 +3,7 @@ package com.ticketflow.redisson.lockinfo;
 import org.aspectj.lang.JoinPoint;
 
 /**
- * 锁信息获取接口——由 @ServiceLock / @RepeatExecuteLimit 切面调用。
+ * 锁信息获取接口——由 @ServiceLock / @RepeatLimit 切面调用。
  *
  * getLockInfo(joinPoint, name, keys) 负责从注解参数和 SpEL 表达式
  * 中解析出实际的锁名，返回 LockInfoHandle 供后续加锁使用

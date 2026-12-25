@@ -15,7 +15,7 @@ import com.ticketflow.enums.OrderStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.order.service.order.OrderService;
 import com.ticketflow.scheduling.ScheduledRoundRunner;

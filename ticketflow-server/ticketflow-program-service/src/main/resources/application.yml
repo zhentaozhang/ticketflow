@@ -100,7 +100,7 @@ spring:
         # （设 200ms 会让刚启动的 producer 直接 Send failed，ProgramOrderFlowIT 就是这么炸的）。
         max.block.ms: 2000
     topic: create_order
-# 下单后等 Kafka ack 的上限（毫秒）。见 ProgramOrderMqService 注释。
+# 下单后等 Kafka ack 的上限（毫秒）。见 OrderMqService 注释。
 # 调小会让「超时降级」变多、把 PENDING 队列灌爆（对账每分钟只清 200 条），
 # 实测没有稳定收益，保持 500ms。
 ticketflow:

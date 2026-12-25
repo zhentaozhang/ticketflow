@@ -27,7 +27,7 @@ import com.ticketflow.pay.PayStrategyContext;
 import com.ticketflow.pay.PayStrategyHandler;
 import com.ticketflow.pay.RefundResult;
 import com.ticketflow.pay.TradeResult;
-import com.ticketflow.redisson.servicelock.annotation.ServiceLock;
+import com.ticketflow.redisson.lock.annotation.ServiceLock;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.contract.vo.NotifyVo;
 import com.ticketflow.contract.vo.RefundStatusVo;

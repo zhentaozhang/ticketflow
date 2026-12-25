@@ -28,7 +28,7 @@ import static com.ticketflow.redisson.core.Constants.SEPARATOR;
  * {prefixDistinctionName}-{getLockPrefixName()}:{name}:{key 值}
  * 示例：default-SERVICE_LOCK:PROGRAM_ORDER_CREATE_V2:123
  * <p>
- * getLockName()      — 从 @ServiceLock/@RepeatExecuteLimit 注解 + SpEL 动态构建（给切面用）
+ * getLockName()      — 从 @ServiceLock/@RepeatLimit 注解 + SpEL 动态构建（给切面用）
  * buildLockName() — 直接拼接字符串（给 ServiceLockTool 手动调用用）
  * <p>
  * 两个入口统一使用 getLockPrefixName() 前缀，保证同一业务名（name+key）
@@ -39,7 +39,7 @@ import static com.ticketflow.redisson.core.Constants.SEPARATOR;
  * <p>
  * 两个子类通过 getLockPrefixName() 使用不同的前缀，防止锁名冲突：
  * ServiceLockHandle              → "SERVICE_LOCK"
- * RepeatExecuteLimitLockInfoHandle → "REPEAT_EXECUTE_LIMIT"
+ * RepeatLimitLockInfoHandle → "REPEAT_EXECUTE_LIMIT"
  */
 @Slf4j
 public abstract class AbstractLockInfoHandle implements LockInfoHandle {

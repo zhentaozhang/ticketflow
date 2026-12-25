@@ -1,16 +1,16 @@
 package com.ticketflow.redisson.core;
 
-import com.ticketflow.redisson.servicelock.LockType;
-import com.ticketflow.redisson.servicelock.ServiceLocker;
-import com.ticketflow.redisson.servicelock.impl.RedissonReentrantLocker;
-import com.ticketflow.redisson.servicelock.impl.RedissonWriteLocker;
+import com.ticketflow.redisson.lock.LockType;
+import com.ticketflow.redisson.lock.ServiceLocker;
+import com.ticketflow.redisson.lock.RedissonReentrantLocker;
+import com.ticketflow.redisson.lock.RedissonWriteLocker;
 import org.redisson.api.RedissonClient;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static com.ticketflow.redisson.servicelock.LockType.Reentrant;
-import static com.ticketflow.redisson.servicelock.LockType.Write;
+import static com.ticketflow.redisson.lock.LockType.Reentrant;
+import static com.ticketflow.redisson.lock.LockType.Write;
 
 /**
  * 分布式锁管理器——启动时创建 2 种实际使用的 Redisson Locker 并缓存。

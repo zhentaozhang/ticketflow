@@ -27,7 +27,7 @@ import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderProgramMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.redisson.repeatexecutelimit.annotation.RepeatExecuteLimit;
+import com.ticketflow.redisson.repeatlimit.annotation.RepeatLimit;
 import com.ticketflow.idgenerator.UidGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +42,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.ticketflow.core.RepeatExecuteLimitConstants.CREATE_PROGRAM_ORDER_MQ;
+import static com.ticketflow.core.RepeatLimitConstants.CREATE_PROGRAM_ORDER_MQ;
 
 /**
  * 订单落库与异步建单入口。
@@ -78,8 +78,8 @@ public class OrderCreateService {
     }
     private final UidGenerator uidGenerator;
     private final OrderMapper orderMapper;
-    private final OrderTicketUserService orderTicketUserService;
-    private final OrderTicketUserRecordService orderTicketUserRecordService;
+    private final TicketUserService orderTicketUserService;
+    private final TicketUserRecordService orderTicketUserRecordService;
     private final OrderProgramMapper orderProgramMapper;
     private final ProgramClient programClient;
     private final RedisCache redisCache;
@@ -137,7 +137,7 @@ public class OrderCreateService {
 
     // V2 Kafka 消费者入口：先 Feign 锁定 program 侧的座位+库存，再在本事务建 DB 订单。
     // 重复消息由前置 selectOne、DB 唯一索引与 ORDER_EXIST 幂等特判共同兜底。
-    @RepeatExecuteLimit(name = CREATE_PROGRAM_ORDER_MQ, keys = {"#orderCreateMq.orderNumber"}, durationTime = 0)
+    @RepeatLimit(name = CREATE_PROGRAM_ORDER_MQ, keys = {"#orderCreateMq.orderNumber"}, durationTime = 0)
     public String createMq(OrderCreateMq orderCreateMq) {
         // 幂等前置校验必须早于远程扣减，否则重复消息会再次锁定座位。
         Order existingOrder = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)

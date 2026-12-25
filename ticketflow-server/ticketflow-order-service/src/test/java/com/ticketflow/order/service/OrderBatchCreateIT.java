@@ -1,6 +1,6 @@
 package com.ticketflow.order.service;
 
-import com.ticketflow.order.service.order.OrderBatchCreateService;
+import com.ticketflow.order.service.order.BatchCreateService;
 import com.ticketflow.order.service.order.OrderService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -80,7 +80,7 @@ class OrderBatchCreateIT {
     }
 
     @Autowired
-    private OrderBatchCreateService orderBatchCreateService;
+    private BatchCreateService orderBatchCreateService;
 
     @Autowired
     private OrderService orderService;

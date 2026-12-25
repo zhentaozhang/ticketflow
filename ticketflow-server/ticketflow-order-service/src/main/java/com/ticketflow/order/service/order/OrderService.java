@@ -1,6 +1,6 @@
 package com.ticketflow.order.service.order;
 
-import com.ticketflow.order.service.payment.OrderPaymentService;
+import com.ticketflow.order.service.payment.PaymentService;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ticketflow.contract.domain.OrderCreateMq;
@@ -42,9 +42,9 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
 
     private final OrderQueryService orderQueryService;
     private final OrderCreateService orderCreateService;
-    private final OrderPaymentService orderPaymentService;
+    private final PaymentService orderPaymentService;
     private final OrderLifecycleService orderLifecycleService;
-    private final OrderProgramCacheReverseService orderProgramCacheReverseService;
+    private final ProgramCacheReverseService orderProgramCacheReverseService;
     private final RedisCache redisCache;
 
     public String createByMq(OrderCreateMq orderCreateMq) {

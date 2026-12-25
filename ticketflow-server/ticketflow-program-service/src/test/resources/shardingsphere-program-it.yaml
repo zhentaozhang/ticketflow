@@ -97,14 +97,14 @@ rules:
         type: CLASS_BASED
         props:
           strategy: complex
-          algorithmClassName: com.ticketflow.shardingsphere.DatabaseOrderComplexGeneArithmetic
+          algorithmClassName: com.ticketflow.shardingsphere.DatabaseGeneArithmetic
           sharding-count: 2
           table-sharding-count: 2
       table-program-complex:
         type: CLASS_BASED
         props:
           strategy: complex
-          algorithmClassName: com.ticketflow.shardingsphere.TableOrderComplexGeneArithmetic
+          algorithmClassName: com.ticketflow.shardingsphere.TableGeneArithmetic
           sharding-count: 2
 
   - !SINGLE

@@ -6,7 +6,7 @@ import com.ticketflow.order.enums.PaymentReconcileResult;
 import com.ticketflow.order.enums.ReconciliationStatus;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.observability.Metrics;
-import com.ticketflow.order.service.refund.OrderRefundService;
+import com.ticketflow.order.service.refund.RefundService;
 import com.ticketflow.util.DateUtils;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import io.micrometer.core.instrument.Counter;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
  */
 class PaymentReconciliationTaskTest {
 
-    private OrderRefundService orderRefundService;
+    private RefundService orderRefundService;
     private OrderMapper orderMapper;
     private MeterRegistry meterRegistry;
     private ServiceLockTool serviceLockTool;
@@ -48,7 +48,7 @@ class PaymentReconciliationTaskTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        orderRefundService = mock(OrderRefundService.class);
+        orderRefundService = mock(RefundService.class);
         orderMapper = mock(OrderMapper.class);
         meterRegistry = mock(MeterRegistry.class);
         serviceLockTool = mock(ServiceLockTool.class);

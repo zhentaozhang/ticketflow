@@ -1,6 +1,6 @@
 package com.ticketflow.program.service;
 
-import com.ticketflow.program.service.program.ProgramShowTimeService;
+import com.ticketflow.program.service.program.ShowTimeService;
 import com.ticketflow.program.service.program.TicketCategoryService;
 import com.ticketflow.program.service.seat.SeatService;
 
@@ -41,7 +41,7 @@ class SeatServiceCacheLoadLockTest {
         redisCache = mock(RedisCache.class);
         localCacheSeatTopology = mock(LocalCacheSeatTopology.class);
         seatService = new SeatService(redisCache, localCacheSeatTopology,
-                mock(ProgramShowTimeService.class), mock(TicketCategoryService.class));
+                mock(ShowTimeService.class), mock(TicketCategoryService.class));
     }
 
     private void stubSeats(Seat... seats) {

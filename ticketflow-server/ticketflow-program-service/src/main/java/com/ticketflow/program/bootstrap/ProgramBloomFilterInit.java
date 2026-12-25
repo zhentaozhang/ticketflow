@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 启动初始化：将所有节目 ID 写入 BloomFilter（@PostConstruct 阶段）。
  * BloomFilter 用于缓存穿透防护——请求查询节目详情时，
- * ProgramBloomFilterCheckHandler 先判断 id 是否可能有效。
+ * BloomFilterCheckHandler 先判断 id 是否可能有效。
  * <p>
  * 就绪判据是显式完成标记 {@link RedisKeyManage#PROGRAM_BLOOM_READY}，不是 {@code count() > 0}：
  * 中途失败会留下"非空但不完整"的过滤器，只有一轮全量加载完整走完才写就绪标记。

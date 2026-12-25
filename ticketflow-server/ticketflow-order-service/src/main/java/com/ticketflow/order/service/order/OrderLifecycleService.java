@@ -18,17 +18,17 @@ import com.ticketflow.enums.RecordType;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.order.mapper.OrderMapper;
-import com.ticketflow.order.mapper.OrderProgramSyncMapper;
+import com.ticketflow.order.mapper.ProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.redisson.repeatexecutelimit.annotation.RepeatExecuteLimit;
-import com.ticketflow.redisson.servicelock.annotation.ServiceLock;
+import com.ticketflow.redisson.repeatlimit.annotation.RepeatLimit;
+import com.ticketflow.redisson.lock.annotation.ServiceLock;
 import com.ticketflow.order.domain.ProgramSyncPayload;
 import com.ticketflow.order.domain.SeatIdAndTicketUserIdDomain;
-import com.ticketflow.order.service.statemachine.OrderStateMachine;
+import com.ticketflow.order.service.statemachine.StateMachine;
 import com.ticketflow.idgenerator.UidGenerator;
 import com.ticketflow.util.DateUtils;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,7 +48,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.ticketflow.core.DistributedLockConstants.UPDATE_ORDER_STATUS_LOCK;
-import static com.ticketflow.core.RepeatExecuteLimitConstants.CANCEL_PROGRAM_ORDER;
+import static com.ticketflow.core.RepeatLimitConstants.CANCEL_PROGRAM_ORDER;
 
 /**
  * 订单状态机与本地事务边界。
@@ -64,15 +64,15 @@ public class OrderLifecycleService {
     private final UidGenerator uidGenerator;
     private final OrderMapper orderMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
-    private final OrderTicketUserRecordService orderTicketUserRecordService;
-    private final OrderProgramCacheReverseService orderProgramCacheReverseService;
-    private final OrderProgramSyncMapper orderProgramSyncMapper;
-    private final OrderProgramSyncService orderProgramSyncService;
+    private final TicketUserRecordService orderTicketUserRecordService;
+    private final ProgramCacheReverseService orderProgramCacheReverseService;
+    private final ProgramSyncMapper orderProgramSyncMapper;
+    private final ProgramSyncService orderProgramSyncService;
     private final TicketService ticketService;
     private final RedisCache redisCache;
     private final OrderQueryService orderQueryService;
-    private final OrderStateMachine orderStateMachine;
-    private final PostCommitWorkDispatcher postCommitWorkDispatcher;
+    private final StateMachine orderStateMachine;
+    private final AfterCommitDispatcher postCommitWorkDispatcher;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private MeterRegistry meterRegistry;
@@ -80,7 +80,7 @@ public class OrderLifecycleService {
     /**
      * 订单取消（幂等入口）。
      */
-    @RepeatExecuteLimit(name = CANCEL_PROGRAM_ORDER, keys = {"#orderCancelDto.orderNumber"})
+    @RepeatLimit(name = CANCEL_PROGRAM_ORDER, keys = {"#orderCancelDto.orderNumber"})
     @ServiceLock(name = UPDATE_ORDER_STATUS_LOCK, keys = {"#orderCancelDto.orderNumber"})
     @Transactional(rollbackFor = Exception.class)
     public boolean cancel(OrderCancelDto orderCancelDto) {
@@ -91,7 +91,7 @@ public class OrderLifecycleService {
     /**
      * HTTP 取消入口：内部自动关单没有登录身份，因此归属校验只放在这里。
      */
-    @RepeatExecuteLimit(name = CANCEL_PROGRAM_ORDER, keys = {"#orderCancelDto.orderNumber"})
+    @RepeatLimit(name = CANCEL_PROGRAM_ORDER, keys = {"#orderCancelDto.orderNumber"})
     @ServiceLock(name = UPDATE_ORDER_STATUS_LOCK, keys = {"#orderCancelDto.orderNumber"})
     @Transactional(rollbackFor = Exception.class)
     public boolean initiateCancel(OrderCancelDto orderCancelDto) {

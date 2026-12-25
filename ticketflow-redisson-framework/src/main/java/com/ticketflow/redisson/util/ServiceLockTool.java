@@ -2,10 +2,10 @@ package com.ticketflow.redisson.util;
 
 import com.ticketflow.redisson.constant.LockInfoType;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
-import com.ticketflow.redisson.lockinfo.factory.LockInfoHandleFactory;
-import com.ticketflow.redisson.servicelock.LockType;
-import com.ticketflow.redisson.servicelock.ServiceLocker;
-import com.ticketflow.redisson.servicelock.factory.ServiceLockFactory;
+import com.ticketflow.redisson.lockinfo.LockInfoHandleFactory;
+import com.ticketflow.redisson.lock.LockType;
+import com.ticketflow.redisson.lock.ServiceLocker;
+import com.ticketflow.redisson.lock.ServiceLockFactory;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;

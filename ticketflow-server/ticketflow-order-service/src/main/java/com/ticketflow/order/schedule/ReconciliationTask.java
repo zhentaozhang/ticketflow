@@ -13,7 +13,7 @@ import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.redisson.servicelock.LockType;
+import com.ticketflow.redisson.lock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.scheduling.ScheduledRoundRunner;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -114,8 +114,8 @@ public class ReconciliationTask {
             //
             // 只读 dirty-program，不做 keyspace SCAN 兜底：
             // DISCARD_ORDER / ORDER_CREATE_PENDING 的每个写入点
-            // （CreateOrderDiscardRecorder、ProgramOrderCompensationService、
-            // ProgramOrderMqService.writePendingOrder）都会调用 markProgramReconciliationDirty，
+            // （DiscardRecorder、OrderCompensationService、
+            // OrderMqService.writePendingOrder）都会调用 markProgramReconciliationDirty，
             // 所以需要补偿的 key 必然已在 dirty 集合里，全库 SCAN 只会增加无效开销。
             Set<Long> programIdSet = new HashSet<>();
             programIdSet.addAll(loadDirtyProgramIds());

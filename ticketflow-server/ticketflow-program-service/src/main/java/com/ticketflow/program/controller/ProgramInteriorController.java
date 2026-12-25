@@ -6,7 +6,7 @@ import com.ticketflow.contract.dto.ProgramOperateDataDto;
 import com.ticketflow.contract.dto.ReduceRemainNumberDto;
 import com.ticketflow.contract.dto.SeatSellStatusDto;
 import com.ticketflow.program.service.program.ProgramService;
-import com.ticketflow.program.service.darkpool.ProgramDarkPoolService;
+import com.ticketflow.program.service.darkpool.DarkPoolService;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.vo.SeatSellStatusVo;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProgramInteriorController {
     
     private final ProgramService programService;
-    private final ProgramDarkPoolService programDarkPoolService;
+    private final DarkPoolService programDarkPoolService;
     
     @Operation(summary  = "扣减库存相关操作")
     @PostMapping(value = "/reduce/remain/number")

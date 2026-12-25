@@ -202,7 +202,7 @@ public class RedisCacheImpl implements RedisCache {
      * pipeline 只把命令下发、不解析返回，取回的是 Lettuce 的原始应答，
      * 即 <b>{@code Long}</b>（1/0），永远不满足 {@code Boolean.TRUE.equals(...)}。
      * 只判 {@code Boolean.TRUE.equals(...)} 会让本方法恒返回全 false：调用方
-     * {@code ProgramOrderService.ensureTicketCategoryCache}
+     * {@code OrderService.ensureTicketCategoryCache}
      * 因此每单都误判「缓存未预热」，座位全量回源 + 余票每单取一次分布式读锁（冷缓存场景下
      * 单票档 6591 次 d_ticket_category 回源，引发缓存读锁超时 / 分布式锁加锁失败）。
      * <p>

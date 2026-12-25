@@ -2,15 +2,15 @@ package com.ticketflow.order.service;
 
 import com.ticketflow.order.service.order.OrderCreateService;
 import com.ticketflow.order.service.order.OrderLifecycleService;
-import com.ticketflow.order.service.order.OrderProgramCacheReverseService;
-import com.ticketflow.order.service.order.OrderProgramSyncService;
+import com.ticketflow.order.service.order.ProgramCacheReverseService;
+import com.ticketflow.order.service.order.ProgramSyncService;
 import com.ticketflow.order.service.order.OrderQueryService;
 import com.ticketflow.order.service.order.OrderService;
-import com.ticketflow.order.service.order.OrderTicketUserRecordService;
-import com.ticketflow.order.service.order.OrderTicketUserService;
-import com.ticketflow.order.service.order.PostCommitWorkDispatcher;
-import com.ticketflow.order.service.payment.OrderPaymentService;
-import com.ticketflow.order.service.refund.OrderRefundService;
+import com.ticketflow.order.service.order.TicketUserRecordService;
+import com.ticketflow.order.service.order.TicketUserService;
+import com.ticketflow.order.service.order.AfterCommitDispatcher;
+import com.ticketflow.order.service.payment.PaymentService;
+import com.ticketflow.order.service.refund.RefundService;
 import com.ticketflow.order.service.ticket.TicketService;
 
 import com.alibaba.fastjson.JSON;
@@ -44,7 +44,7 @@ import com.ticketflow.enums.*;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.order.mapper.OrderMapper;
 import com.ticketflow.order.mapper.OrderProgramMapper;
-import com.ticketflow.order.mapper.OrderProgramSyncMapper;
+import com.ticketflow.order.mapper.ProgramSyncMapper;
 import com.ticketflow.order.mapper.OrderTicketUserMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
@@ -113,9 +113,9 @@ class OrderServiceTest {
     private UidGenerator uidGenerator;
     private OrderMapper orderMapper;
     private OrderTicketUserMapper orderTicketUserMapper;
-    private OrderTicketUserService orderTicketUserService;
-    private OrderTicketUserRecordService orderTicketUserRecordService;
-    private OrderProgramCacheReverseService orderProgramCacheReverseService;
+    private TicketUserService orderTicketUserService;
+    private TicketUserRecordService orderTicketUserRecordService;
+    private ProgramCacheReverseService orderProgramCacheReverseService;
     private RedisCache redisCache;
     private PayClient payClient;
     private UserClient userClient;
@@ -123,9 +123,9 @@ class OrderServiceTest {
     private ServiceLockTool serviceLockTool;
     private ProgramClient programClient;
     private OrderProgramMapper orderProgramMapper;
-    private OrderProgramSyncMapper orderProgramSyncMapper;
-    private OrderProgramSyncService orderProgramSyncService;
-    private OrderRefundService orderRefundService;
+    private ProgramSyncMapper orderProgramSyncMapper;
+    private ProgramSyncService orderProgramSyncService;
+    private RefundService orderRefundService;
     private RLock lock;
 
     private static final Long ORDER_NUMBER = 1001L;
@@ -154,9 +154,9 @@ class OrderServiceTest {
         uidGenerator = mock(UidGenerator.class);
         orderMapper = mock(OrderMapper.class);
         orderTicketUserMapper = mock(OrderTicketUserMapper.class);
-        orderTicketUserService = mock(OrderTicketUserService.class);
-        orderTicketUserRecordService = mock(OrderTicketUserRecordService.class);
-        orderProgramCacheReverseService = mock(OrderProgramCacheReverseService.class);
+        orderTicketUserService = mock(TicketUserService.class);
+        orderTicketUserRecordService = mock(TicketUserRecordService.class);
+        orderProgramCacheReverseService = mock(ProgramCacheReverseService.class);
         redisCache = mock(RedisCache.class);
         payClient = mock(PayClient.class);
         userClient = mock(UserClient.class);
@@ -166,10 +166,10 @@ class OrderServiceTest {
         serviceLockTool = mock(ServiceLockTool.class);
         programClient = mock(ProgramClient.class);
         orderProgramMapper = mock(OrderProgramMapper.class);
-        orderProgramSyncMapper = mock(OrderProgramSyncMapper.class);
-        orderProgramSyncService = mock(OrderProgramSyncService.class);
-        orderRefundService = mock(OrderRefundService.class);
-        // 关闭退款默认成功（= 渠道已确认到账且本地已收尾）：退款细节由 OrderRefundServiceTest 覆盖，
+        orderProgramSyncMapper = mock(ProgramSyncMapper.class);
+        orderProgramSyncService = mock(ProgramSyncService.class);
+        orderRefundService = mock(RefundService.class);
+        // 关闭退款默认成功（= 渠道已确认到账且本地已收尾）：退款细节由 RefundServiceTest 覆盖，
         // 本类只验证「编排是否把退款交给它、视图是否跟随结果」
         when(orderRefundService.refundClosedOrder(anyString(), any(BigDecimal.class), anyString())).thenReturn(true);
         // createMq 用 TransactionTemplate 显式圈建单事务；单测里直接执行回调，等价于无事务语义
@@ -185,8 +185,8 @@ class OrderServiceTest {
 
         OrderQueryService orderQueryService =
                 new OrderQueryService(orderMapper, orderTicketUserMapper, userClient);
-        com.ticketflow.order.service.statemachine.OrderStateMachine orderStateMachine =
-                new com.ticketflow.order.service.statemachine.OrderStateMachine();
+        com.ticketflow.order.service.statemachine.StateMachine orderStateMachine =
+                new com.ticketflow.order.service.statemachine.StateMachine();
         MeterRegistry meterRegistry = mock(MeterRegistry.class);
         TicketService ticketService = mock(TicketService.class);
         OrderLifecycleService orderLifecycleService = new OrderLifecycleService(
@@ -203,8 +203,8 @@ class OrderServiceTest {
                 orderStateMachine,
                 // 提交后动作同步执行：断言不必等线程池，也不会因为异步而偶发失败。
                 // 两种派发语义在测试里都退化为直接执行——测试关心的是"有没有被派发"，
-                // 池满时的差异（guaranteed 同步 / best-effort 丢弃）由 AsyncPostCommitWorkDispatcher 自己保证。
-                new PostCommitWorkDispatcher() {
+                // 池满时的差异（guaranteed 同步 / best-effort 丢弃）由 AsyncAfterCommitDispatcher 自己保证。
+                new AfterCommitDispatcher() {
                     @Override
                     public void dispatchGuaranteed(Runnable work) {
                         work.run();
@@ -224,7 +224,7 @@ class OrderServiceTest {
                 programClient,
                 redisCache,
                 transactionTemplate);
-        OrderPaymentService orderPaymentService = new OrderPaymentService(
+        PaymentService orderPaymentService = new PaymentService(
                 orderMapper,
                 orderQueryService,
                 orderLifecycleServiceMock,
@@ -502,7 +502,7 @@ class OrderServiceTest {
 
         OrderPayCheckVo vo = orderService.payCheck(buildPayCheckDto(PayChannel.ALIPAY.getCode()));
 
-        // 退款细节（幂等键、到账确认、本地收尾）在 OrderRefundService 内，这里只验证编排与视图
+        // 退款细节（幂等键、到账确认、本地收尾）在 RefundService 内，这里只验证编排与视图
         assertEquals(OrderStatus.REFUND.getCode(), vo.getOrderStatus());
         assertNotNull(vo.getRefundOrderTime());
         verify(orderRefundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
@@ -756,7 +756,7 @@ class OrderServiceTest {
         assertEquals(IDENTIFIER_ID, record.getIdentifierId());
         assertEquals(TICKET_USER_ID, record.getTicketUserId());
 
-        // 限购计数回退与座位/余票收敛都交给了 OrderProgramCacheReverseService（细节见其单测），
+        // 限购计数回退与座位/余票收敛都交给了 ProgramCacheReverseService（细节见其单测），
         // 这里只验证「编排在取消分支把两件事都交出去了、并且没绕过去直接调节目服务」
         verify(orderProgramCacheReverseService).safeRollbackAccountOrderCount(USER_ID, PROGRAM_ID, 1);
         verify(orderProgramCacheReverseService).syncProgramCache(eq(PROGRAM_ID), eq(ORDER_NUMBER), anyMap(),
@@ -1122,7 +1122,7 @@ class OrderServiceTest {
         String result = orderService.alipayNotify(buildAlipayRequest("out_trade_no=" + ORDER_NUMBER));
 
         assertEquals(ALIPAY_NOTIFY_SUCCESS_RESULT, result);
-        // 退款细节（幂等键、到账确认、本地收尾）在 OrderRefundService 内，这里只验证回调把结果如实映射成应答
+        // 退款细节（幂等键、到账确认、本地收尾）在 RefundService 内，这里只验证回调把结果如实映射成应答
         verify(orderRefundService).refundClosedOrder(String.valueOf(ORDER_NUMBER), new BigDecimal("100.00"),
                 PayChannel.ALIPAY.getValue());
         verify(orderMapper, never()).update(any(Order.class), any(Wrapper.class));
