@@ -3,6 +3,7 @@ package com.ticketflow.service;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.WaitlistCancelDto;
 import com.ticketflow.dto.WaitlistCreateDto;
 import com.ticketflow.entity.WaitlistOrder;
@@ -129,5 +130,25 @@ public class WaitlistOrderService {
         redisCache.executeScript(ZREM_SCRIPT,
                 List.of(zsetKey(order.getProgramId(), order.getTicketCategoryId()).getRelKey()),
                 String.valueOf(order.getWaitlistNo()));
+    }
+
+    /**
+     * 暗池撮合命中后更新候补终态与兑现订单号。
+     */
+    public void markFulfilled(List<WaitlistMatchResult> matches, Long programId, Long ticketCategoryId) {
+        if (matches == null || matches.isEmpty()) {
+            return;
+        }
+        for (WaitlistMatchResult match : matches) {
+            if (match.getWaitlistNo() == null) {
+                continue;
+            }
+            waitlistOrderMapper.update(null, Wrappers.lambdaUpdate(WaitlistOrder.class)
+                    .eq(WaitlistOrder::getWaitlistNo, match.getWaitlistNo())
+                    .eq(WaitlistOrder::getWaitlistStatus, 1)
+                    .set(WaitlistOrder::getWaitlistStatus, 2)
+                    .set(WaitlistOrder::getFulfilledOrderNumber, match.getOrderNumber())
+                    .set(WaitlistOrder::getEditTime, new Date()));
+        }
     }
 }
