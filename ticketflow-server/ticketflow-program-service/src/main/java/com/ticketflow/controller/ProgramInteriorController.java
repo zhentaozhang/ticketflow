@@ -6,6 +6,9 @@ import com.ticketflow.dto.ProgramOperateDataDto;
 import com.ticketflow.dto.ReduceRemainNumberDto;
 import com.ticketflow.dto.SeatSellStatusDto;
 import com.ticketflow.service.ProgramService;
+import com.ticketflow.service.ProgramDarkPoolService;
+import com.ticketflow.dto.DarkPoolReleaseDto;
+import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.vo.SeatSellStatusVo;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProgramInteriorController {
     
     private final ProgramService programService;
+    private final ProgramDarkPoolService programDarkPoolService;
     
     @Operation(summary  = "扣减库存相关操作")
     @PostMapping(value = "/reduce/remain/number")
@@ -42,5 +46,11 @@ public class ProgramInteriorController {
     @PostMapping(value = "/seat/status")
     public ApiResponse<List<SeatSellStatusVo>> selectSeatSellStatus(@Valid @RequestBody SeatSellStatusDto seatSellStatusDto){
         return ApiResponse.ok(programService.selectSeatSellStatus(seatSellStatusDto));
+    }
+
+    @Operation(summary = "释放座位进入暗池并撮合候补")
+    @PostMapping(value = "/waitlist/darkpool/release")
+    public ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(@RequestBody DarkPoolReleaseDto dto) {
+        return ApiResponse.ok(programDarkPoolService.releaseAndMatch(dto));
     }
 }

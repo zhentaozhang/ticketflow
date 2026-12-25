@@ -1,6 +1,8 @@
 package com.ticketflow.client;
 
 import com.ticketflow.common.ApiResponse;
+import com.ticketflow.domain.WaitlistMatchResult;
+import com.ticketflow.dto.DarkPoolReleaseDto;
 import com.ticketflow.dto.*;
 import com.ticketflow.vo.ProgramRecordTaskVo;
 import com.ticketflow.vo.SeatSellStatusVo;
@@ -61,4 +63,7 @@ public interface ProgramClient {
      */
     @PostMapping(value = "/program/interior/seat/status")
     ApiResponse<List<SeatSellStatusVo>> selectSeatSellStatus(SeatSellStatusDto seatSellStatusDto);
+
+    @PostMapping("/program/interior/waitlist/darkpool/release")
+    ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(DarkPoolReleaseDto dto);
 }
