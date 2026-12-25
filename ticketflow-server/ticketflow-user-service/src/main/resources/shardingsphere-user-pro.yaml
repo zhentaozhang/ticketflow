@@ -79,3 +79,6 @@ rules:
           strategy: complex
           algorithmClassName: com.ticketflow.shardingsphere.TableOrderComplexGeneArithmetic
           sharding-count: 2
+
+  - !SINGLE
+    defaultDataSource: ds_0

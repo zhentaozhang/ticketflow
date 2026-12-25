@@ -47,7 +47,7 @@ public class FilterAutoConfiguration {
 
     /**
      * 内部令牌过滤器：最先执行，保证任何业务接口被绕过网关直连时直接 403。
-     * 令牌来自环境变量 INTERNAL_TOKEN（与网关 base-data 调用链共用同一套配置），未配置则 fail closed。
+     * 令牌来自环境变量 INTERNAL_TOKEN（与网关及服务间调用链共用同一套配置），未配置则 fail closed。
      */
     @Bean
     public FilterRegistrationBean<InternalTokenFilter> internalTokenFilter(

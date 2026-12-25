@@ -12,8 +12,7 @@ import java.io.Serializable;
 
 /**
  * 地区。行政区划数据（省/市/县），支持父子层级。
- * 用于节目地点、用户收货地址等场景的区域级联选择。
- * 数据表: d_area
+ * 数据表: d_area（单表，固定落 ds_0）
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -33,6 +32,7 @@ public class Area extends BaseTableData implements Serializable {
      * 父区域id
      */
     private Long parentId;
+
     /**
      * 区域名字
      */

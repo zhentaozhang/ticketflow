@@ -210,3 +210,29 @@ CREATE TABLE `d_user_mobile_1` (
 --
 ALTER TABLE `d_user_0` ADD UNIQUE KEY `uk_mobile` (`mobile`);
 ALTER TABLE `d_user_1` ADD UNIQUE KEY `uk_mobile` (`mobile`);
+
+--
+-- Table structure for table `d_channel_data`（内聚自 base-data-service，单表固定落 ds_0）
+--
+
+DROP TABLE IF EXISTS `d_channel_data`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `d_channel_data` (
+  `id` bigint(64) NOT NULL COMMENT 'id',
+  `name` varchar(50) DEFAULT NULL COMMENT '名称',
+  `code` varchar(50) NOT NULL COMMENT '编码',
+  `introduce` varchar(500) DEFAULT NULL COMMENT '介绍描述',
+  `sign_public_key` text NOT NULL COMMENT 'rsa签名公钥',
+  `sign_secret_key` text NOT NULL COMMENT 'rsa签名秘钥',
+  `aes_key` text COMMENT 'aes秘钥',
+  `data_public_key` text COMMENT 'rsa参数公钥',
+  `data_secret_key` text COMMENT 'rsa参数私钥',
+  `token_secret` text NOT NULL COMMENT 'token秘钥',
+  `status` int(1) DEFAULT '1' COMMENT '状态 1:启用 0:禁用',
+  `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `code_IDX` (`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='渠道基础数据信息';
+/*!40101 SET character_set_client = @saved_cs_client */;

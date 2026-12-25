@@ -32,7 +32,7 @@ class InternalAccessFilterTest {
         String[] blocked = {
                 "/ticketflow/program/program/interior/reduce/remain/number",
                 "/ticketflow/program/program/record/task/update",
-                "/ticketflow/basedata/channel/data/getByCode",
+                "/ticketflow/user/channel/data/getSecretByCode",
                 // 订单对账是运维接口：匿名调用会把数据库当压测靶子，不该由公网触达
                 "/ticketflow/order/order/reconciliation/task",
                 "/actuator/env",
@@ -66,7 +66,7 @@ class InternalAccessFilterTest {
                 "/ticketflow/program/./program/interior/x",
                 "/ticketflow/program/program/../program/interior/x",
                 "/ticketflow/program/program/interior/x;jsessionid=abc",
-                "/ticketflow/basedata/channel//data/getByCode",
+                "/ticketflow/user/channel//data/getSecretByCode",
                 "/actuator//env",
                 "/actuator/%65nv"
         };

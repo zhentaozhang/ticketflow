@@ -115,7 +115,7 @@
     <!--
       RequestValidationFilter 原先用 Lombok @RequiredArgsConstructor，SpotBugs 不扫生成代码；
       为了在构造器参数上给 ChannelDataService 加 @Lazy（断开 filter → ChannelDataService →
-      Feign BaseDataClient → filteringWebHandler 的循环），改成了显式构造器，于是
+      Feign UserClient → filteringWebHandler 的循环），改成了显式构造器，于是
       ChannelDataService / GatewayProperty / RateLimiterProperty 被判 EI_EXPOSE_REP2。
       三者都是容器管理的共享单例（服务 Bean 与 @ConfigurationProperties），属第 1 类误报。
     -->

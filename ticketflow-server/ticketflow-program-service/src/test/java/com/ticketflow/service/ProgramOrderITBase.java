@@ -63,6 +63,9 @@ abstract class ProgramOrderITBase {
     protected ProgramOrderService programOrderService;
 
     @Autowired
+    protected ProgramService programService;
+
+    @Autowired
     protected RedisCache redisCache;
 
     @Autowired
@@ -107,9 +110,6 @@ abstract class ProgramOrderITBase {
     protected static void prepareSchema(MySQLContainer mysql) throws Exception {
         List<String> scripts = List.of(
                 "1_ticketflow_cloud_create_database.sql",
-                // 种子脚本开头的 d_area 落在 ticketflow_base_data，该库的表结构必须先于种子创建，
-                // 否则 seed 会在 CREATE 之前执行 INSERT IGNORE 而报 "table doesn't exist"。
-                "ticketflow_base_data.sql",
                 "ticketflow_program_0.sql",
                 "ticketflow_program_1.sql",
                 // 字典 + 演示节目（programId=4 / ticketCategoryId=6,7），仓库只带这一份最小种子
@@ -135,13 +135,11 @@ abstract class ProgramOrderITBase {
 
     @BeforeEach
     void warmUpProgramCache() {
-        // 真实路径中节目详情页会先预热 PROGRAM/PROGRAM_SHOW_TIME 缓存；
-        // 下单参数只读两级缓存（不查 DB），必须先行预热。
-        // 不调用 getById（其内部 createProgramVo 会 RPC base-data-service，it 环境未启动），直接回填缓存。
+        // 真实路径：d_area 已内聚到 program-service，getById 不再依赖外部 base-data 服务
         com.ticketflow.entity.ProgramShowTime showTime =
                 programShowTimeService.getShowTime(PROGRAM_ID);
-        com.ticketflow.vo.ProgramVo programVo = new com.ticketflow.vo.ProgramVo();
-        programVo.setId(PROGRAM_ID);
+        com.ticketflow.vo.ProgramVo programVo =
+                programService.getById(PROGRAM_ID, 3600L, TimeUnit.SECONDS);
         programVo.setTitle("测试节目");
         programVo.setPlace("测试场馆");
         programVo.setItemPicture("test.jpg");

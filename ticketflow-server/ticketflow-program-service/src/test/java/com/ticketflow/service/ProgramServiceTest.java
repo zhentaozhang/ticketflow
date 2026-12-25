@@ -6,8 +6,6 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
-import com.ticketflow.client.BaseDataClient;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.ProgramListDto;
 import com.ticketflow.dto.ProgramOperateDataDto;
 import com.ticketflow.dto.ProgramPageListDto;
@@ -87,7 +85,7 @@ class ProgramServiceTest {
     private ProgramShowTimeMapper programShowTimeMapper;
     private ProgramCategoryMapper programCategoryMapper;
     private ProgramEs programEs;
-    private BaseDataClient baseDataClient;
+    private AreaService areaService;
     private CompositeContainer compositeContainer;
     private RedisCache redisCache;
     private OrderLockRecordMapper orderLockRecordMapper;
@@ -108,7 +106,7 @@ class ProgramServiceTest {
         programShowTimeMapper = mock(ProgramShowTimeMapper.class);
         programCategoryMapper = mock(ProgramCategoryMapper.class);
         programEs = mock(ProgramEs.class);
-        baseDataClient = mock(BaseDataClient.class);
+        areaService = mock(AreaService.class);
         compositeContainer = mock(CompositeContainer.class);
         redisCache = mock(RedisCache.class);
         seatMapper = mock(SeatMapper.class);
@@ -128,7 +126,7 @@ class ProgramServiceTest {
                 seatMapper, ticketCategoryMapper, orderLockRecordMapper, redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class), programShowTimeMapper,
                 programCategoryMapper, ticketCategoryMapper,
-                baseDataClient, mock(UserClient.class),
+                areaService, mock(UserClient.class),
                 mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), programEs,
                 mock(ServiceLockTool.class), localCacheProgram, localCacheProgramGroup,
@@ -451,7 +449,7 @@ class ProgramServiceTest {
         private ProgramShowTimeMapper programShowTimeMapper;
         private ProgramCategoryMapper programCategoryMapper;
         private ProgramEs programEs;
-        private BaseDataClient baseDataClient;
+        private AreaService areaService;
         private CompositeContainer compositeContainer;
 
         @BeforeEach
@@ -462,7 +460,7 @@ class ProgramServiceTest {
             programShowTimeMapper = ProgramServiceTest.this.programShowTimeMapper;
             programCategoryMapper = ProgramServiceTest.this.programCategoryMapper;
             programEs = ProgramServiceTest.this.programEs;
-            baseDataClient = ProgramServiceTest.this.baseDataClient;
+            areaService = ProgramServiceTest.this.areaService;
             compositeContainer = ProgramServiceTest.this.compositeContainer;
         }
 
@@ -632,13 +630,10 @@ class ProgramServiceTest {
             aggregate.setMinPrice(new BigDecimal("100"));
             aggregate.setMaxPrice(new BigDecimal("500"));
             when(ticketCategoryMapper.selectAggregateList(anyList())).thenReturn(List.of(aggregate));
-            ApiResponse<List<AreaVo>> areaResponse = mock(ApiResponse.class);
-            when(areaResponse.getCode()).thenReturn(ApiResponse.ok().getCode());
             AreaVo areaVo = new AreaVo();
             areaVo.setId(2L);
             areaVo.setName("北京");
-            when(areaResponse.getData()).thenReturn(List.of(areaVo));
-            when(baseDataClient.selectByIdList(any())).thenReturn(areaResponse);
+            when(areaService.selectByIdList(any())).thenReturn(List.of(areaVo));
 
             PageVo<ProgramListVo> result = programService.selectPage(pageListDto(ProgramTimeType.ALL));
 
@@ -648,7 +643,7 @@ class ProgramServiceTest {
             assertEquals("演唱会", listVo.getProgramCategoryName());
             assertEquals(new BigDecimal("100"), listVo.getMinPrice());
             assertEquals(new BigDecimal("500"), listVo.getMaxPrice());
-            verify(baseDataClient).selectByIdList(any());
+            verify(areaService).selectByIdList(any());
         }
 
         @Test

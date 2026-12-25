@@ -26,7 +26,7 @@ public class FeignConfig {
     /**
      * Feign 的 {@code SpringEncoder} 需要 {@code HttpMessageConverters}，但 Spring Boot 的
      * {@code HttpMessageConvertersAutoConfiguration} 带 {@code NotReactiveWebApplicationCondition}，
-     * 在 WebFlux 应用里不会注册它。网关是 reactive 应用又要调 Feign（BaseDataClient 是 POST + JSON body），
+     * 在 WebFlux 应用里不会注册它。网关是 reactive 应用又要调 Feign（UserClient 是 POST + JSON body），
      * 缺了它会在第一次调用时抛 NoSuchBeanDefinitionException。
      * <p>
      * 这里只给 Feign 的请求编码用，复用容器的 ObjectMapper，保证 DTO 序列化口径与其它服务一致。
@@ -38,8 +38,8 @@ public class FeignConfig {
     }
 
     /**
-     * 网关自己的 Feign 调用（目前是 BaseDataClient）也需要携带 internalToken，
-     * 避免 /channel/data/getSecretByCode 被 base-data 的 InternalTokenFilter 403。
+     * 网关自己的 Feign 调用（目前是 UserClient）也需要携带 internalToken，
+     * 避免 /channel/data/getSecretByCode 被 user-service 的 InternalTokenFilter 403。
      */
     @Bean
     public RequestInterceptor internalTokenRequestInterceptor(

@@ -1,7 +1,5 @@
 package com.ticketflow.service;
 
-import com.ticketflow.client.BaseDataClient;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.dto.AreaGetDto;
 import com.ticketflow.entity.Program;
 import com.ticketflow.mapper.ProgramMapper;
@@ -66,7 +64,7 @@ class ProgramServiceConcurrencyResiliencyTest {
     private RedisCache redisCache;
     private LocalCacheProgram localCacheProgram;
     private ServiceLockTool serviceLockTool;
-    private BaseDataClient baseDataClient;
+    private AreaService areaService;
     private RLock lock;
 
     @BeforeEach
@@ -75,7 +73,7 @@ class ProgramServiceConcurrencyResiliencyTest {
         redisCache = mock(RedisCache.class);
         localCacheProgram = mock(LocalCacheProgram.class);
         serviceLockTool = mock(ServiceLockTool.class);
-        baseDataClient = mock(BaseDataClient.class);
+        areaService = mock(AreaService.class);
         lock = mock(RLock.class);
 
         when(serviceLockTool.getLock(any(), anyString(), any(String[].class))).thenReturn(lock);
@@ -85,7 +83,7 @@ class ProgramServiceConcurrencyResiliencyTest {
         AreaVo areaVo = new AreaVo();
         areaVo.setId(1L);
         areaVo.setName("北京");
-        when(baseDataClient.getById(any(AreaGetDto.class))).thenReturn(ApiResponse.ok(areaVo));
+        when(areaService.getById(any(AreaGetDto.class))).thenReturn(areaVo);
 
         LocalCacheProgramGroup localCacheProgramGroup = mock(LocalCacheProgramGroup.class);
         LocalCacheProgramShowTime localCacheProgramShowTime = mock(LocalCacheProgramShowTime.class);
@@ -102,7 +100,7 @@ class ProgramServiceConcurrencyResiliencyTest {
                 mock(com.ticketflow.mapper.OrderLockRecordMapper.class), redisCache);
         programService = new ProgramService(programMapper, mock(ProgramGroupMapper.class),
                 mock(ProgramShowTimeMapper.class), mock(ProgramCategoryMapper.class), ticketCategoryMapper,
-                baseDataClient,
+                areaService,
                 mock(UserClient.class), mock(OrderClient.class), redisCache, mock(ProgramShowTimeService.class),
                 mock(TicketCategoryService.class), mock(ProgramCategoryService.class), mock(ProgramEs.class),
                 serviceLockTool, localCacheProgram, localCacheProgramGroup,

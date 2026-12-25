@@ -9,7 +9,7 @@
 #   基础设施  mysql / redis / kafka / nacos
 #   可观测性  elasticsearch / prometheus / alertmanager / grafana / jaeger /
 #            loki / promtail（默认关闭，启动时加 --profile ops）
-#   应用服务  gateway / user / base-data / program / order / pay
+#   应用服务  gateway / user / program / order / pay
 #
 # 可观测性约定：
 #   * 应用镜像内检测到 docker/otel/opentelemetry-javaagent.jar（volume 挂载到 /otel）即自动挂载
@@ -62,8 +62,8 @@ x-app-env: &app-env
   # 票面 HMAC 密钥：order-service 在 pro profile 下拒绝默认值/短密钥；
   # 这里给本地开发一个 >=32 位的默认值，生产必须覆盖。
   TICKETFLOW_TICKET_HMAC_SECRET: "${TICKETFLOW_TICKET_HMAC_SECRET:-ticketflow-dev-ticket-hmac-secret-2026}"
-  # 内部接口令牌：保护 base-data 的 /channel/data/getSecretByCode(+add/approve)，
-  # 网关 / user-service / base-data 必须一致；未配置时 base-data 拒绝所有内部调用
+  # 内部接口令牌：保护 user-service 的 /channel/data/getSecretByCode 等内部接口，
+  # 网关与各下游服务必须一致；未配置时下游 InternalTokenFilter 拒绝所有内部调用
   INTERNAL_TOKEN: "${INTERNAL_TOKEN:-ticketflow-dev-internal-token}"
   # 登录/注册是否强制图形验证码，只有 user-service 读。默认 1（永远验证），
   # 联调与压测时置 0 由 QPS 阈值决定是否弹码，无需改文件。
@@ -455,42 +455,6 @@ services:
       retries: 10
       start_period: 40s
 
-  base-data:
-    image: ticketflow/base-data:0.0.1-SNAPSHOT
-    <<: *app-deploy
-    build:
-      context: ..
-      dockerfile: docker/app/Dockerfile
-      args:
-        SVC: base-data
-        PORT: "6083"
-    # 不发布端口：私钥类接口只能经网关/内部 Feign 携带 internalToken 调用
-    environment:
-      <<: *app-env
-      OTEL_SERVICE_NAME: base-data
-      JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
-    # CPU 配额：登录/节目详情会查地区数据，给半核避免成为 setup 瓶颈。
-    deploy:
-      resources:
-        limits:
-          cpus: "0.5"
-          memory: 1280m
-        reservations:
-          memory: 384m
-    volumes:
-      - ../logs/container:/app/logs
-      - ./otel:/otel:ro
-    depends_on:
-      mysql: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      nacos: { condition: service_healthy }
-    healthcheck:
-      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6083/actuator/health >/dev/null 2>&1 || exit 1" ]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 40s
-
   program:
     image: ticketflow/program:0.0.1-SNAPSHOT
     <<: *app-deploy
@@ -515,7 +479,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "4.0"
+          cpus: "4.5"
           memory: 1536m
         reservations:
           memory: 384m

@@ -23,7 +23,6 @@ scrape_configs:
     static_configs:
       - targets:
         - 'gateway:6085'
-        - 'base-data:6083'
         - 'order:8081'
         - 'program:6086'
         - 'user:6082'

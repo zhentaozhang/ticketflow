@@ -7,8 +7,6 @@ import com.ticketflow.toolkit.UidGenerator;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.ticketflow.client.BaseDataClient;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.dto.GetChannelDataByCodeDto;
 import com.ticketflow.dto.UserAuthenticationDto;
@@ -88,7 +86,7 @@ public class UserService {
     private final TicketUserMapper ticketUserMapper;
     private final BloomFilterHandler bloomFilterHandler;
     private final CompositeContainer compositeContainer;
-    private final BaseDataClient baseDataClient;
+    private final ChannelDataService channelDataService;
     private final LoginErrorCountOperate loginErrorCountOperate;
     /**
      * 验证码校验器（与注册共用同一套规则）。
@@ -283,13 +281,7 @@ public class UserService {
     private GetChannelDataVo getChannelDataByClient(String code) {
         GetChannelDataByCodeDto getChannelDataByCodeDto = new GetChannelDataByCodeDto();
         getChannelDataByCodeDto.setCode(code);
-        // 生成 JWT 需要渠道 tokenSecret，该密钥不再由公开接口下发，
-        // 改走内部接口 /channel/data/getSecretByCode（内部令牌保护）。
-        ApiResponse<GetChannelDataVo> getChannelDataApiResponse = baseDataClient.getSecretByCode(getChannelDataByCodeDto);
-        if (Objects.equals(getChannelDataApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
-            return getChannelDataApiResponse.getData();
-        }
-        throw new TicketFlowFrameException(BaseCode.CHANNEL_DATA_NOT_EXIST);
+        return channelDataService.getSecretByCode(getChannelDataByCodeDto);
     }
 
     /**
@@ -350,8 +342,8 @@ public class UserService {
             return channelDataVo;
         }
         channelDataVo = getChannelDataByClient(code);
-        // 回填：网关侧同类方法一直有回填，这里没有的话每次登录/登出都要多打一次 base-data。
-        // TTL 取短（5 分钟）：渠道密钥轮换后能较快生效，同时挡住登录高峰的同步 Feign。
+        // 回填：网关侧同类方法一直有回填，这里没有的话每次登录/登出都要多查一次 DB。
+        // TTL 取短（5 分钟）：渠道密钥轮换后能较快生效。
         if (Objects.nonNull(channelDataVo)) {
             try {
                 redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code),

@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.base.BusinessThreadPool;
-import com.ticketflow.client.BaseDataClient;
 import com.ticketflow.client.OrderClient;
 import com.ticketflow.client.UserClient;
 import com.ticketflow.common.ApiResponse;
@@ -112,7 +111,7 @@ public class ProgramService {
     private final ProgramShowTimeMapper programShowTimeMapper;
     private final ProgramCategoryMapper programCategoryMapper;
     private final TicketCategoryMapper ticketCategoryMapper;
-    private final BaseDataClient baseDataClient;
+    private final AreaService areaService;
     private final UserClient userClient;
     private final OrderClient orderClient;
     private final RedisCache redisCache;
@@ -357,18 +356,14 @@ public class ProgramService {
         List<Long> programIdList = iPage.getRecords().stream().map(Program::getId).collect(Collectors.toList());
         Map<Long, TicketCategoryAggregate> ticketCategoryMap = selectTicketCategoryMap(programIdList);
 
-        // 4. RPC 查询地区名称
+        // 4. 本地查询地区名称（d_area 已内聚到本服务的 ds_0 单表）
         Map<Long, String> tempAreaMap = new HashMap<>(64);
         AreaSelectDto areaSelectDto = new AreaSelectDto();
         areaSelectDto.setIdList(iPage.getRecords().stream().map(Program::getAreaId).distinct().collect(Collectors.toList()));
-        ApiResponse<List<AreaVo>> areaResponse = baseDataClient.selectByIdList(areaSelectDto);
-        if (Objects.equals(areaResponse.getCode(), ApiResponse.ok().getCode())) {
-            if (CollectionUtil.isNotEmpty(areaResponse.getData())) {
-                tempAreaMap = areaResponse.getData().stream()
-                        .collect(Collectors.toMap(AreaVo::getId, AreaVo::getName, (v1, v2) -> v2));
-            }
-        } else {
-            log.error("base-data selectByIdList rpc error areaResponse:{}", JSON.toJSONString(areaResponse));
+        List<AreaVo> areaList = areaService.selectByIdList(areaSelectDto);
+        if (CollectionUtil.isNotEmpty(areaList)) {
+            tempAreaMap = areaList.stream()
+                    .collect(Collectors.toMap(AreaVo::getId, AreaVo::getName, (v1, v2) -> v2));
         }
         Map<Long, String> areaMap = tempAreaMap;
 
@@ -663,7 +658,7 @@ public class ProgramService {
     /**
      * 创建节目详情 VO。
      * 先查 DB（programMapper.selectById 是 MyBatis Plus 内置的根据主键查询），
-     * 再通过 RPC 调用 baseDataClient 查地区名称，拼成最终返回对象。
+     * 再从本地 AreaService 取地区名称拼成最终返回对象（无跨服务 RPC）。
      */
     private ProgramVo createProgramVo(Long programId) {
         ProgramVo programVo = new ProgramVo();
@@ -674,13 +669,9 @@ public class ProgramService {
         BeanUtil.copyProperties(program, programVo);
         AreaGetDto areaGetDto = new AreaGetDto();
         areaGetDto.setId(program.getAreaId());
-        ApiResponse<AreaVo> areaResponse = baseDataClient.getById(areaGetDto);
-        if (Objects.equals(areaResponse.getCode(), ApiResponse.ok().getCode())) {
-            if (Objects.nonNull(areaResponse.getData())) {
-                programVo.setAreaName(areaResponse.getData().getName());
-            }
-        } else {
-            log.error("base-data rpc getById error areaResponse:{}", JSON.toJSONString(areaResponse));
+        AreaVo areaVo = areaService.getById(areaGetDto);
+        if (Objects.nonNull(areaVo) && Objects.nonNull(areaVo.getName())) {
+            programVo.setAreaName(areaVo.getName());
         }
         return programVo;
     }

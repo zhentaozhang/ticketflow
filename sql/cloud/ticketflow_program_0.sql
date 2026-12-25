@@ -456,3 +456,24 @@ CREATE TABLE `d_order_lock_record_1` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_lock_record_order_number` (`order_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单锁座幂等记录';
+--
+-- Table structure for table `d_area`（内聚自 base-data-service，单表固定落 ds_0）
+--
+
+DROP TABLE IF EXISTS `d_area`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `d_area` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '区域id',
+  `parent_id` bigint(20) NOT NULL DEFAULT '0' COMMENT '父区域id',
+  `name` varchar(120) NOT NULL COMMENT '区域名字',
+  `type` int(11) NOT NULL DEFAULT '2' COMMENT '1:省 2:区 3:县',
+  `municipality` tinyint(1) NOT NULL DEFAULT '0' COMMENT '1:是 0:否',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `edit_time` datetime DEFAULT NULL COMMENT '编辑时间',
+  `status` tinyint(1) DEFAULT '1' COMMENT '1:正常 0:删除',
+  PRIMARY KEY (`id`),
+  KEY `parent_id` (`parent_id`),
+  KEY `ctype` (`type`)
+) ENGINE=InnoDB AUTO_INCREMENT=3409 DEFAULT CHARSET=utf8mb4 COMMENT='地区表';
+/*!40101 SET character_set_client = @saved_cs_client */;

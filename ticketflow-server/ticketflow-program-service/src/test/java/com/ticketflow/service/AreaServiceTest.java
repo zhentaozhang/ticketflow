@@ -5,7 +5,6 @@ import com.ticketflow.dto.AreaGetDto;
 import com.ticketflow.dto.AreaSelectDto;
 import com.ticketflow.entity.Area;
 import com.ticketflow.mapper.AreaMapper;
-import com.ticketflow.redis.RedisCache;
 import com.ticketflow.vo.AreaVo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,11 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,9 +32,6 @@ class AreaServiceTest {
 
     @Mock
     private AreaMapper areaMapper;
-
-    @Mock
-    private RedisCache redisCache;
 
     private AreaService areaService;
 
@@ -55,57 +49,25 @@ class AreaServiceTest {
 
     @BeforeEach
     void setUp() {
-        areaService = new AreaService(areaMapper, redisCache);
+        areaService = new AreaService(areaMapper);
     }
 
     @Test
-    void selectCityDataShouldReturnCachedDataWhenPresent() {
-        AreaVo cached = new AreaVo();
-        cached.setName("北京");
-        when(redisCache.getValueIsList(any(), eq(AreaVo.class), any(), anyLong(), any()))
-                .thenReturn(List.of(cached));
-
-        List<AreaVo> result = areaService.selectCityData();
-
-        assertEquals(1, result.size());
-        assertEquals("北京", result.get(0).getName());
-        verifyNoInteractions(areaMapper);
-    }
-
-    @Test
-    void selectCityDataShouldQueryDbAndBackfillCacheWhenMiss() {
+    void selectCityDataShouldCacheWithinLocalCaffeine() {
         Area area = new Area();
         area.setName("北京");
         when(areaMapper.selectList(any())).thenReturn(List.of(area));
-        when(redisCache.getValueIsList(any(), eq(AreaVo.class), any(), anyLong(), any()))
-                .thenAnswer(invocation -> {
-                    java.util.function.Supplier<List<AreaVo>> supplier = invocation.getArgument(2);
-                    return supplier.get();
-                });
 
-        List<AreaVo> result = areaService.selectCityData();
+        List<AreaVo> first = areaService.selectCityData();
+        List<AreaVo> second = areaService.selectCityData();
 
-        assertEquals(1, result.size());
-        assertEquals("北京", result.get(0).getName());
-        verify(areaMapper).selectList(any());
+        assertEquals("北京", first.get(0).getName());
+        assertEquals("北京", second.get(0).getName());
+        verify(areaMapper, times(1)).selectList(any());
     }
 
     @Test
-    void selectCityDataShouldNotBackfillWhenDbEmpty() {
-        when(areaMapper.selectList(any())).thenReturn(List.of());
-        when(redisCache.getValueIsList(any(), eq(AreaVo.class), any(), anyLong(), any()))
-                .thenAnswer(invocation -> {
-                    java.util.function.Supplier<List<AreaVo>> supplier = invocation.getArgument(2);
-                    return supplier.get();
-                });
-
-        List<AreaVo> result = areaService.selectCityData();
-
-        assertEquals(0, result.size());
-    }
-
-    @Test
-    void selectByIdListShouldConvertAreas() {
+    void selectByIdListShouldConvertAreasAndCacheById() {
         Area area = new Area();
         area.setId(1L);
         area.setName("北京");
@@ -113,10 +75,13 @@ class AreaServiceTest {
         AreaSelectDto dto = new AreaSelectDto();
         dto.setIdList(List.of(1L));
 
-        List<AreaVo> result = areaService.selectByIdList(dto);
+        List<AreaVo> first = areaService.selectByIdList(dto);
+        List<AreaVo> second = areaService.selectByIdList(dto);
 
-        assertEquals(1, result.size());
-        assertEquals("北京", result.get(0).getName());
+        assertEquals(1, first.size());
+        assertEquals("北京", first.get(0).getName());
+        assertEquals("北京", second.get(0).getName());
+        verify(areaMapper, times(1)).selectList(any());
     }
 
     @Test
@@ -160,13 +125,6 @@ class AreaServiceTest {
         Area area = new Area();
         area.setName("北京");
         when(areaMapper.selectList(any())).thenReturn(List.of(area));
-        // 热点列表走缓存（底层按 name 查会全表扫，缓存把它降为每实例每天一次），
-        // 这里让 mock 直接执行 loader，验证的是"查什么、映射成什么"，不是缓存实现
-        when(redisCache.getValueIsList(any(), eq(AreaVo.class), any(), anyLong(), any()))
-                .thenAnswer(invocation -> {
-                    java.util.function.Supplier<List<AreaVo>> supplier = invocation.getArgument(2);
-                    return supplier.get();
-                });
 
         List<AreaVo> result = areaService.hot();
 

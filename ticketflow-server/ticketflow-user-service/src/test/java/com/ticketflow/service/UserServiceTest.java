@@ -2,8 +2,6 @@ package com.ticketflow.service;
 
 import com.alibaba.fastjson.JSONObject;
 import com.ticketflow.toolkit.UidGenerator;
-import com.ticketflow.client.BaseDataClient;
-import com.ticketflow.common.ApiResponse;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.dto.UserAuthenticationDto;
 import com.ticketflow.dto.UserLoginDto;
@@ -88,7 +86,7 @@ class UserServiceTest {
     private CompositeContainer compositeContainer;
 
     @Mock
-    private BaseDataClient baseDataClient;
+    private ChannelDataService channelDataService;
 
     @Mock
     private LoginErrorCountOperate loginErrorCountOperate;
@@ -121,7 +119,7 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userMapper, userMobileMapper, userEmailMapper, uidGenerator, redisCache, userSessionStore, ticketUserMapper, bloomFilterHandler, compositeContainer, baseDataClient, loginErrorCountOperate, captchaVerifier);
+        userService = new UserService(userMapper, userMobileMapper, userEmailMapper, uidGenerator, redisCache, userSessionStore, ticketUserMapper, bloomFilterHandler, compositeContainer, channelDataService, loginErrorCountOperate, captchaVerifier);
         ReflectionTestUtils.setField(userService, "tokenExpireTime", 40L);
     }
 
@@ -335,7 +333,7 @@ class UserServiceTest {
         GetChannelDataVo result = userService.getChannelDataByCode("2");
 
         assertEquals(channel, result);
-        verifyNoInteractions(baseDataClient);
+        verifyNoInteractions(channelDataService);
     }
 
     @Test
@@ -345,7 +343,7 @@ class UserServiceTest {
         GetChannelDataVo result = userService.getChannelDataByCode("2");
 
         assertEquals("2", result.getCode());
-        verify(baseDataClient).getSecretByCode(any());
+        verify(channelDataService).getSecretByCode(any());
     }
 
     @Test
@@ -538,6 +536,6 @@ class UserServiceTest {
         GetChannelDataVo channel = new GetChannelDataVo();
         channel.setCode("2");
         channel.setTokenSecret(SECRET);
-        when(baseDataClient.getSecretByCode(any())).thenReturn(ApiResponse.ok(channel));
+        when(channelDataService.getSecretByCode(any())).thenReturn(channel);
     }
 }

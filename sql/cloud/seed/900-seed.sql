@@ -12,7 +12,7 @@ SET NAMES utf8mb4;
 -- ---------------------------------------------------------------------------
 -- 最小地区字典（供演示节目 area_id=2「北京」及前端城市选择使用）
 -- ---------------------------------------------------------------------------
-USE ticketflow_base_data;
+USE ticketflow_program_0;
 
 INSERT IGNORE INTO `d_area` (`id`, `parent_id`, `name`, `type`, `municipality`, `create_time`, `edit_time`, `status`) VALUES
 (1, 0, '全国', 1, 0, '2024-01-07 22:15:00', '2024-01-07 22:15:00', 1),

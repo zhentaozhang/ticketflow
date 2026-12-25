@@ -8,7 +8,7 @@
 # 这是为了防止「单元测试/静态检查全绿，但登录字段没透传、整站不可用」。
 #
 # 前置：
-#   1) docker compose 已启动 gateway/user/base-data/program/order（支付链路可选）
+#   1) docker compose 已启动 gateway/user/program/order（支付链路可选）
 #   2) ALWAYS_VERIFY_CAPTCHA=0（脚本无法自动完成滑块）
 #   3) 数据库已执行 sql/cloud 初始化；seed 节目 id=4 带 2 个演示座位
 #

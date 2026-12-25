@@ -1,31 +1,27 @@
 package com.ticketflow.service;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.dto.GetChannelDataByCodeDto;
 import com.ticketflow.entity.ChannelTableData;
 import com.ticketflow.enums.BaseCode;
-import com.ticketflow.service.enums.Status;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.mapper.ChannelDataMapper;
+import com.ticketflow.service.enums.Status;
 import com.ticketflow.vo.GetChannelDataVo;
-import cn.hutool.core.bean.BeanUtil;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 渠道数据服务——管理客户端渠道（App/Web/小程序等）的注册与查询。
  * <p>
- * 密钥治理约定（修复 P0-5）：
  * 只保留内部查询 {@link #getSecretByCode}，返回含私钥的 {@link GetChannelDataVo}；
- * 该接口只允许服务间调用，由 InternalTokenFilter 与服务端内部令牌保护。
- * status 同时是 MyBatis-Plus 的逻辑删除标记（0=删除/禁用，1=正常），因此未启用的渠道
- * 对所有查询链路天然不可见——即使有人在库里插了脏数据，也拿不到一个可用的信任锚。
+ * 接口由 InternalTokenFilter 与服务端内部令牌保护。
  */
 @Service
 @RequiredArgsConstructor
@@ -37,16 +33,10 @@ public class ChannelDataService {
     /** 本地缓存有效期（毫秒）：比网关侧 60 分钟短得多，密钥轮换能较快生效。 */
     private static final long LOCAL_CACHE_TTL_MILLIS = 5 * 60 * 1000L;
 
-    /**
-     * 渠道配置的本地缓存（带时间戳的极简实现，不引入新依赖）。
-     * <p>
-     * 渠道数据是"读极多、写极少"的配置：网关缓存 60 分钟后到期的那一瞬间，
-     * 所有副本会同时回源，直接压到 d_channel_data。这里加一层 5 分钟的本地缓存把峰值摊平。
-     * 失效入口见 {@link #evict(String)}。
-     */
     private final Map<String, CachedChannel> localCache = new ConcurrentHashMap<>(LOCAL_CACHE_SIZE);
 
     private final ChannelDataMapper channelDataMapper;
+
     /**
      * 内部查询：返回含 RSA/AES 私钥与 tokenSecret 的完整渠道配置。
      * 只允许服务端进程调用（内部令牌保护）。
@@ -76,15 +66,6 @@ public class ChannelDataService {
             }
         }
         return getChannelDataVo;
-    }
-
-    /**
-     * 失效指定渠道的本地缓存（密钥轮换/渠道停用时由运维入口调用）。
-     */
-    public void evict(String code) {
-        if (code != null) {
-            localCache.remove(code);
-        }
     }
 
     /** 带写入时间戳的缓存条目。 */

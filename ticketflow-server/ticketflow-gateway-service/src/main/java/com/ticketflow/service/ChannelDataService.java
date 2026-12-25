@@ -1,19 +1,24 @@
 package com.ticketflow.service;
 
-import com.ticketflow.client.BaseDataClient;
+import cn.hutool.core.bean.BeanUtil;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.ticketflow.client.UserClient;
 import com.ticketflow.common.ApiResponse;
+import com.ticketflow.concurrency.SingleFlight;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.dto.GetChannelDataByCodeDto;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.concurrency.SingleFlight;
 import com.ticketflow.util.StringUtil;
 import com.ticketflow.vo.GetChannelDataVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Lazy;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -22,125 +27,157 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 渠道数据获取服务。
  * <p>
- * 作用：
- * Gateway 请求进入时，根据 code 获取对应渠道配置。
- * <p>
- * 数据来源：
- * Redis缓存 -> base-data远程服务 -> Redis缓存。
- * <p>
- * 主要提供：
- * 1. Token签名密钥 tokenSecret
- * <p>
- * Gateway基于Netty Reactor模型，而Feign属于阻塞调用，
- * 所以远程调用放入独立线程池执行，并设置超时保护。
+ * 三级读取：L1 Caffeine → Redis → user-service。L1 命中时零 Redis / 零 Feign；
+ * Redis 过期且下游超时时，返回 L1 最近一次有效值兜底，避免渠道配置失效瞬间把网关拖进串行阻塞。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChannelDataService {
 
-    // Feign客户端，用于调用base-data服务获取渠道信息
-    // @Lazy避免Feign Bean初始化过程中的循环依赖问题
-    @Lazy
-    private final BaseDataClient baseDataClient;
-    // Redis操作封装，用于缓存渠道配置
+    private static final String DEFAULT_CHANNEL_CODE = "0001";
+    private static final long REDIS_TTL_MINUTES = 60L;
+    private static final long LOCAL_CACHE_MAX_SIZE = 64L;
+    private static final long LOCAL_CACHE_RETAIN_HOURS = 24L;
+
+    private final UserClient userClient;
     private final RedisCache redisCache;
-    // Gateway专用线程池，执行阻塞式Feign调用
     private final ThreadPoolExecutor threadPoolExecutor;
     private final SingleFlight singleFlight = new SingleFlight();
 
+    /** L1 新鲜期；超过后回 Redis 校验，但条目仍保留用于陈旧兜底。 */
+    @Value("${ticketflow.gateway.channel-l1-fresh-minutes:60}")
+    private long l1FreshMinutes = 60L;
+
+    /** 等待下游 user-service 的绝对上限（毫秒）。 */
+    @Value("${ticketflow.gateway.channel-load-timeout-ms:10000}")
+    private long loadTimeoutMillis = 10_000L;
+
+    private final Cache<String, CachedChannel> localCache = Caffeine.newBuilder()
+            .maximumSize(LOCAL_CACHE_MAX_SIZE)
+            .expireAfterWrite(LOCAL_CACHE_RETAIN_HOURS, TimeUnit.HOURS)
+            .build();
+
     /**
-     * 根据渠道code获取渠道数据。
-     * <p>
-     * 使用Cache Aside缓存模式：
-     * 1. 查询Redis
-     * 2. Redis不存在调用base-data
-     * 3. 查询成功写入Redis
+     * 根据渠道 code 获取渠道数据，空 code 回退默认渠道 0001。
      */
     public GetChannelDataVo getChannelDataByCode(String code) {
-        String effectiveCode = StringUtil.isEmpty(code) ? "0001" : code;
+        String effectiveCode = StringUtil.isEmpty(code) ? DEFAULT_CHANNEL_CODE : code;
 
-        // 优先查询Redis缓存，减少远程调用
-        GetChannelDataVo channelDataVo = getChannelDataByRedis(effectiveCode);
-        if (Objects.nonNull(channelDataVo)) {
-            return channelDataVo;
+        CachedChannel cached = localCache.getIfPresent(effectiveCode);
+        if (Objects.nonNull(cached) && !cached.stale(l1FreshMinutes)) {
+            return copy(cached.value());
         }
-        // 缓存不存在，使用 SingleFlight 合并并发回源，避免缓存失效瞬间向 base-data 发起风暴请求
-        return singleFlight.execute("CHANNEL_DATA:" + effectiveCode, () -> {
-            GetChannelDataVo cached = getChannelDataByRedis(effectiveCode);
+
+        GetChannelDataVo redisValue = getChannelDataByRedis(effectiveCode);
+        if (Objects.nonNull(redisValue)) {
+            putLocalCache(effectiveCode, redisValue);
+            return copy(redisValue);
+        }
+
+        try {
+            // SingleFlight 合并并发回源，避免 Redis 失效瞬间向 user-service 发起风暴请求
+            return singleFlight.execute("CHANNEL_DATA:" + effectiveCode, () -> {
+                CachedChannel fresh = localCache.getIfPresent(effectiveCode);
+                if (Objects.nonNull(fresh) && !fresh.stale(l1FreshMinutes)) {
+                    return copy(fresh.value());
+                }
+                GetChannelDataVo rechecked = getChannelDataByRedis(effectiveCode);
+                if (Objects.nonNull(rechecked)) {
+                    putLocalCache(effectiveCode, rechecked);
+                    return copy(rechecked);
+                }
+                GetChannelDataVo loaded = getChannelDataByClient(effectiveCode);
+                setChannelDataRedis(effectiveCode, loaded);
+                putLocalCache(effectiveCode, loaded);
+                return copy(loaded);
+            });
+        } catch (RuntimeException e) {
             if (Objects.nonNull(cached)) {
-                return cached;
+                log.warn("加载渠道配置失败，返回 L1 陈旧值兜底 code : {}", effectiveCode, e);
+                return copy(cached.value());
             }
-            GetChannelDataVo loaded = getChannelDataByClient(effectiveCode);
-            setChannelDataRedis(effectiveCode, loaded);
-            return loaded;
-        });
+            throw e;
+        }
     }
 
     /**
-     * 从Redis查询渠道配置。
+     * 启动完成后预热默认渠道 0001，避免首批请求触发同步回源。
+     * 预热失败不阻塞启动，由后续请求或重试继续加载。
      */
+    @EventListener(ApplicationReadyEvent.class)
+    public void warmUpDefaultChannel() {
+        try {
+            getChannelDataByCode(DEFAULT_CHANNEL_CODE);
+        } catch (Exception e) {
+            log.warn("预热默认渠道 {} 失败", DEFAULT_CHANNEL_CODE, e);
+        }
+    }
+
     private GetChannelDataVo getChannelDataByRedis(String code) {
         return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code), GetChannelDataVo.class);
     }
 
-    /**
-     * 将渠道配置写入Redis。
-     * <p>
-     * 渠道数据变化较少，因此设置较长过期时间。
-     */
     private void setChannelDataRedis(String code, GetChannelDataVo getChannelDataVo) {
         redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code), getChannelDataVo,
-                60, TimeUnit.MINUTES);
+                REDIS_TTL_MINUTES, TimeUnit.MINUTES);
+    }
+
+    private void putLocalCache(String code, GetChannelDataVo value) {
+        GetChannelDataVo snapshot = copy(value);
+        localCache.put(code, new CachedChannel(snapshot, System.currentTimeMillis()));
+    }
+
+    private GetChannelDataVo copy(GetChannelDataVo source) {
+        GetChannelDataVo target = new GetChannelDataVo();
+        BeanUtil.copyProperties(source, target);
+        return target;
     }
 
     /**
-     * 调用base-data服务查询渠道数据。
-     * <p>
-     * Feign是同步阻塞调用，
-     * Gateway不能直接占用Netty EventLoop线程执行，
-     * 所以提交到独立线程池。
+     * 调用 user-service 查询渠道私密配置。
+     * Feign 是同步阻塞调用，提交到独立线程池并设置超时，避免占用 Netty EventLoop。
      */
     private GetChannelDataVo getChannelDataByClient(String code) {
-        GetChannelDataByCodeDto getChannelDataByCodeDto = new GetChannelDataByCodeDto();
-        getChannelDataByCodeDto.setCode(code);
+        GetChannelDataByCodeDto dto = new GetChannelDataByCodeDto();
+        dto.setCode(code);
 
-        // 在线程池执行Feign调用，避免阻塞Gateway线程
-        // 渠道配置含 dataSecretKey/signSecretKey 等私钥，公开接口已不再下发，
-        // 这里必须走内部接口（内部令牌由 FeignRequestInterceptor 统一附加）。
-        Future<ApiResponse<GetChannelDataVo>> future =
-                threadPoolExecutor.submit(() -> baseDataClient.getSecretByCode(getChannelDataByCodeDto));
+        AtomicReference<ApiResponse<GetChannelDataVo>> responseRef = new AtomicReference<>();
+        Future<?> future = threadPoolExecutor.submit(() -> responseRef.set(userClient.getSecretByCode(dto)));
 
         try {
-            // 最大等待10秒，防止下游服务异常导致Gateway长期阻塞
-            ApiResponse<GetChannelDataVo> getChannelDataApiResponse = future.get(10, TimeUnit.SECONDS);
-
-            // 判断远程调用是否成功
-            if (Objects.equals(getChannelDataApiResponse.getCode(), BaseCode.SUCCESS.getCode())) {
-                return getChannelDataApiResponse.getData();
+            future.get(loadTimeoutMillis, TimeUnit.MILLISECONDS);
+            ApiResponse<GetChannelDataVo> response = responseRef.get();
+            if (Objects.nonNull(response)
+                    && Objects.equals(response.getCode(), BaseCode.SUCCESS.getCode())
+                    && Objects.nonNull(response.getData())) {
+                return response.getData();
             }
         } catch (InterruptedException e) {
-            // 当前线程被中断：恢复中断标记并取消后台任务
             Thread.currentThread().interrupt();
             future.cancel(true);
-            log.error("baseDataClient getSecretByCode Interrupted", e);
+            log.error("userClient getSecretByCode Interrupted", e);
             throw new TicketFlowFrameException(BaseCode.THREAD_INTERRUPTED);
         } catch (ExecutionException e) {
-            // Feign执行异常，例如网络错误、序列化失败
-            log.error("baseDataClient getSecretByCode execution exception", e);
+            log.error("userClient getSecretByCode execution exception", e);
             throw new TicketFlowFrameException(BaseCode.SYSTEM_ERROR);
         } catch (TimeoutException e) {
-            // 超时未返回，取消后台任务，避免慢服务拖垮Gateway
             future.cancel(true);
-            log.error("baseDataClient getSecretByCode timeout exception", e);
+            log.error("userClient getSecretByCode timeout exception", e);
             throw new TicketFlowFrameException(BaseCode.EXECUTE_TIME_OUT);
         }
-
-        // 查询不到渠道数据
         throw new TicketFlowFrameException(BaseCode.CHANNEL_DATA_NOT_EXIST);
+    }
+
+    private record CachedChannel(GetChannelDataVo value, long writtenAtMillis) {
+
+        boolean stale(long freshMinutes) {
+            return System.currentTimeMillis() - writtenAtMillis > TimeUnit.MINUTES.toMillis(freshMinutes);
+        }
     }
 }

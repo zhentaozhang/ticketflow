@@ -90,9 +90,9 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
     private final RateLimiter rateLimiter;
 
     /**
-     * {@code channelDataService} 必须懒注入：它依赖 Feign 的 {@code BaseDataClient}，
+     * {@code channelDataService} 必须懒注入：它依赖 Feign 的 {@code UserClient}，
      * 而 Feign 客户端的构建又会要求网关的 {@code filteringWebHandler}，后者要收集全部
-     * WebFilter —— 形成 RequestValidationFilter → ChannelDataService → BaseDataClient →
+     * WebFilter —— 形成 RequestValidationFilter → ChannelDataService → UserClient →
      * filteringWebHandler → RequestValidationFilter 的构造器循环。
      * 注入代理而不是真实对象即可把这条边推迟到首次调用，既不断开业务依赖，也不放宽全局循环引用开关。
      */

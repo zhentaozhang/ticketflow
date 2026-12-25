@@ -1,8 +1,10 @@
 package com.ticketflow.client;
 
 import com.ticketflow.common.ApiResponse;
+import com.ticketflow.dto.GetChannelDataByCodeDto;
 import com.ticketflow.dto.TicketUserListDto;
 import com.ticketflow.dto.UserGetAndTicketUserListDto;
+import com.ticketflow.vo.GetChannelDataVo;
 import com.ticketflow.vo.TicketUserVo;
 import com.ticketflow.vo.UserGetAndTicketUserListVo;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -34,5 +36,11 @@ public interface UserClient {
      */
     @PostMapping(value = "/user/get/user/ticket/list")
     ApiResponse<UserGetAndTicketUserListVo> getUserAndTicketUserList(UserGetAndTicketUserListDto dto);
+
+    /**
+     * 根据code查询渠道私密配置（含 RSA/AES 私钥、tokenSecret），仅内部令牌保护的服务间调用。
+     */
+    @PostMapping(value = "/channel/data/getSecretByCode")
+    ApiResponse<GetChannelDataVo> getSecretByCode(GetChannelDataByCodeDto dto);
 
 }

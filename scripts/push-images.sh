@@ -19,7 +19,7 @@ GIT_SHA="${GIT_SHA:-$(git rev-parse --short HEAD)}"
 # 本地镜像 tag 与 docker/build.sh 共用同一来源：pom 的 revision。
 IMAGE_TAG="${IMAGE_TAG:-$(sed -n 's:.*<revision>\(.*\)</revision>.*:\1:p' pom.xml | head -1)}"
 IMAGE_TAG="${IMAGE_TAG:-0.0.1-SNAPSHOT}"
-DEFAULT_SVC="gateway user base-data program order pay"
+DEFAULT_SVC="gateway user program order pay"
 SERVICES="${SERVICES:-$DEFAULT_SVC}"
 read -ra SVC_LIST <<< "$SERVICES"
 

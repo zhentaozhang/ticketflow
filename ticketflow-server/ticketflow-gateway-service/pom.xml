@@ -78,6 +78,10 @@
             <artifactId>ticketflow-common</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.ticketflow</groupId>
             <artifactId>ticketflow-thread-pool-framework</artifactId>
         </dependency>
