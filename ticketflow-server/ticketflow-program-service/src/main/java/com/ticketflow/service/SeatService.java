@@ -1,20 +1,17 @@
 package com.ticketflow.service;
 
-import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollectionUtil;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticketflow.cache.LocalCacheSeatTopology;
 import com.ticketflow.core.RedisKeyManage;
 import com.ticketflow.dto.SeatListDto;
 import com.ticketflow.entity.ProgramShowTime;
-import com.ticketflow.entity.Seat;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.BusinessStatus;
 import com.ticketflow.enums.SellStatus;
 import com.ticketflow.exception.TicketFlowFrameException;
-import com.ticketflow.mapper.SeatMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.seat.SeatLayoutTopology;
 import com.ticketflow.service.enums.SeatType;
 import com.ticketflow.util.CacheTtlUtil;
 import com.ticketflow.vo.ProgramVo;
@@ -25,8 +22,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +34,7 @@ import java.util.stream.Collectors;
 /**
  * 座位管理与选座查询。
  * <p>
- * 座位元数据（价格/排号/列号/类型）直接从 DB 读取；座位售卖状态以 Bitset 位图
+ * 座位元数据复用进程内静态拓扑（{@link LocalCacheSeatTopology}），座位售卖状态以 Bitset 位图
  * （avail_bm / sold_bm）为权威。
  */
 @Slf4j
@@ -46,46 +43,84 @@ import java.util.stream.Collectors;
 public class SeatService {
 
     private final RedisCache redisCache;
-    private final SeatMapper seatMapper;
+    private final LocalCacheSeatTopology localCacheSeatTopology;
     private final ProgramShowTimeService programShowTimeService;
     private final TicketCategoryService ticketCategoryService;
 
     /**
-     * 查询某票档全部座位：DB 元数据 + 位图权威状态，按排/列排序返回。
+     * 查询某票档全部座位：拓扑元数据 + 位图权威状态，按排/列排序返回。
      */
     public List<SeatVo> listSeat(Long programId, Long ticketCategoryId, Long expireTime, TimeUnit timeUnit) {
-        LambdaQueryWrapper<Seat> wrapper = Wrappers.lambdaQuery(Seat.class)
-                .eq(Seat::getProgramId, programId)
-                .eq(Seat::getTicketCategoryId, ticketCategoryId);
-        List<Seat> seats = seatMapper.selectList(wrapper);
-        if (CollectionUtil.isEmpty(seats)) {
-            return new ArrayList<>();
-        }
-        List<SeatVo> seatVoList = new ArrayList<>(seats.size());
-        for (Seat seat : seats) {
-            SeatVo seatVo = new SeatVo();
-            BeanUtil.copyProperties(seat, seatVo);
-            seatVo.setSeatTypeName(SeatType.getMsg(seat.getSeatType()));
-            seatVoList.add(seatVo);
-        }
-        applyBitmapState(programId, ticketCategoryId, seatVoList);
-        seatVoList.sort(Comparator.comparingInt(SeatVo::getRowCode).thenComparingInt(SeatVo::getColCode));
-        return seatVoList;
+        return buildSeatList(programId, ticketCategoryId, null);
     }
 
     /**
-     * 按排读取座位（选座页可视区域）。
+     * 按排读取座位（选座页可视区域），构造阶段直接按排过滤。
      */
     public List<SeatVo> listSeatByRows(Long programId, Long ticketCategoryId, List<Integer> rowCodes,
                                        Long expireTime, TimeUnit timeUnit) {
-        List<SeatVo> allSeats = listSeat(programId, ticketCategoryId, expireTime, timeUnit);
         if (CollectionUtil.isEmpty(rowCodes)) {
-            return allSeats;
+            return buildSeatList(programId, ticketCategoryId, null);
         }
         Set<Integer> wanted = rowCodes.stream().filter(java.util.Objects::nonNull).collect(Collectors.toSet());
-        return allSeats.stream()
-                .filter(seat -> seat.getRowCode() != null && wanted.contains(seat.getRowCode()))
-                .collect(Collectors.toList());
+        if (wanted.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return buildSeatList(programId, ticketCategoryId, wanted);
+    }
+
+    private List<SeatVo> buildSeatList(Long programId, Long ticketCategoryId, Set<Integer> rowFilter) {
+        SeatLayoutTopology topology;
+        try {
+            topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
+        } catch (Exception e) {
+            log.warn("加载座位拓扑失败 programId : {} categoryId : {}", programId, ticketCategoryId, e);
+            return new ArrayList<>();
+        }
+        if (topology == null || topology.size() == 0) {
+            return new ArrayList<>();
+        }
+        byte[] avail = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId));
+        byte[] sold = null;
+        if (avail != null && avail.length > 0) {
+            sold = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId));
+        }
+        int size = topology.size();
+        List<SeatVo> seatVoList = new ArrayList<>(rowFilter == null ? size : Math.min(size, 64));
+        for (int denseIdx = 0; denseIdx < size; denseIdx++) {
+            int rowCode = topology.getRowCode(denseIdx);
+            if (rowFilter != null && !rowFilter.contains(rowCode)) {
+                continue;
+            }
+            int seatType = topology.getSeatType(denseIdx);
+            SeatVo seatVo = new SeatVo();
+            seatVo.setId(topology.getSeatId(denseIdx));
+            seatVo.setProgramId(programId);
+            seatVo.setTicketCategoryId(ticketCategoryId);
+            seatVo.setRowCode(rowCode);
+            seatVo.setColCode(topology.getColCode(denseIdx));
+            seatVo.setSeatType(seatType);
+            seatVo.setSeatTypeName(SeatType.getMsg(seatType));
+            seatVo.setPrice(BigDecimal.valueOf(topology.getPriceCents(denseIdx)).movePointLeft(2));
+            seatVo.setSellStatus(resolveSellStatus(avail, sold, denseIdx, topology));
+            seatVoList.add(seatVo);
+        }
+        return seatVoList;
+    }
+
+    private Integer resolveSellStatus(byte[] avail, byte[] sold, int denseIdx, SeatLayoutTopology topology) {
+        if (avail == null || avail.length == 0) {
+            return topology.getInitialSellStatus(denseIdx);
+        }
+        if (readBit(avail, denseIdx)) {
+            return SellStatus.NO_SOLD.getCode();
+        }
+        if (sold != null && readBit(sold, denseIdx)) {
+            return SellStatus.SOLD.getCode();
+        }
+        return SellStatus.LOCK.getCode();
     }
 
     /**
@@ -94,51 +129,6 @@ public class SeatService {
     public String getSeatVersion(Long programId) {
         return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION,
                 programId, "all"), String.class);
-    }
-
-    /**
-     * 读路径以位图为权威座位状态：用 avail_bm/sold_bm 覆盖返回座位的 sellStatus。
-     */
-    private void applyBitmapState(Long programId, Long ticketCategoryId, List<SeatVo> seatVoList) {
-        if (CollectionUtil.isEmpty(seatVoList)) {
-            return;
-        }
-        byte[] avail = redisCache.getBytes(RedisKeyBuild.createRedisKey(
-                RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId));
-        if (avail == null || avail.length == 0) {
-            return;
-        }
-        byte[] sold = redisCache.getBytes(RedisKeyBuild.createRedisKey(
-                RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId));
-        List<String> seatIds = seatVoList.stream().map(seat -> String.valueOf(seat.getId())).toList();
-        Map<String, String> denseMap;
-        try {
-            denseMap = redisCache.multiGetForHashWithNulls(RedisKeyBuild.createRedisKey(
-                    RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId), seatIds, String.class);
-        } catch (Exception e) {
-            log.warn("读取座位密集下标失败 programId : {} categoryId : {}", programId, ticketCategoryId, e);
-            return;
-        }
-        for (SeatVo seat : seatVoList) {
-            String denseStr = denseMap.get(String.valueOf(seat.getId()));
-            if (denseStr == null) {
-                continue;
-            }
-            int denseIdx;
-            try {
-                denseIdx = Integer.parseInt(denseStr);
-            } catch (NumberFormatException e) {
-                continue;
-            }
-            boolean isAvail = readBit(avail, denseIdx);
-            if (isAvail) {
-                seat.setSellStatus(SellStatus.NO_SOLD.getCode());
-            } else if (sold != null && readBit(sold, denseIdx)) {
-                seat.setSellStatus(SellStatus.SOLD.getCode());
-            } else {
-                seat.setSellStatus(SellStatus.LOCK.getCode());
-            }
-        }
     }
 
     private boolean readBit(byte[] bitmap, int bitOffset) {
@@ -206,7 +196,6 @@ public class SeatService {
         return seats.stream()
                 .filter(seat -> SellStatus.NO_SOLD.getCode().equals(seat.getSellStatus()))
                 .filter(seat -> seat.getRowCode() != null)
-                .sorted(Comparator.comparingInt(SeatVo::getRowCode).thenComparingInt(SeatVo::getColCode))
                 .collect(Collectors.groupingBy(seat -> String.valueOf(seat.getRowCode()),
                         LinkedHashMap::new, Collectors.toList()));
     }

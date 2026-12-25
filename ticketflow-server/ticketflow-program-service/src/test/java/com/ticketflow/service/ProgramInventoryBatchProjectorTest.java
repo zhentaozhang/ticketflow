@@ -86,8 +86,7 @@ class ProgramInventoryBatchProjectorTest {
     @Test
     void CANCEL先到LOCK后到_墓碑生效且座位余票不被扣() {
         // 第一条取消事件查不到锁座记录；第二条迟到的 LOCK 查到墓碑后幂等跳过
-        when(orderLockRecordMapper.selectOne(any()))
-                .thenReturn(null, lockRecord(100L, OrderLockStatus.RELEASED));
+        when(orderLockRecordMapper.selectList(any())).thenReturn(List.of());
         List<ProgramInventoryProjectionEvent> events = List.of(
                 event(100L, ProgramInventoryProjectionEvent.LOCK_STATUS_RELEASED,
                         ProgramInventoryProjectionEvent.OPERATE_CANCEL, List.of(1L), 60L, 1L),
@@ -105,8 +104,7 @@ class ProgramInventoryBatchProjectorTest {
 
     @Test
     void LOCK重投两次只扣一次余票() {
-        when(orderLockRecordMapper.selectOne(any()))
-                .thenReturn(null, lockRecord(100L, OrderLockStatus.LOCKED));
+        when(orderLockRecordMapper.selectList(any())).thenReturn(List.of());
         when(seatMapper.update(any(), any())).thenReturn(1);
         when(ticketCategoryMapper.applyRemainDelta(10L, 60L, -1L, 1L)).thenReturn(1);
         List<ProgramInventoryProjectionEvent> events = List.of(
@@ -129,7 +127,7 @@ class ProgramInventoryBatchProjectorTest {
             events.add(event(1000L + i, ProgramInventoryProjectionEvent.LOCK_STATUS_LOCKED,
                     ProgramInventoryProjectionEvent.OPERATE_CREATE, List.of(i), 60L, 1L));
         }
-        when(orderLockRecordMapper.selectOne(any())).thenReturn(null);
+        when(orderLockRecordMapper.selectList(any())).thenReturn(List.of());
         when(seatMapper.update(any(), any())).thenReturn(1);
         when(ticketCategoryMapper.applyRemainDelta(10L, 60L, -100L, 100L)).thenReturn(1);
 
@@ -141,8 +139,8 @@ class ProgramInventoryBatchProjectorTest {
 
     @Test
     void 旧单CANCEL迟到时座位已被新单占用_CAS保护新单且不回补余票() {
-        when(orderLockRecordMapper.selectOne(any()))
-                .thenReturn(lockRecord(100L, OrderLockStatus.LOCKED));
+        when(orderLockRecordMapper.selectList(any()))
+                .thenReturn(List.of(lockRecord(100L, OrderLockStatus.LOCKED)));
         // 座位已属于新订单：按旧订单号+owner 查询不到可释放座位
         when(seatMapper.selectList(any())).thenReturn(List.of());
 
@@ -156,8 +154,8 @@ class ProgramInventoryBatchProjectorTest {
 
     @Test
     void LOCK后CANCEL正常释放并回补余票() {
-        when(orderLockRecordMapper.selectOne(any()))
-                .thenReturn(lockRecord(100L, OrderLockStatus.LOCKED));
+        when(orderLockRecordMapper.selectList(any()))
+                .thenReturn(List.of(lockRecord(100L, OrderLockStatus.LOCKED)));
         Seat seat = new Seat();
         seat.setId(1L);
         seat.setProgramId(10L);

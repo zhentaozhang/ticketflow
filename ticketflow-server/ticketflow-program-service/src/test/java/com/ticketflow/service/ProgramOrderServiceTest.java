@@ -109,12 +109,12 @@ class ProgramOrderServiceTest {
     }
 
     /**
-     * mock 座位三区缓存存在性检查的 Redis 调用。
-     * 默认返回 0（缓存未预热），走 listSeat 预热分支。
+     * mock 座位缓存就绪探测的 Redis 调用。
+     * 默认 4 个 key 全部不存在（缓存未预热），走 listSeat 预热分支。
      */
     private static void mockSeatCacheExistsCheck(com.ticketflow.redis.RedisCache redisCache) {
         lenient().when(redisCache.executeScript(any(RedisScript.class), anyList())).thenReturn(0L);
-        // 缓存就绪探测改为一次 pipeline hasKeys：默认 4 个 key 全部不存在（等价旧 hasKey=false），走预热分支
+        // 缓存就绪探测走一次 pipeline hasKeys：默认 4 个 key 全部不存在，走预热分支
         lenient().when(redisCache.hasKeys(anyCollection()))
                 .thenReturn(java.util.List.of(false, false, false, false));
     }
@@ -310,9 +310,8 @@ class ProgramOrderServiceTest {
         }
 
         /**
-         * 缓存整段缺失（40039）不是业务失败：重建一次缓存后重试一次，正常拿到座位。
-         * Lua 会把「余票 hash 整段不在」当票档不存在(40010)、把「座位三区整段不在」当座位不存在(40001)，
-         * 所以整段缺失必须按缓存未就绪处理、重建后重试一次，否则缓存冷启动期间下单 100% 失败。
+         * 缓存整段缺失（CACHE_NOT_READY）不是业务失败：重建一次缓存后重试一次，正常拿到座位。
+         * 整段缺失必须按缓存未就绪处理，否则缓存冷启动期间下单 100% 失败。
          */
         @Test
         void withSeatSelection_WhenCacheSegmentMissing_RebuildsAndRetries() {
@@ -341,12 +340,12 @@ class ProgramOrderServiceTest {
             assertEquals(2, result.getPurchaseSeatList().size());
             verify(programCacheCreateOrderOperate, times(2)).programCacheOperate(anyList(), any());
             // 重建走 ensureTicketCategoryCache：入口兜底一次 + 重建一次，每个票档都要重新探测/加载
-            verify(seatBitsetService, atLeast(2)).getBitmap(PROGRAM_ID, TICKET_CATEGORY_ID);
+            verify(seatBitsetService, atLeast(2)).ensureInitialized(PROGRAM_ID, TICKET_CATEGORY_ID);
             verify(ticketCategoryService, atLeast(2)).getRedisRemainNumber(PROGRAM_ID, TICKET_CATEGORY_ID);
         }
 
         /**
-         * 重建后仍然 40039：只重试一次，按真实错误码把 CACHE_NOT_READY 抛给调用方，不做无限重试。
+         * 重建后仍然 CACHE_NOT_READY：只重试一次，把 CACHE_NOT_READY 抛给调用方，不做无限重试。
          */
         @Test
         void withSeatSelection_WhenCacheStillMissingAfterRebuild_ThrowsCacheNotReady() {
@@ -416,9 +415,8 @@ class ProgramOrderServiceTest {
             JSONArray seatDataArray = JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]));
             JSONObject autoSeatData = seatDataArray.getJSONObject(0);
             assertTrue(autoSeatData.getBooleanValue("autoMode"), "不选座必须走 Lua 位图段扫描自动配座");
-            JSONArray catalogArray = JSON.parseArray(autoSeatData.getString("seatDataList"));
-            List<Long> catalogSeatIds = catalogArray.stream().map(o -> ((JSONObject) o).getLong("id")).toList();
-            assertEquals(List.of(50L, 51L, 52L), catalogSeatIds);
+            assertEquals("50,51,52", autoSeatData.getString("seatIds"));
+            assertNull(autoSeatData.getString("seatDataList"));
             // Lua 的 ARGV[6]/ARGV[7]：座位/余票有效期与流水保留时长，缺了它们新建的 key 就没有 TTL
             long cacheExpireSeconds = Long.parseLong(dataCaptor.getValue()[5]);
             long recordExpireSeconds = Long.parseLong(dataCaptor.getValue()[6]);
@@ -804,7 +802,7 @@ class ProgramOrderServiceTest {
             when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
                     .thenReturn(luaResult);
 
-            // Lua 已成功扣减；构建订单参数时节目缓存缺失（复现 A 基线 40000 路径）
+            // Lua 已成功扣减；构建订单参数时节目缓存缺失
             when(programService.getProgramAndShowLocalOnly(PROGRAM_ID))
                     .thenThrow(new TicketFlowFrameException(BaseCode.PROGRAM_NOT_EXIST));
 

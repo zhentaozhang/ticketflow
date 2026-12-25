@@ -70,8 +70,9 @@ public class ProgramInventoryBatchProjector {
 
     private void projectProgram(Long programId, List<ProgramInventoryProjectionEvent> events) {
         Map<Long, Long> remainDeltaByCategory = new HashMap<>();
+        Map<Long, Integer> lockStatusByOrder = prefetchLockStatus(programId, events);
         for (ProgramInventoryProjectionEvent event : events) {
-            applyEvent(programId, event, remainDeltaByCategory);
+            applyEvent(programId, event, lockStatusByOrder, remainDeltaByCategory);
         }
         for (Map.Entry<Long, Long> entry : remainDeltaByCategory.entrySet()) {
             long delta = entry.getValue();
@@ -87,29 +88,57 @@ public class ProgramInventoryBatchProjector {
         }
     }
 
+    private Map<Long, Integer> prefetchLockStatus(Long programId,
+                                                  List<ProgramInventoryProjectionEvent> events) {
+        Map<Long, Integer> lockStatusByOrder = new HashMap<>();
+        java.util.Set<Long> orderNumbers = new java.util.HashSet<>();
+        for (ProgramInventoryProjectionEvent event : events) {
+            if (event.getOrderNumber() != null) {
+                orderNumbers.add(event.getOrderNumber());
+            }
+        }
+        if (orderNumbers.isEmpty()) {
+            return lockStatusByOrder;
+        }
+        List<OrderLockRecord> existingRecords = orderLockRecordMapper.selectList(
+                Wrappers.lambdaQuery(OrderLockRecord.class)
+                        .eq(OrderLockRecord::getProgramId, programId)
+                        .in(OrderLockRecord::getOrderNumber, orderNumbers));
+        if (existingRecords != null) {
+            for (OrderLockRecord record : existingRecords) {
+                if (record != null && record.getOrderNumber() != null) {
+                    lockStatusByOrder.put(record.getOrderNumber(), record.getLockStatus());
+                }
+            }
+        }
+        return lockStatusByOrder;
+    }
+
     private void applyEvent(Long programId, ProgramInventoryProjectionEvent event,
+                            Map<Long, Integer> lockStatusByOrder,
                             Map<Long, Long> remainDeltaByCategory) {
         Long orderNumber = event.getOrderNumber();
         Integer target = event.getTargetLockStatus();
-        OrderLockRecord existing = findLockRecord(programId, orderNumber);
-        Integer current = existing == null ? null : existing.getLockStatus();
+        Integer current = lockStatusByOrder.get(orderNumber);
         List<Long> seatIds = event.getSeatIds();
         if (CollectionUtil.isEmpty(seatIds)) {
             return;
         }
 
         if (Objects.equals(target, ProgramInventoryProjectionEvent.LOCK_STATUS_LOCKED)) {
-            applyLock(programId, orderNumber, seatIds, event.getCategoryCounts(), current, remainDeltaByCategory);
+            applyLock(programId, orderNumber, seatIds, event.getCategoryCounts(), current,
+                    lockStatusByOrder, remainDeltaByCategory);
         } else if (Objects.equals(target, ProgramInventoryProjectionEvent.LOCK_STATUS_RELEASED)) {
             applyRelease(programId, orderNumber, seatIds, event.getOperateOrderStatus(),
-                    current, remainDeltaByCategory);
+                    current, lockStatusByOrder, remainDeltaByCategory);
         } else if (Objects.equals(target, ProgramInventoryProjectionEvent.LOCK_STATUS_SOLD)) {
-            applySold(programId, orderNumber, seatIds, current);
+            applySold(programId, orderNumber, seatIds, current, lockStatusByOrder);
         }
     }
 
     private void applyLock(Long programId, Long orderNumber, List<Long> seatIds,
                            List<TicketCategoryCountDto> categoryCounts, Integer current,
+                           Map<Long, Integer> lockStatusByOrder,
                            Map<Long, Long> remainDeltaByCategory) {
         if (current != null) {
             // LOCKED 重投 / RELEASED 墓碑 / SOLD 终态：幂等跳过
@@ -127,16 +156,17 @@ public class ProgramInventoryBatchProjector {
                     programId, orderNumber, seatIds.size(), lockedRows);
             return;
         }
-        insertLockRecord(programId, orderNumber, OrderLockStatus.LOCKED);
+        insertLockRecord(programId, orderNumber, OrderLockStatus.LOCKED, lockStatusByOrder);
         accumulateCategoryCounts(remainDeltaByCategory, categoryCounts, -1L);
     }
 
     private void applyRelease(Long programId, Long orderNumber, List<Long> seatIds,
                               Integer operateOrderStatus, Integer current,
+                              Map<Long, Integer> lockStatusByOrder,
                               Map<Long, Long> remainDeltaByCategory) {
         if (current == null) {
             // 取消先于锁座到达：写 RELEASED 墓碑，不动座位与余票
-            insertLockRecord(programId, orderNumber, OrderLockStatus.RELEASED);
+            insertLockRecord(programId, orderNumber, OrderLockStatus.RELEASED, lockStatusByOrder);
             return;
         }
         if (Objects.equals(current, OrderLockStatus.RELEASED.getCode())) {
@@ -149,7 +179,8 @@ public class ProgramInventoryBatchProjector {
                     .eq(Seat::getSellStatus, SellStatus.LOCK.getCode())
                     .in(Seat::getId, seatIds));
             releaseSeats(programId, orderNumber, owned, SellStatus.LOCK, remainDeltaByCategory);
-            updateLockRecord(programId, orderNumber, OrderLockStatus.LOCKED, OrderLockStatus.RELEASED);
+            updateLockRecord(programId, orderNumber, OrderLockStatus.LOCKED, OrderLockStatus.RELEASED,
+                    lockStatusByOrder);
             return;
         }
         if (Objects.equals(current, OrderLockStatus.SOLD.getCode())
@@ -160,7 +191,8 @@ public class ProgramInventoryBatchProjector {
                     .eq(Seat::getSellStatus, SellStatus.SOLD.getCode())
                     .in(Seat::getId, seatIds));
             releaseSeats(programId, orderNumber, owned, SellStatus.SOLD, remainDeltaByCategory);
-            updateLockRecord(programId, orderNumber, OrderLockStatus.SOLD, OrderLockStatus.RELEASED);
+            updateLockRecord(programId, orderNumber, OrderLockStatus.SOLD, OrderLockStatus.RELEASED,
+                    lockStatusByOrder);
         }
     }
 
@@ -184,7 +216,8 @@ public class ProgramInventoryBatchProjector {
                 remainDeltaByCategory.merge(categoryId, count, Long::sum));
     }
 
-    private void applySold(Long programId, Long orderNumber, List<Long> seatIds, Integer current) {
+    private void applySold(Long programId, Long orderNumber, List<Long> seatIds, Integer current,
+                           Map<Long, Integer> lockStatusByOrder) {
         if (!Objects.equals(current, OrderLockStatus.LOCKED.getCode())) {
             return;
         }
@@ -197,7 +230,8 @@ public class ProgramInventoryBatchProjector {
                 .eq(Seat::getSellStatus, SellStatus.LOCK.getCode())
                 .in(Seat::getId, seatIds));
         if (soldRows == seatIds.size()) {
-            updateLockRecord(programId, orderNumber, OrderLockStatus.LOCKED, OrderLockStatus.SOLD);
+            updateLockRecord(programId, orderNumber, OrderLockStatus.LOCKED, OrderLockStatus.SOLD,
+                    lockStatusByOrder);
         } else {
             log.warn("库存投影支付确认跳过：座位状态不匹配 programId : {} orderNumber : {} expected : {} actual : {}",
                     programId, orderNumber, seatIds.size(), soldRows);
@@ -218,27 +252,25 @@ public class ProgramInventoryBatchProjector {
         }
     }
 
-    private OrderLockRecord findLockRecord(Long programId, Long orderNumber) {
-        return orderLockRecordMapper.selectOne(Wrappers.lambdaQuery(OrderLockRecord.class)
-                .eq(OrderLockRecord::getProgramId, programId)
-                .eq(OrderLockRecord::getOrderNumber, orderNumber));
-    }
-
-    private void insertLockRecord(Long programId, Long orderNumber, OrderLockStatus status) {
+    private void insertLockRecord(Long programId, Long orderNumber, OrderLockStatus status,
+                                  Map<Long, Integer> lockStatusByOrder) {
         OrderLockRecord record = new OrderLockRecord();
         record.setProgramId(programId);
         record.setOrderNumber(orderNumber);
         record.setLockStatus(status.getCode());
         orderLockRecordMapper.insert(record);
+        lockStatusByOrder.put(orderNumber, status.getCode());
     }
 
     private void updateLockRecord(Long programId, Long orderNumber,
-                                  OrderLockStatus expected, OrderLockStatus target) {
+                                  OrderLockStatus expected, OrderLockStatus target,
+                                  Map<Long, Integer> lockStatusByOrder) {
         orderLockRecordMapper.update(null, Wrappers.lambdaUpdate(OrderLockRecord.class)
                 .eq(OrderLockRecord::getProgramId, programId)
                 .eq(OrderLockRecord::getOrderNumber, orderNumber)
                 .eq(OrderLockRecord::getLockStatus, expected.getCode())
                 .set(OrderLockRecord::getLockStatus, target.getCode())
                 .set(OrderLockRecord::getEditTime, DateUtils.now()));
+        lockStatusByOrder.put(orderNumber, target.getCode());
     }
 }

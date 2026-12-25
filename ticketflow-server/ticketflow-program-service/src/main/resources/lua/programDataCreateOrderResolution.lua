@@ -9,7 +9,7 @@
 --- KEYS[8] : 单账号限购 key
 --- KEYS[9] : 未使用（固定占位）
 --- ARGV[1] : 票档/数量列表 JSON
---- ARGV[2] : 座位数据 JSON（显式座位或 autoMode 全量目录）
+--- ARGV[2] : 座位数据 JSON（显式座位目录或 autoMode 精简段描述 + seatIds）
 --- ARGV[3] : 购票人 id 列表 JSON
 --- ARGV[4] : 单账号限购数量（0 表示不限购）
 --- ARGV[5] : 本次购买数量
@@ -94,31 +94,53 @@ local function scan_auto_indices(raw, descriptor, need_count, order_number)
 	local tail = tonumber(string.sub(order_number, -6)) or 0
 	local start_seg = (tail % #segments) + 1
 	local tier0, tier1, tier2 = nil, nil, nil
+	local masks = {128, 64, 32, 16, 8, 4, 2, 1}
+	local raw_len = #raw
+	local function record_run(run_start, run_len)
+		if run_len < need_count then return end
+		if run_len == need_count and not tier0 then
+			tier0 = run_start
+		elseif run_len >= need_count + 2 and not tier1 then
+			tier1 = run_start
+		elseif run_len == need_count + 1 and not tier2 then
+			tier2 = run_start
+		end
+	end
 	for offset = 0, #segments - 1 do
 		local seg = segments[((start_seg - 1 + offset) % #segments) + 1]
+		local seg_start = seg.startBit
+		local seg_end = seg.startBit + seg.length
 		local run_start = -1
 		local run_len = 0
-		for i = seg.startBit, seg.startBit + seg.length do
-			local is_free = false
-			if i < seg.startBit + seg.length then
-				is_free = getbit_raw(raw, i) == 1
-			end
-			if is_free then
-				if run_start < 0 then run_start = i end
-				run_len = run_len + 1
-			else
-				if run_len >= need_count then
-					if run_len == need_count and not tier0 then
-						tier0 = { startIdx = run_start }
-					elseif run_len >= need_count + 2 and not tier1 then
-						tier1 = { startIdx = run_start }
-					elseif run_len == need_count + 1 and not tier2 then
-						tier2 = { startIdx = run_start }
+		if seg_end > seg_start then
+			local first_byte = math.floor(seg_start / 8) + 1
+			local last_byte = math.floor((seg_end - 1) / 8) + 1
+			for bi = first_byte, last_byte do
+				if bi > raw_len then break end
+				local b = string.byte(raw, bi)
+				local base = (bi - 1) * 8
+				local from = seg_start > base and seg_start or base
+				local to = (seg_end - 1) < (base + 7) and (seg_end - 1) or (base + 7)
+				for i = from, to do
+					local mask = masks[(i % 8) + 1]
+					local is_free = (b % (mask + mask)) >= mask
+					if is_free then
+						if run_start < 0 then run_start = i end
+						run_len = run_len + 1
+					else
+						if run_len > 0 then
+							record_run(run_start, run_len)
+							if tier0 then break end
+						end
+						run_start = -1
+						run_len = 0
 					end
 				end
-				run_start = -1
-				run_len = 0
+				if tier0 then break end
 			end
+		end
+		if not tier0 and run_len > 0 then
+			record_run(run_start, run_len)
 		end
 		if tier0 then break end
 	end
@@ -126,7 +148,7 @@ local function scan_auto_indices(raw, descriptor, need_count, order_number)
 	if not chosen then return nil end
 	local picked = {}
 	for i = 0, need_count - 1 do
-		picked[chosen.startIdx + i] = true
+		picked[i + 1] = chosen + i
 	end
 	return picked
 end
@@ -200,11 +222,15 @@ for index, ticket_count in ipairs(ticket_count_list) do
 end
 
 -- 第二阶段：座位校验（位图权威 + 目录元数据/价格一致性）
+local record_by_category = {}
+for _, ticket_category_record in ipairs(ticket_category_record_list) do
+	record_by_category[tostring(ticket_category_record.ticketCategoryId)] = ticket_category_record
+end
+
 local seat_index = 0
 for _, seatData in ipairs(seat_data_list) do
-	local seat_dto_list = cjson.decode(seatData.seatDataList)
 	if seatData.autoMode then
-		local category_id = seatData.ticketCategoryId
+		local category_id = tostring(seatData.ticketCategoryId)
 		local avail_bm_key = string.format(avail_bm_template, program_id, category_id)
 		local raw = redis.call('GET', avail_bm_key)
 		if not raw or #raw == 0 then
@@ -215,73 +241,113 @@ for _, seatData in ipairs(seat_data_list) do
 		if not picked then
 			return string.format('{"%s": %d}', 'code', 300303)
 		end
-		local filtered = {}
-		for _, seat_dto in ipairs(seat_dto_list) do
-			if seat_dto.denseIdx and picked[tonumber(seat_dto.denseIdx)] then
-				table.insert(filtered, seat_dto)
+		local wanted = {}
+		for _, dense_idx in ipairs(picked) do wanted[dense_idx] = true end
+		local picked_ids = {}
+		local picked_count = 0
+		local pos = -1
+		for seat_id in string.gmatch(seatData.seatIds or '', '([^,]+)') do
+			pos = pos + 1
+			if wanted[pos] then
+				picked_ids[pos] = seat_id
+				picked_count = picked_count + 1
+				if picked_count >= need_count then break end
 			end
 		end
-		if #filtered < need_count then
+		if picked_count < need_count then
 			return string.format('{"%s": %d}', 'code', 300303)
 		end
-		seat_dto_list = filtered
-	end
-
-	for _, seat_dto in ipairs(seat_dto_list) do
-		seat_index = seat_index + 1
-		local id = seat_dto.id
-		local seat_key = tostring(id)
-		if seen_seat_ids[seat_key] then
-			return string.format('{"%s": %d}', 'code', 300308)
-		end
-		seen_seat_ids[seat_key] = true
-
-		local dense_idx = seat_dto.denseIdx and tonumber(seat_dto.denseIdx) or nil
-		if not dense_idx then
-			return string.format('{"%s": %d}', 'code', 300602)
-		end
-		if seen_dense[tostring(seat_dto.ticketCategoryId) .. ":" .. tostring(dense_idx)] then
-			return string.format('{"%s": %d}', 'code', 300308)
-		end
-		seen_dense[tostring(seat_dto.ticketCategoryId) .. ":" .. tostring(dense_idx)] = true
-
-		local avail_bm_key = string.format(avail_bm_template, program_id, seat_dto.ticketCategoryId)
-		local sold_bm_key = string.format(sold_bm_template, program_id, seat_dto.ticketCategoryId)
-		if redis.call('exists', avail_bm_key) == 0 and redis.call('exists', sold_bm_key) == 0 then
-			return string.format('{"%s": %d}', 'code', 300602)
-		end
-		if redis.call('getbit', avail_bm_key, dense_idx) == 0 then
-			if redis.call('getbit', sold_bm_key, dense_idx) == 1 then
-				return string.format('{"%s": %d}', 'code', 300302)
+		for _, dense_idx in ipairs(picked) do
+			seat_index = seat_index + 1
+			local id = picked_ids[dense_idx]
+			local seat_key = tostring(id)
+			if seen_seat_ids[seat_key] then
+				return string.format('{"%s": %d}', 'code', 300308)
 			end
-			return string.format('{"%s": %d}', 'code', 300301)
-		end
-
-		if seat_dto.expectedPrice ~= nil and seat_dto.price ~= nil then
-			if math.abs(tonumber(seat_dto.price) - tonumber(seat_dto.expectedPrice)) > 0.001 then
-				return string.format('{"%s": %d}', 'code', 300103)
+			seen_seat_ids[seat_key] = true
+			local dense_key = category_id .. ":" .. tostring(dense_idx)
+			if seen_dense[dense_key] then
+				return string.format('{"%s": %d}', 'code', 300308)
+			end
+			seen_dense[dense_key] = true
+			local matched_ticket_user_id = ticket_user_id_list and ticket_user_id_list[seat_index] or nil
+			local seat_vo = {
+				id = string.format('%s', tostring(id)),
+				programId = program_id,
+				ticketCategoryId = category_id,
+				ticketUserId = matched_ticket_user_id,
+				sellStatus = 2,
+				denseIdx = dense_idx
+			}
+			table.insert(purchase_seat_list, seat_vo)
+			local ticket_category_record = record_by_category[category_id]
+			if ticket_category_record then
+				table.insert(ticket_category_record.seatRecordList, {
+					ticketCategoryId = category_id,
+					seatId = id,
+					beforeStatus = 1,
+					afterStatus = 2,
+					ticketUserId = matched_ticket_user_id
+				})
 			end
 		end
+	else
+		local seat_dto_list = cjson.decode(seatData.seatDataList)
+		for _, seat_dto in ipairs(seat_dto_list) do
+			seat_index = seat_index + 1
+			local id = seat_dto.id
+			local seat_key = tostring(id)
+			if seen_seat_ids[seat_key] then
+				return string.format('{"%s": %d}', 'code', 300308)
+			end
+			seen_seat_ids[seat_key] = true
 
-		local matched_ticket_user_id = seat_dto.ticketUserId
-		if not matched_ticket_user_id and ticket_user_id_list then
-			matched_ticket_user_id = ticket_user_id_list[seat_index]
-		end
-		local seat_vo = {
-			id = string.format('%s', tostring(id)),
-			programId = program_id,
-			ticketCategoryId = seat_dto.ticketCategoryId,
-			ticketUserId = matched_ticket_user_id,
-			rowCode = seat_dto.rowCode,
-			colCode = seat_dto.colCode,
-			seatType = seat_dto.seatType,
-			price = seat_dto.price,
-			sellStatus = 2,
-			denseIdx = dense_idx
-		}
-		table.insert(purchase_seat_list, seat_vo)
-		for _, ticket_category_record in ipairs(ticket_category_record_list) do
-			if ticket_category_record.ticketCategoryId == seat_dto.ticketCategoryId then
+			local dense_idx = seat_dto.denseIdx and tonumber(seat_dto.denseIdx) or nil
+			if not dense_idx then
+				return string.format('{"%s": %d}', 'code', 300602)
+			end
+			if seen_dense[tostring(seat_dto.ticketCategoryId) .. ":" .. tostring(dense_idx)] then
+				return string.format('{"%s": %d}', 'code', 300308)
+			end
+			seen_dense[tostring(seat_dto.ticketCategoryId) .. ":" .. tostring(dense_idx)] = true
+
+			local avail_bm_key = string.format(avail_bm_template, program_id, seat_dto.ticketCategoryId)
+			local sold_bm_key = string.format(sold_bm_template, program_id, seat_dto.ticketCategoryId)
+			if redis.call('exists', avail_bm_key) == 0 and redis.call('exists', sold_bm_key) == 0 then
+				return string.format('{"%s": %d}', 'code', 300602)
+			end
+			if redis.call('getbit', avail_bm_key, dense_idx) == 0 then
+				if redis.call('getbit', sold_bm_key, dense_idx) == 1 then
+					return string.format('{"%s": %d}', 'code', 300302)
+				end
+				return string.format('{"%s": %d}', 'code', 300301)
+			end
+
+			if seat_dto.expectedPrice ~= nil and seat_dto.price ~= nil then
+				if math.abs(tonumber(seat_dto.price) - tonumber(seat_dto.expectedPrice)) > 0.001 then
+					return string.format('{"%s": %d}', 'code', 300103)
+				end
+			end
+
+			local matched_ticket_user_id = seat_dto.ticketUserId
+			if not matched_ticket_user_id and ticket_user_id_list then
+				matched_ticket_user_id = ticket_user_id_list[seat_index]
+			end
+			local seat_vo = {
+				id = string.format('%s', tostring(id)),
+				programId = program_id,
+				ticketCategoryId = seat_dto.ticketCategoryId,
+				ticketUserId = matched_ticket_user_id,
+				rowCode = seat_dto.rowCode,
+				colCode = seat_dto.colCode,
+				seatType = seat_dto.seatType,
+				price = seat_dto.price,
+				sellStatus = 2,
+				denseIdx = dense_idx
+			}
+			table.insert(purchase_seat_list, seat_vo)
+			local ticket_category_record = record_by_category[tostring(seat_dto.ticketCategoryId)]
+			if ticket_category_record then
 				table.insert(ticket_category_record.seatRecordList, {
 					ticketCategoryId = seat_dto.ticketCategoryId,
 					seatId = id,
@@ -296,15 +362,8 @@ end
 
 -- 第三阶段：原子提交（位图置 0 + 票档 owner + 余票扣减 + 限购累加 + 版本 + 流水）
 for _, ticket_count in ipairs(ticket_count_list) do
-	local begin_index = 1
-	local remain_before = nil
-	for _, record in ipairs(ticket_category_record_list) do
-		if record.ticketCategoryId == ticket_count.ticketCategoryId then
-			remain_before = record.beforeAmount
-			break
-		end
-	end
-	if remain_before ~= nil then
+	local record = record_by_category[tostring(ticket_count.ticketCategoryId)]
+	if record then
 		redis.call('hincrby', ticket_count.programTicketRemainNumberHashKey,
 			tostring(ticket_count.ticketCategoryId), "-" .. ticket_count.ticketCount)
 		apply_expire_if_absent(ticket_count.programTicketRemainNumberHashKey, cache_expire_seconds)

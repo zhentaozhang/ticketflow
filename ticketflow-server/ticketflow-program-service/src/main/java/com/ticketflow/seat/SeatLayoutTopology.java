@@ -31,6 +31,7 @@ public final class SeatLayoutTopology {
     private final byte[] availBytes;
     private final byte[] soldBytes;
     private final String topologyDescriptor;
+    private final String seatIdsCsv;
 
     private SeatLayoutTopology(Long ticketCategoryId,
                                List<Seat> sortedSeats,
@@ -65,6 +66,14 @@ public final class SeatLayoutTopology {
         this.topologyDescriptor = size + "|" + this.segments.stream()
                 .map(segment -> segment.startBit() + ":" + segment.length())
                 .collect(Collectors.joining(","));
+        StringBuilder idsCsv = new StringBuilder(size * 7);
+        for (int i = 0; i < size; i++) {
+            if (i > 0) {
+                idsCsv.append(',');
+            }
+            idsCsv.append(seatIds[i]);
+        }
+        this.seatIdsCsv = idsCsv.toString();
     }
 
     public static SeatLayoutTopology fromSeats(Long ticketCategoryId, List<Seat> seats) {
@@ -170,5 +179,21 @@ public final class SeatLayoutTopology {
 
     public String getTopologyDescriptor() {
         return topologyDescriptor;
+    }
+
+    /** 按 denseIdx 顺序以逗号拼接的座位 id，供自动配座 Lua 精简入参。 */
+    public String getSeatIdsCsv() {
+        return seatIdsCsv;
+    }
+
+    /** 拓扑加载时记录的初始售卖状态（未售卖/已售/锁定）。 */
+    public Integer getInitialSellStatus(int denseIdx) {
+        if (getBit(availBytes, denseIdx)) {
+            return SellStatus.NO_SOLD.getCode();
+        }
+        if (getBit(soldBytes, denseIdx)) {
+            return SellStatus.SOLD.getCode();
+        }
+        return SellStatus.LOCK.getCode();
     }
 }

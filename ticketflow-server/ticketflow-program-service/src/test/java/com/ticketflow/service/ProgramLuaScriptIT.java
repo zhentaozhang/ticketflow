@@ -267,31 +267,23 @@ class ProgramLuaScriptIT {
         redis.opsForValue().setBit(availBmKey, 3, true);
         JSONArray ticketCountList = new JSONArray();
         ticketCountList.add(ticketCount(2));
-        JSONArray catalog = new JSONArray();
-        for (long seatId = 1; seatId <= 4; seatId++) {
-            JSONObject seat = new JSONObject();
-            seat.put("id", String.valueOf(seatId));
-            seat.put("denseIdx", (int) (seatId - 1));
-            seat.put("ticketCategoryId", TICKET_CATEGORY_ID);
-            seat.put("rowCode", 1);
-            seat.put("colCode", (int) seatId);
-            seat.put("seatType", 1);
-            seat.put("price", new java.math.BigDecimal("199"));
-            seat.put("expectedPrice", new java.math.BigDecimal("199"));
-            catalog.add(seat);
-        }
         JSONObject seatData = new JSONObject();
-        seatData.put("seatDataList", catalog.toJSONString());
         seatData.put("autoMode", true);
         seatData.put("autoCount", 2);
         seatData.put("ticketCategoryId", TICKET_CATEGORY_ID);
         seatData.put("segments", "4|0:4");
+        seatData.put("seatIds", "1,2,3,4");
         JSONArray payload = new JSONArray();
         payload.add(seatData);
 
         String result = evalCreateOrder(ticketCountList, payload, 5);
 
         assertEquals(0, code(result), "实际: " + result);
+        JSONArray purchaseSeats = JSON.parseObject(result).getJSONArray("purchaseSeatList");
+        assertEquals(2, purchaseSeats.size());
+        assertEquals("1", purchaseSeats.getJSONObject(0).getString("id"));
+        assertEquals("2", purchaseSeats.getJSONObject(1).getString("id"));
+        assertEquals("5001", purchaseSeats.getJSONObject(0).getString("ticketUserId"));
         assertEquals(false, redis.opsForValue().getBit(availBmKey, 0));
         assertEquals(false, redis.opsForValue().getBit(availBmKey, 1));
         assertEquals(true, redis.opsForValue().getBit(availBmKey, 2));
@@ -299,6 +291,34 @@ class ProgramLuaScriptIT {
         assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "0"));
         assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "1"));
         assertEquals("18", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
+    }
+
+    @Test
+    @DisplayName("自动配座跨字节边界段扫描：bit 6..9 跨两字节仍能正确识别连续空闲")
+    void autoModeSegmentCrossesByteBoundary() {
+        for (int bit = 6; bit <= 9; bit++) {
+            redis.opsForValue().setBit(availBmKey, bit, true);
+        }
+        JSONArray ticketCountList = new JSONArray();
+        ticketCountList.add(ticketCount(2));
+        JSONObject seatData = new JSONObject();
+        seatData.put("autoMode", true);
+        seatData.put("autoCount", 2);
+        seatData.put("ticketCategoryId", TICKET_CATEGORY_ID);
+        seatData.put("segments", "10|6:4");
+        seatData.put("seatIds", "1,2,3,4,5,6,7,8,9,10");
+        JSONArray payload = new JSONArray();
+        payload.add(seatData);
+
+        String result = evalCreateOrder(ticketCountList, payload, 5);
+
+        assertEquals(0, code(result), "实际: " + result);
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 6));
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 7));
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 8));
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 9));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "6"));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "7"));
     }
 
     @Test

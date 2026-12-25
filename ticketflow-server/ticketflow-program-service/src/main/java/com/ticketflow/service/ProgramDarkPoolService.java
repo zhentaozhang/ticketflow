@@ -44,7 +44,7 @@ public class ProgramDarkPoolService {
         Long programId = dto.getProgramId();
         Long ticketCategoryId = dto.getTicketCategoryId();
         // 确保位图已初始化
-        seatBitsetService.getBitmap(programId, ticketCategoryId);
+        seatBitsetService.ensureInitialized(programId, ticketCategoryId);
         SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
         List<Integer> denseIndices = new ArrayList<>();
         for (Long seatId : dto.getSeatIds()) {

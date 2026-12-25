@@ -38,7 +38,10 @@ const emit = defineEmits<{
 }>()
 
 const state = ref<WaitingRoomVo | null>(null)
-let timer: ReturnType<typeof setInterval> | null = null
+let timer: ReturnType<typeof setTimeout> | null = null
+let active = false
+let generation = 0
+let pollRound = 0
 
 const visible = computed(() => props.modelValue)
 const progress = computed(() => {
@@ -49,8 +52,10 @@ const progress = computed(() => {
 })
 
 function stopPolling(): void {
+  active = false
+  generation += 1
   if (timer) {
-    clearInterval(timer)
+    clearTimeout(timer)
     timer = null
   }
 }
@@ -67,21 +72,31 @@ function handleState(vo: WaitingRoomVo): void {
   }
 }
 
-async function poll(): Promise<void> {
+async function poll(gen: number): Promise<void> {
   try {
     const response = await pollWaitingRoom(props.programId)
-    if (isSuccessResponse(response) && response.data) {
+    if (gen === generation && isSuccessResponse(response) && response.data) {
       handleState(response.data)
     }
   } catch {
     // 轮询瞬时失败不打断排队，等待下一次轮询
+  } finally {
+    if (active && gen === generation) {
+      pollRound = Math.min(pollRound + 1, 8)
+      const delay = Math.min(5000, 2000 + Math.floor(Math.random() * 1000) + pollRound * 250)
+      timer = setTimeout(() => {
+        void poll(gen)
+      }, delay)
+    }
   }
 }
 
 function startPolling(): void {
   stopPolling()
-  poll()
-  timer = setInterval(poll, 2000)
+  active = true
+  pollRound = 0
+  const gen = generation
+  void poll(gen)
 }
 
 function onVisibleChange(value: boolean): void {

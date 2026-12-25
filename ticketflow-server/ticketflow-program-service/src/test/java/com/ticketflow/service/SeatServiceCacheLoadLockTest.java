@@ -1,8 +1,9 @@
 package com.ticketflow.service;
 
+import com.ticketflow.cache.LocalCacheSeatTopology;
 import com.ticketflow.entity.Seat;
 import com.ticketflow.enums.SellStatus;
-import com.ticketflow.mapper.SeatMapper;
+import com.ticketflow.seat.SeatLayoutTopology;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.vo.SeatVo;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +17,6 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -27,7 +27,7 @@ class SeatServiceCacheLoadLockTest {
 
     private SeatService seatService;
     private RedisCache redisCache;
-    private SeatMapper seatMapper;
+    private LocalCacheSeatTopology localCacheSeatTopology;
 
     private static final Long PROGRAM_ID = 10L;
     private static final Long TICKET_CATEGORY_ID = 200L;
@@ -35,9 +35,14 @@ class SeatServiceCacheLoadLockTest {
     @BeforeEach
     void setUp() {
         redisCache = mock(RedisCache.class);
-        seatMapper = mock(SeatMapper.class);
-        seatService = new SeatService(redisCache, seatMapper,
+        localCacheSeatTopology = mock(LocalCacheSeatTopology.class);
+        seatService = new SeatService(redisCache, localCacheSeatTopology,
                 mock(ProgramShowTimeService.class), mock(TicketCategoryService.class));
+    }
+
+    private void stubSeats(Seat... seats) {
+        when(localCacheSeatTopology.getOrLoad(PROGRAM_ID, TICKET_CATEGORY_ID))
+                .thenReturn(SeatLayoutTopology.fromSeats(TICKET_CATEGORY_ID, List.of(seats)));
     }
 
     private Seat seat(long id, int row, int col, int status) {
@@ -55,9 +60,8 @@ class SeatServiceCacheLoadLockTest {
 
     @Test
     void 无位图时回退DB座位状态并按排列排序() {
-        when(seatMapper.selectList(any())).thenReturn(List.of(
-                seat(2L, 1, 2, SellStatus.NO_SOLD.getCode()),
-                seat(1L, 1, 1, SellStatus.LOCK.getCode())));
+        stubSeats(seat(2L, 1, 2, SellStatus.NO_SOLD.getCode()),
+                seat(1L, 1, 1, SellStatus.LOCK.getCode()));
         when(redisCache.getBytes(any())).thenReturn(null);
 
         List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, 60L, TimeUnit.SECONDS);
@@ -70,17 +74,12 @@ class SeatServiceCacheLoadLockTest {
 
     @Test
     void 位图存在时以位图覆盖售卖状态() throws Exception {
-        when(seatMapper.selectList(any())).thenReturn(List.of(
-                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
-                seat(2L, 1, 2, SellStatus.NO_SOLD.getCode())));
+        stubSeats(seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 1, 2, SellStatus.NO_SOLD.getCode()));
         // avail 位 0=1(可售) 1=0(不可售)；sold 位 1=1(已售)
         byte[] avail = new byte[]{(byte) 0x80};
         byte[] sold = new byte[]{(byte) 0x40};
         when(redisCache.getBytes(any())).thenReturn(avail, sold);
-        java.util.Map<String, String> dense = new java.util.HashMap<>();
-        dense.put("1", "0");
-        dense.put("2", "1");
-        when(redisCache.multiGetForHashWithNulls(any(), any(), eq(String.class))).thenReturn(dense);
 
         List<SeatVo> result = seatService.listSeat(PROGRAM_ID, TICKET_CATEGORY_ID, 60L, TimeUnit.SECONDS);
 
@@ -90,9 +89,8 @@ class SeatServiceCacheLoadLockTest {
 
     @Test
     void 按排读取只返回指定排() {
-        when(seatMapper.selectList(any())).thenReturn(List.of(
-                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
-                seat(2L, 2, 1, SellStatus.NO_SOLD.getCode())));
+        stubSeats(seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 2, 1, SellStatus.NO_SOLD.getCode()));
         when(redisCache.getBytes(any())).thenReturn(null);
 
         List<SeatVo> result = seatService.listSeatByRows(PROGRAM_ID, TICKET_CATEGORY_ID,
@@ -104,9 +102,8 @@ class SeatServiceCacheLoadLockTest {
 
     @Test
     void 排级未售索引仅包含可售座位() {
-        when(seatMapper.selectList(any())).thenReturn(List.of(
-                seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
-                seat(2L, 1, 2, SellStatus.SOLD.getCode())));
+        stubSeats(seat(1L, 1, 1, SellStatus.NO_SOLD.getCode()),
+                seat(2L, 1, 2, SellStatus.SOLD.getCode()));
         when(redisCache.getBytes(any())).thenReturn(null);
 
         Map<String, List<SeatVo>> result = seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID);
