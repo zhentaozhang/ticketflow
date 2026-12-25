@@ -80,6 +80,16 @@ rules:
           complex:
             shardingColumns: order_number
             shardingAlgorithmName: table-order-complex-2t
+      d_waitlist_order:
+        actualDataNodes: ds_$->{0..1}.d_waitlist_order_$->{0..7}
+        databaseStrategy:
+          complex:
+            shardingColumns: waitlist_no, user_id
+            shardingAlgorithmName: database-order-complex
+        tableStrategy:
+          complex:
+            shardingColumns: waitlist_no, user_id
+            shardingAlgorithmName: table-order-complex
       d_order_program_sync:
         actualDataNodes: ds_$->{0..1}.d_order_program_sync_$->{0..1}
         databaseStrategy:

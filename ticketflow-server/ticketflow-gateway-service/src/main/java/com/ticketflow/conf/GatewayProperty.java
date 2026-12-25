@@ -29,6 +29,7 @@ public class GatewayProperty {
      */
     @Value("${check.token.paths:${skip.check.token.paths:/**/program/order/create/v2," +
             "/**/program/waiting-room/enter,/**/program/waiting-room/poll," +
+            "/**/order/waitlist/create,/**/order/waitlist/cancel,/**/order/waitlist/list," +
             "/**/ticket/user/add,/**/ticket/user/delete,/**/ticket/user/list,/**/user/authentication," +
             "/**/user/get/id,/**/user/logout,/**/user/update,/**/user/update/email,/**/user/update/mobile,/**/user/update/password," +
             "/**/order/cancel,/**/order/pay,/**/order/select/list,/**/order/get," +

@@ -719,3 +719,181 @@ DROP TABLE IF EXISTS `d_ticket_6`;
 CREATE TABLE `d_ticket_6` LIKE `d_ticket_0`;
 DROP TABLE IF EXISTS `d_ticket_7`;
 CREATE TABLE `d_ticket_7` LIKE `d_ticket_0`;
+
+-- 候补订单表（基因分片 waitlist_no 携带 user_id 低位基因）
+
+DROP TABLE IF EXISTS `d_waitlist_order_0`;
+CREATE TABLE `d_waitlist_order_0` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_1`;
+CREATE TABLE `d_waitlist_order_1` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_2`;
+CREATE TABLE `d_waitlist_order_2` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_3`;
+CREATE TABLE `d_waitlist_order_3` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_4`;
+CREATE TABLE `d_waitlist_order_4` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_5`;
+CREATE TABLE `d_waitlist_order_5` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_6`;
+CREATE TABLE `d_waitlist_order_6` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
+
+DROP TABLE IF EXISTS `d_waitlist_order_7`;
+CREATE TABLE `d_waitlist_order_7` (
+  `id` bigint NOT NULL COMMENT '主键id',
+  `waitlist_no` bigint NOT NULL COMMENT '候补单号（携带 user_id 低位基因）',
+  `user_id` bigint NOT NULL COMMENT '候补用户id',
+  `program_id` bigint NOT NULL COMMENT '节目id',
+  `ticket_category_id` bigint NOT NULL COMMENT '票档id',
+  `ticket_count` int NOT NULL COMMENT '候补张数',
+  `require_contiguous` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否要求连座 1是 0否',
+  `ticket_user_ids` varchar(512) DEFAULT NULL COMMENT '购票人id列表',
+  `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '预授权金额',
+  `waitlist_status` tinyint NOT NULL DEFAULT '1' COMMENT '1候补中 2已兑现 3已过期退回 4主动取消',
+  `fulfilled_order_number` bigint DEFAULT NULL COMMENT '兑现后的正式订单号',
+  `expire_time` datetime NOT NULL COMMENT '候补过期时间',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `edit_time` datetime NOT NULL COMMENT '修改时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_waitlist_no` (`waitlist_no`),
+  KEY `idx_waitlist_user` (`user_id`),
+  KEY `idx_waitlist_status_expire` (`waitlist_status`,`expire_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='候补订单表';
