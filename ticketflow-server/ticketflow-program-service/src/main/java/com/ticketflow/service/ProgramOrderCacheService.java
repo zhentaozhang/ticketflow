@@ -67,6 +67,7 @@ public class ProgramOrderCacheService {
     private final SeatService seatService;
     private final AutoMatchSeatService autoMatchSeatService;
     private final ServiceLockTool serviceLockTool;
+    private final SeatBitsetSyncService seatBitsetSyncService;
 
     @Value("${ticketflow.order.auto-match-retry-times:" + DEFAULT_AUTO_MATCH_RETRY_TIMES + "}")
     private int autoMatchRetryTimes = DEFAULT_AUTO_MATCH_RETRY_TIMES;
@@ -373,6 +374,7 @@ public class ProgramOrderCacheService {
             throw new TicketFlowFrameException(Objects.requireNonNull(
                     BaseCode.getRc(result == null ? null : result.getCode())));
         }
+        syncLockedSeatsToBitset(programId, ticketCategoryIdOf(dto), result, orderNumber);
         return new CreateOrderTemporaryData(identifierId, orderNumber, result.getPurchaseSeatList());
     }
 
@@ -469,5 +471,31 @@ public class ProgramOrderCacheService {
                 rowList.removeIf(seat -> Objects.equals(seat.getId(), seatVo.getId()));
             }
         }
+    }
+
+    private Long ticketCategoryIdOf(ProgramOrderCreateDto dto) {
+        if (CollectionUtil.isNotEmpty(dto.getSeatDtoList())) {
+            return dto.getSeatDtoList().get(0).getTicketCategoryId();
+        }
+        return dto.getTicketCategoryId();
+    }
+
+    private void syncLockedSeatsToBitset(Long programId, Long fallbackCategoryId,
+                                        ProgramCacheCreateOrderData result, Long orderNumber) {
+        if (result == null || CollectionUtil.isEmpty(result.getPurchaseSeatList())) {
+            return;
+        }
+        Map<Long, List<Long>> byCategory = result.getPurchaseSeatList().stream()
+                .collect(Collectors.groupingBy(
+                        seat -> seat.getTicketCategoryId() == null
+                                ? fallbackCategoryId : seat.getTicketCategoryId(),
+                        Collectors.mapping(com.ticketflow.domain.PurchaseSeat::getId, Collectors.toList())));
+        byCategory.forEach((categoryId, seatIds) -> {
+            try {
+                seatBitsetSyncService.syncBySeatIds(programId, categoryId, seatIds, 2, orderNumber);
+            } catch (Exception e) {
+                log.warn("同步锁座位图失败 programId : {} categoryId : {}", programId, categoryId, e);
+            }
+        });
     }
 }

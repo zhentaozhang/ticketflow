@@ -82,7 +82,7 @@ class ProgramOrderServiceTest {
         ProgramOrderCacheService cacheService = new ProgramOrderCacheService(
                 uidGenerator, redisCache, programCacheCreateOrderOperate, programService,
                 programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
-                serviceLockTool);
+                serviceLockTool, org.mockito.Mockito.mock(SeatBitsetSyncService.class));
         compensationService = new ProgramOrderCompensationService(
                 programCacheRollbackOperate, redisCache, programShowTimeService, meterRegistry);
         ProgramOrderMqService mqService = new ProgramOrderMqService(

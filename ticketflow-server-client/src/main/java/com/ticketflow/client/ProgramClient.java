@@ -3,6 +3,7 @@ package com.ticketflow.client;
 import com.ticketflow.common.ApiResponse;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.DarkPoolReleaseDto;
+import com.ticketflow.dto.SeatBitsetSyncDto;
 import com.ticketflow.dto.*;
 import com.ticketflow.vo.ProgramRecordTaskVo;
 import com.ticketflow.vo.SeatSellStatusVo;
@@ -66,4 +67,7 @@ public interface ProgramClient {
 
     @PostMapping("/program/interior/waitlist/darkpool/release")
     ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(DarkPoolReleaseDto dto);
+
+    @PostMapping("/program/interior/seat/bitset/sync")
+    ApiResponse<Integer> syncSeatBitset(SeatBitsetSyncDto dto);
 }

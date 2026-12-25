@@ -17,6 +17,7 @@ import com.ticketflow.domain.LuaSeatUser;
 import com.ticketflow.service.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.DarkPoolReleaseDto;
+import com.ticketflow.dto.SeatBitsetSyncDto;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.dto.ProgramOperateDataDto;
 import com.ticketflow.dto.SeatSellStatusDto;
@@ -134,6 +135,7 @@ public class OrderProgramCacheReverseService {
         // 支付后索引里还留着已售座位 → 自动配座反复撞 40002；取消后回流座位不在索引里 → 明明有票却配不到。
         // 删除而不是原地更新：这里只有"变化的座位集合"，缺少完整未售集合，删掉后由下次配座从 no_sold hash 重建。
         invalidateRowSeatIndex(programId, seatVoMap.keySet().stream().toList());
+        syncBitset(programId, orderNumber, seatMap, orderStatus);
         if (Objects.equals(orderStatus, OrderStatus.CANCEL) || Objects.equals(orderStatus, OrderStatus.REFUND)) {
             releaseToDarkPool(programId, seatMap);
         }
@@ -145,6 +147,26 @@ public class OrderProgramCacheReverseService {
      * 失效排级未售座位索引。失败只告警：索引本身有 TTL，最坏情况退化为短时自动配座不准，
      * 不能因为一次 Redis 删除失败把已经提交的支付/取消流程标记成失败。
      */
+    private void syncBitset(Long programId, Long orderNumber,
+                            Map<Long, List<Long>> seatMap, OrderStatus orderStatus) {
+        int targetSellStatus = Objects.equals(orderStatus, OrderStatus.PAY)
+                ? SellStatus.SOLD.getCode() : SellStatus.NO_SOLD.getCode();
+        for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
+            try {
+                SeatBitsetSyncDto dto = new SeatBitsetSyncDto();
+                dto.setProgramId(programId);
+                dto.setTicketCategoryId(entry.getKey());
+                dto.setSeatIds(entry.getValue());
+                dto.setTargetSellStatus(targetSellStatus);
+                dto.setOrderNumber(orderNumber);
+                programClient.syncSeatBitset(dto);
+            } catch (Exception e) {
+                log.warn("同步座位位图失败 programId : {} ticketCategoryId : {} orderNumber : {}",
+                        programId, entry.getKey(), orderNumber, e);
+            }
+        }
+    }
+
     private void releaseToDarkPool(Long programId, Map<Long, List<Long>> seatMap) {
         for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
             try {

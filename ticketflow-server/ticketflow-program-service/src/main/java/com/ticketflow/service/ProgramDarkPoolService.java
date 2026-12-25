@@ -28,7 +28,8 @@ import java.util.List;
 public class ProgramDarkPoolService {
 
     private static final int MATCH_WINDOW = 20;
-    private static final RedisScript<String> DARK_POOL_SCRIPT = createScript();
+    private static final RedisScript<String> DARK_POOL_SCRIPT = createScript("lua/programSeatDarkPoolMatch.lua");
+    private static final RedisScript<String> DARK_POOL_FLUSH_SCRIPT = createScript("lua/programSeatDarkPoolFlush.lua");
 
     private final RedisCache redisCache;
     private final LocalCacheSeatTopology localCacheSeatTopology;
@@ -111,9 +112,35 @@ public class ProgramDarkPoolService {
         return matches;
     }
 
-    private static RedisScript<String> createScript() {
+    /**
+     * 将暗池中未匹配的座位刷回公海位图，并清除 owner。
+     */
+    public List<Integer> flushDarkPool(Long programId, Long ticketCategoryId) {
+        List<String> keys = List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_DARKPOOL_BITMAP,
+                        programId, ticketCategoryId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP,
+                        programId, ticketCategoryId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY,
+                        programId, ticketCategoryId).getRelKey());
+        String result = redisCache.executeScript(DARK_POOL_FLUSH_SCRIPT, keys);
+        List<Integer> indices = new ArrayList<>();
+        if (result == null) {
+            return indices;
+        }
+        JSONObject json = JSON.parseObject(result);
+        JSONArray array = json.getJSONArray("indices");
+        if (array != null) {
+            for (int i = 0; i < array.size(); i++) {
+                indices.add(array.getIntValue(i));
+            }
+        }
+        return indices;
+    }
+
+    private static RedisScript<String> createScript(String path) {
         DefaultRedisScript<String> script = new DefaultRedisScript<>();
-        script.setLocation(new org.springframework.core.io.ClassPathResource("lua/programSeatDarkPoolMatch.lua"));
+        script.setLocation(new org.springframework.core.io.ClassPathResource(path));
         script.setResultType(String.class);
         return script;
     }
