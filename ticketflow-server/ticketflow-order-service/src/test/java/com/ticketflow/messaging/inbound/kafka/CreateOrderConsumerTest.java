@@ -13,7 +13,9 @@ import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.service.OrderBatchCreateService;
 import com.ticketflow.service.OrderService;
+import com.ticketflow.service.domain.BatchCreateResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -49,6 +51,7 @@ import static org.mockito.Mockito.*;
 class CreateOrderConsumerTest {
 
     private OrderService orderService;
+    private OrderBatchCreateService orderBatchCreateService;
     private RedisCache redisCache;
     private MeterRegistry meterRegistry;
     private KafkaTemplate<String, String> kafkaTemplate;
@@ -79,6 +82,10 @@ class CreateOrderConsumerTest {
     @BeforeEach
     void setUp() {
         orderService = mock(OrderService.class);
+        orderBatchCreateService = mock(OrderBatchCreateService.class);
+        BatchCreateResult batchResult = new BatchCreateResult();
+        batchResult.addCreated(ORDER_NUMBER);
+        lenient().when(orderBatchCreateService.createBatch(anyList())).thenReturn(batchResult);
         redisCache = mock(RedisCache.class);
         meterRegistry = mock(MeterRegistry.class);
         kafkaTemplate = mock(KafkaTemplate.class);
@@ -87,7 +94,7 @@ class CreateOrderConsumerTest {
         when(meterRegistry.counter(anyString(), any(String[].class))).thenReturn(mock(Counter.class));
         when(meterRegistry.timer(anyString(), any(String[].class))).thenReturn(mock(Timer.class));
         discardRecorder = new CreateOrderDiscardRecorder(redisCache, meterRegistry, kafkaTemplate);
-        createOrderConsumer = new CreateOrderConsumer(orderService, discardRecorder, meterRegistry);
+        createOrderConsumer = new CreateOrderConsumer(orderService, orderBatchCreateService, discardRecorder, meterRegistry);
     }
 
     private OrderCreateMq buildOrderCreateMq(Date createOrderTime) {
@@ -133,14 +140,14 @@ class CreateOrderConsumerTest {
     @Test
     void 超时消息丢弃前回滚Redis座位并写入丢弃记录() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 61000L));
-        createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
 
         ArgumentCaptor<OrderCreateMq> rollbackCaptor = ArgumentCaptor.forClass(OrderCreateMq.class);
         verify(orderService).rollbackProgramSeatByDiscard(rollbackCaptor.capture());
         assertEquals(ORDER_NUMBER, rollbackCaptor.getValue().getOrderNumber());
         assertEquals(PROGRAM_ID, rollbackCaptor.getValue().getProgramId());
 
-        verify(orderService, never()).createMq(any());
+        verify(orderBatchCreateService, never()).createBatch(anyList());
 
         ArgumentCaptor<DiscardOrder> discardCaptor = ArgumentCaptor.forClass(DiscardOrder.class);
         verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
@@ -152,9 +159,9 @@ class CreateOrderConsumerTest {
     @Test
     void 未超时消息不触发回滚直接建单() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
 
-        verify(orderService).createMq(orderCreateMq);
+        verify(orderBatchCreateService).createBatch(List.of(orderCreateMq));
         verify(orderService, never()).rollbackProgramSeatByDiscard(any());
         verify(redisCache, never()).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)), any());
         // 建单成功要计“落库数”（端到端落库率的分子）
@@ -164,7 +171,7 @@ class CreateOrderConsumerTest {
     @Test
     void 消费延迟会记成指标() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
 
         // 消费延迟是“离 20 秒丢弃闸还有多远”的直接度量
         verify(meterRegistry).timer(eq(Metrics.ORDER_CREATE_DELAY_SECONDS), eq(Metrics.VERSION), anyString());
@@ -175,24 +182,24 @@ class CreateOrderConsumerTest {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 61000L));
         doThrow(new RuntimeException("回滚失败")).when(orderService).rollbackProgramSeatByDiscard(any());
 
-        createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
 
         verify(orderService).rollbackProgramSeatByDiscard(any());
         verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
                 any(DiscardOrder.class));
-        verify(orderService, never()).createMq(any());
+        verify(orderBatchCreateService, never()).createBatch(anyList());
     }
 
     @Test
     void 未超时消息建单失败时异常上抛给错误处理器() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
         TicketFlowFrameException businessException = new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_SOLD);
-        when(orderService.createMq(orderCreateMq)).thenThrow(businessException);
+        when(orderBatchCreateService.createBatch(anyList())).thenThrow(businessException);
 
         // 不再在这里吞异常（吞掉会让 offset 照常提交，等于瞬时故障直接变成用户丢单），
         // 交给容器的 DefaultErrorHandler 决定重试还是留痕
         TicketFlowFrameException thrown = assertThrows(TicketFlowFrameException.class,
-                () -> createOrderConsumer.consumerOrderMessage(buildConsumerRecord(orderCreateMq)));
+                () -> createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq))));
 
         assertSame(businessException, thrown);
         // 建单失败时消费者不再直接写丢弃记录：这一步已经挪到错误处理器的恢复回调里

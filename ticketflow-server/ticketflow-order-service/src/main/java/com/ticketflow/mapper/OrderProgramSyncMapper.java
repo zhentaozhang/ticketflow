@@ -57,6 +57,16 @@ public interface OrderProgramSyncMapper {
     int markDone(@Param("orderNumber") Long orderNumber);
 
     /**
+     * 批量标记已推送成功的 outbox 记录（按分片键 IN 路由）。
+     */
+    @Update("<script>"
+            + "UPDATE d_order_program_sync SET sync_status = 2, error = NULL, edit_time = NOW() "
+            + "WHERE sync_status = 1 AND order_number IN "
+            + "<foreach collection='orderNumbers' item='it' open='(' separator=',' close=')'>#{it}</foreach>"
+            + "</script>")
+    int markDoneBatch(@Param("orderNumbers") List<Long> orderNumbers);
+
+    /**
      * 排下一轮重试。attempts 是累计已尝试次数，next_time 由退避算法算出。
      */
     @Update("UPDATE d_order_program_sync SET sync_status = 1, "

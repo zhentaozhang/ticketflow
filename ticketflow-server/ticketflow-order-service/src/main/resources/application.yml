@@ -73,12 +73,15 @@ spring:
       # 整批都会随退避重试一起重投；默认 500 时实测单轮丢弃 800+ 条、延迟取消死信 3800+。
       # 压到 10：单条毒消息的重投放大从 ≤49 降到 ≤9，代价是每批多一次 poll（可忽略）。
       # 调小之前先看压测结论（loadtest/k6/capacity.js 的落库率与 p95）。
-      max-poll-records: 10
+      max-poll-records: 200
+      fetch-max-wait: 20ms
       properties:
         # 协作式再均衡：96 分区 × 多消费者重启时不再全量停摆（默认 Range 是 eager 策略）
         partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+        fetch.max.wait.ms: 20
     listener:
-      # 一批消费记录全部处理成功后才提交 offset（至少一次语义），配合错误处理器实现退避重试
+      # 微批监听：一批消费记录全部处理成功后才提交 offset（至少一次语义）
+      type: batch
       ack-mode: batch
 
 feign:
@@ -94,11 +97,6 @@ feign:
       payClient:
         connect-timeout: 2000
         read-timeout: 15000
-      # 消息消费记录是延迟关单消费的幂等判据：单次消费要串行调 get/insert/update 三次，
-      # 默认 5s 会让最坏 15s 占住一个工作线程，收紧到 2s。
-      messageRecordClient:
-        connect-timeout: 2000
-        read-timeout: 2000
 
 management:
   metrics:

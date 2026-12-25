@@ -42,4 +42,13 @@ public interface OrderMapper extends BaseMapper<Order> {
             + "AND (o.pay_order_time >= #{from} OR (o.pay_order_time IS NULL AND o.create_order_time >= #{from})) "
             + "ORDER BY o.pay_order_time ASC LIMIT #{limit}")
     List<Order> selectRecentPaidOrders(@Param("from") Date from, @Param("limit") int limit);
+
+    /**
+     * 批量查重：同一物理库、同一批订单号中已经落库的订单号。
+     */
+    @Select("<script>"
+            + "SELECT order_number FROM d_order WHERE order_number IN "
+            + "<foreach collection='orderNumbers' item='it' open='(' separator=',' close=')'>#{it}</foreach>"
+            + "</script>")
+    List<Long> selectExistingOrderNumbers(@Param("orderNumbers") List<Long> orderNumbers);
 }
