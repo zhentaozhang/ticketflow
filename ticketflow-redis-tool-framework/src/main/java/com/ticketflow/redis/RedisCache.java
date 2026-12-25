@@ -137,6 +137,16 @@ public interface RedisCache {
     void set(RedisKeyBuild redisKeyBuild, Object object, long ttl, TimeUnit timeUnit);
 
     /**
+     * 写入原始二进制值（位图等不可 JSON 序列化的数据）。
+     */
+    void setBytes(RedisKeyBuild redisKeyBuild, byte[] value, long ttl, TimeUnit timeUnit);
+
+    /**
+     * 读取原始二进制值；key 不存在返回 null。
+     */
+    byte[] getBytes(RedisKeyBuild redisKeyBuild);
+
+    /**
      * 如果不存在则设置缓存
      *
      * @param redisKeyBuild 缓存key

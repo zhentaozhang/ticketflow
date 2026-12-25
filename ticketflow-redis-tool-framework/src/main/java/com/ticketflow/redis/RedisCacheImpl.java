@@ -242,6 +242,27 @@ public class RedisCacheImpl implements RedisCache {
     }
 
     @Override
+    public void setBytes(RedisKeyBuild redisKeyBuild, byte[] value, long ttl, TimeUnit timeUnit) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        byte[] keyBytes = redisKeyBuild.getRelKey().getBytes(StandardCharsets.UTF_8);
+        long seconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
+        if (seconds <= 0) {
+            seconds = FALLBACK_TTL_SECONDS;
+        }
+        final long expireSeconds = seconds;
+        redisTemplate.execute((RedisCallback<Boolean>) connection ->
+                connection.stringCommands().setEx(keyBytes, expireSeconds, value));
+    }
+
+    @Override
+    public byte[] getBytes(RedisKeyBuild redisKeyBuild) {
+        CacheUtil.checkNotBlank(redisKeyBuild);
+        byte[] keyBytes = redisKeyBuild.getRelKey().getBytes(StandardCharsets.UTF_8);
+        return redisTemplate.execute((RedisCallback<byte[]>) connection ->
+                connection.stringCommands().get(keyBytes));
+    }
+
+    @Override
     public Boolean setIfAbsent(RedisKeyBuild redisKeyBuild, Object object, long ttl, TimeUnit timeUnit) {
         CacheUtil.checkNotBlank(redisKeyBuild);
         String key = redisKeyBuild.getRelKey();

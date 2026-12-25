@@ -72,6 +72,7 @@ class EndpointExposureCoverageTest {
             "/program/recommend/list",
             "/program/detail",
             "/seat/relate/info",
+            "/seat/bitmap",
             "/ticket/category/select/list",
             // 注册/登录入口与登录前滑块验证码
             "/user/captcha/check/need",
