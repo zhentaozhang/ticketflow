@@ -307,16 +307,6 @@ groups:
           summary: "发现终态订单未登记节目同步 outbox {{ $value }} 笔"
           description: "说明存在绕过 outbox 的状态写路径，需人工核对节目库座位与余票"
 
-      # ---- P1：消息对账进入终态死信 ----
-      - alert: MessageReconcileDead
-        expr: increase(ticketflow_message_reconcile_total{result="dead"}[1h]) > 0
-        for: 5m
-        labels:
-          severity: P1
-        annotations:
-          summary: "消息对账重试耗尽转人工 {{ $value }} 条"
-          description: "customize-service 异常消息达到重试上限，需人工排查并重投"
-
       # ---- P1：退款确认查询持续异常或明确失败 ----
       - alert: PayRefundCheckAbnormal
         expr: increase(ticketflow_pay_refund_check_total{result=~"fail|unknown"}[30m]) > 0

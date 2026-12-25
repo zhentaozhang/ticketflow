@@ -33,11 +33,6 @@ class InternalAccessFilterTest {
                 "/ticketflow/program/program/interior/reduce/remain/number",
                 "/ticketflow/program/program/record/task/update",
                 "/ticketflow/basedata/channel/data/getByCode",
-                "/ticketflow/customize/message/record/select",
-                // 消费/生产记录写接口同样是对账证据链的写入口：匿名改「消费成功」= 伪造对账结果
-                "/ticketflow/customize/message/consumer/record/update",
-                "/ticketflow/customize/message/consumer/record/insert",
-                "/ticketflow/customize/message/producer/record/update",
                 // 订单对账是运维接口：匿名调用会把数据库当压测靶子，不该由公网触达
                 "/ticketflow/order/order/reconciliation/task",
                 "/actuator/env",

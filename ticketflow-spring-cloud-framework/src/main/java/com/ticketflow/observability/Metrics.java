@@ -70,6 +70,17 @@ public final class Metrics {
     public static final String RESULT_ERROR = "error";
     /** 返回体缺失/未知错误码 */
     public static final String RESULT_UNKNOWN = "unknown";
+    /** 延迟取消订单已关单 */
+    public static final String RESULT_CANCELLED = "cancelled";
+    /** 订单已处于终态，本次消费幂等跳过 */
+    public static final String RESULT_NOOP = "noop";
+
+    /* ==================== 延迟订单取消（program/order 经 Redisson 延迟队列） ==================== */
+
+    /** 延迟取消消息投递结果总数，tags：{@link #RESULT}（success/fail） */
+    public static final String DELAY_ORDER_CANCEL_SEND_TOTAL = "ticketflow_delay_cancel_send_total";
+    /** 延迟取消消息消费结果总数，tags：{@link #RESULT}（cancelled/noop/error） */
+    public static final String DELAY_ORDER_CANCEL_CONSUME_TOTAL = "ticketflow_delay_cancel_consume_total";
 
     /* ==================== 对账任务（order-service，每分钟） ==================== */
 

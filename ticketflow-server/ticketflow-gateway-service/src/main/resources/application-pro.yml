@@ -16,15 +16,6 @@ spring:
           metadata:
             title: 基础数据服务
 
-        - id: ${prefix.distinction.name:ticketflow}-customize-service
-          uri: lb://${prefix.distinction.name:ticketflow}-customize-service
-          predicates:
-            - Path=/ticketflow/customize/**
-          filters:
-            - StripPrefix=2
-          metadata:
-            title: 定制化服务
-
         - id: ${prefix.distinction.name:ticketflow}-order-service
           uri: lb://${prefix.distinction.name:ticketflow}-order-service
           predicates:

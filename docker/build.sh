@@ -21,8 +21,8 @@ GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 SOURCE_URL="$(git config --get remote.origin.url 2>/dev/null \
   | sed -E 's#^git@([^:]+):#https://\1/#; s#\.git$##' || true)"
 
-# 全部 7 个微服务
-SVC_LIST=(gateway user base-data customize program order pay)
+# 全部 6 个微服务
+SVC_LIST=(gateway user base-data program order pay)
 SVC_MODULES="$(printf "ticketflow-server/ticketflow-%s-service," "${SVC_LIST[@]}" | sed 's/,$//')"
 
 # 支付宝本地密钥：不存在则现场生成自签密钥对（docker/app/pay.env 已 gitignore，不入库）

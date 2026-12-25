@@ -1,20 +1,16 @@
 package com.ticketflow.messaging;
 
-import com.ticketflow.toolkit.UidGenerator;
-import com.ticketflow.client.MessageRecordClient;
-import com.ticketflow.common.ApiResponse;
-import com.ticketflow.redisson.context.DelayQueueContext;
 import com.ticketflow.core.SpringUtil;
 import com.ticketflow.dto.DelayOrderCancelDto;
-import com.ticketflow.dto.InsertMessageProducerRecordDto;
-import com.ticketflow.dto.UpdateMessageProducerRecordDto;
-import com.ticketflow.enums.MessageSendStatus;
-import com.ticketflow.vo.MessageProducerRecordVo;
+import com.ticketflow.observability.Metrics;
+import com.ticketflow.redisson.context.DelayQueueContext;
+import com.ticketflow.toolkit.UidGenerator;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,16 +29,15 @@ import static org.mockito.Mockito.when;
 
 /**
  * 延迟订单取消消息发送测试。
- * 覆盖：正常流程（insert → push → update SEND_SUCCESS）、
- * insert 失败/异常仍 push、push 失败记 SEND_FAIL、开关关闭不发送
+ * 覆盖：正常投递成功指标、投递失败不阻塞主流程并记失败指标、开关关闭不发送。
  */
 class DelayOrderCancelSendTest {
 
     private DelayOrderCancelSend delayOrderCancelSend;
 
-    private MessageRecordClient messageRecordClient;
-
     private DelayQueueContext delayQueueContext;
+
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeAll
     static void initSpringUtil() {
@@ -60,9 +55,9 @@ class DelayOrderCancelSendTest {
     void setUp() {
         UidGenerator uidGenerator = mock(UidGenerator.class);
         when(uidGenerator.getUid()).thenReturn(1000L);
-        messageRecordClient = mock(MessageRecordClient.class);
         delayQueueContext = mock(DelayQueueContext.class);
-        delayOrderCancelSend = new DelayOrderCancelSend(uidGenerator, delayQueueContext, messageRecordClient);
+        meterRegistry = new SimpleMeterRegistry();
+        delayOrderCancelSend = new DelayOrderCancelSend(uidGenerator, delayQueueContext, meterRegistry);
         ReflectionTestUtils.setField(delayOrderCancelSend, "delayOrderCancel", true);
     }
 
@@ -73,67 +68,39 @@ class DelayOrderCancelSendTest {
         return dto;
     }
 
-    @Test
-    void 正常流程push成功后更新发送日志为成功() {
-        MessageProducerRecordVo recordVo = new MessageProducerRecordVo();
-        recordVo.setId(9L);
-        when(messageRecordClient.insertMessageProducerRecord(any(InsertMessageProducerRecordDto.class)))
-                .thenReturn(ApiResponse.ok(recordVo));
+    private double metricCount(String result) {
+        Counter counter = meterRegistry.find(Metrics.DELAY_ORDER_CANCEL_SEND_TOTAL)
+                .tag(Metrics.RESULT, result).counter();
+        return counter == null ? 0 : counter.count();
+    }
 
-        delayOrderCancelSend.doSendMessage(buildDto());
+    @Test
+    void 正常投递成功并记录成功指标() {
+        delayOrderCancelSend.sendMessage(buildDto());
 
         verify(delayQueueContext).sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
-        ArgumentCaptor<UpdateMessageProducerRecordDto> captor = ArgumentCaptor.forClass(UpdateMessageProducerRecordDto.class);
-        verify(messageRecordClient).updateMessageProducerRecord(captor.capture());
-        assertEquals(9L, captor.getValue().getId());
-        assertEquals(MessageSendStatus.SEND_SUCCESS.getCode(), captor.getValue().getMessageSendStatus());
+        assertEquals(1.0, metricCount(Metrics.RESULT_SUCCESS));
+        assertEquals(0.0, metricCount(Metrics.RESULT_FAIL));
     }
 
     @Test
-    void insert业务码失败时仍发送延迟消息且不更新日志() {
-        when(messageRecordClient.insertMessageProducerRecord(any(InsertMessageProducerRecordDto.class)))
-                .thenReturn(ApiResponse.error("insert失败"));
+    void 投递失败不抛异常并记录失败指标() {
+        doThrow(new RuntimeException("redis异常")).when(delayQueueContext)
+                .sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
 
-        delayOrderCancelSend.doSendMessage(buildDto());
+        delayOrderCancelSend.sendMessage(buildDto());
 
-        verify(delayQueueContext).sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
-        verify(messageRecordClient, never()).updateMessageProducerRecord(any(UpdateMessageProducerRecordDto.class));
+        assertEquals(0.0, metricCount(Metrics.RESULT_SUCCESS));
+        assertEquals(1.0, metricCount(Metrics.RESULT_FAIL));
     }
 
     @Test
-    void insert异常时仍发送延迟消息且不更新日志() {
-        doThrow(new RuntimeException("rpc异常")).when(messageRecordClient)
-                .insertMessageProducerRecord(any(InsertMessageProducerRecordDto.class));
-
-        delayOrderCancelSend.doSendMessage(buildDto());
-
-        verify(delayQueueContext).sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
-        verify(messageRecordClient, never()).updateMessageProducerRecord(any(UpdateMessageProducerRecordDto.class));
-    }
-
-    @Test
-    void push失败时更新发送日志为失败并记录异常() {
-        MessageProducerRecordVo recordVo = new MessageProducerRecordVo();
-        recordVo.setId(9L);
-        when(messageRecordClient.insertMessageProducerRecord(any(InsertMessageProducerRecordDto.class)))
-                .thenReturn(ApiResponse.ok(recordVo));
-        doThrow(new RuntimeException("redis异常")).when(delayQueueContext).sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
-
-        delayOrderCancelSend.doSendMessage(buildDto());
-
-        ArgumentCaptor<UpdateMessageProducerRecordDto> captor = ArgumentCaptor.forClass(UpdateMessageProducerRecordDto.class);
-        verify(messageRecordClient).updateMessageProducerRecord(captor.capture());
-        assertEquals(MessageSendStatus.SEND_FAIL.getCode(), captor.getValue().getMessageSendStatus());
-        assertEquals("redis异常", captor.getValue().getMessageSendException());
-    }
-
-    @Test
-    void 开关关闭时不发送延迟消息() {
+    void 开关关闭时不发送延迟消息也不记指标() {
         ReflectionTestUtils.setField(delayOrderCancelSend, "delayOrderCancel", false);
 
         delayOrderCancelSend.sendMessage(buildDto());
 
-        verify(messageRecordClient, never()).insertMessageProducerRecord(any());
         verify(delayQueueContext, never()).sendMessage(anyString(), anyString(), anyLong(), any(TimeUnit.class));
+        assertEquals(0, meterRegistry.find(Metrics.DELAY_ORDER_CANCEL_SEND_TOTAL).counters().size());
     }
 }

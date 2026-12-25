@@ -76,10 +76,6 @@ rate:
           qps: 300
           burst: 600
           key: route:basedata
-        - prefix: /ticketflow/customize/
-          qps: 200
-          burst: 400
-          key: route:customize
 
 # Feign 超时走 ticketflow-common-defaults.yml 的 feign.client.config.default（网关也 import 了它）
 

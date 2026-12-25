@@ -50,12 +50,6 @@ public final class InternalAccessFilter implements WebFilter {
             "/program/interior/",
             "/program/record/task/",
             "/channel/data/",
-            "/message/record/",
-            // customize-service 的消费/生产记录写接口：这三个路径（含 insert/update）都能改「消费成功」状态，
-            // 是对账证据链的写入口。只封 /message/record/ 会漏掉它们——匿名请求即可把任意 messageId
-            // 伪造成已消费，绕过整个对账体系。
-            "/message/consumer/record/",
-            "/message/producer/record/",
             "/order/reconciliation/",
             "/order/account/order/count",
             // 孤儿锁座回收的存在性查询：只给 program-service 内部用，外部调用等于把订单表当探测靶子

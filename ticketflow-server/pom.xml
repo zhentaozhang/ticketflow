@@ -22,7 +22,6 @@
         <module>ticketflow-gateway-service</module>
         <module>ticketflow-base-data-service</module>
         <module>ticketflow-user-service</module>
-        <module>ticketflow-customize-service</module>
         <module>ticketflow-program-service</module>
         <module>ticketflow-pay-service</module>
     </modules>

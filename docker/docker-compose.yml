@@ -9,7 +9,7 @@
 #   基础设施  mysql / redis / kafka / nacos
 #   可观测性  elasticsearch / prometheus / alertmanager / grafana / jaeger /
 #            loki / promtail（默认关闭，启动时加 --profile ops）
-#   应用服务  gateway / user / base-data / customize / program / order / pay
+#   应用服务  gateway / user / base-data / program / order / pay
 #
 # 可观测性约定：
 #   * 应用镜像内检测到 docker/otel/opentelemetry-javaagent.jar（volume 挂载到 /otel）即自动挂载
@@ -486,35 +486,6 @@ services:
       nacos: { condition: service_healthy }
     healthcheck:
       test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6083/actuator/health >/dev/null 2>&1 || exit 1" ]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 40s
-
-  customize:
-    image: ticketflow/customize:0.0.1-SNAPSHOT
-    <<: *app-deploy
-    build:
-      context: ..
-      dockerfile: docker/app/Dockerfile
-      args:
-        SVC: customize
-        PORT: "6084"
-    # 不发布端口：只有网关是可对外入口
-    environment:
-      <<: *app-env
-      OTEL_SERVICE_NAME: customize
-      JAVA_OPTS: "-Xms160m -Xmx320m -XX:MaxMetaspaceSize=256m"
-    volumes:
-      - ../logs/container:/app/logs
-      - ./otel:/otel:ro
-    depends_on:
-      mysql: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
-      nacos: { condition: service_healthy }
-    healthcheck:
-      test: [ "CMD-SHELL", "curl -fsS http://127.0.0.1:6084/actuator/health >/dev/null 2>&1 || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 10

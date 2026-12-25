@@ -1,4 +1,4 @@
-# 6 个 Servlet 微服务共享的 Web / 文档配置。
+# 5 个 Servlet 微服务共享的 Web / 文档配置。
 # Gateway 是 WebFlux，不引入本文件。
 
 # ── Tomcat 池模型 ────────────────────────────────────────────────────────────
@@ -6,7 +6,7 @@
 # 分档依据只有一条：请求线程会不会被下游阻塞。
 #
 #   档位        服务                       threads.max  min-spare  max-conn  accept
-#   基线(本文件) base-data / customize / pay     100          20      2000     100
+#   基线(本文件) base-data / pay     100          20      2000     100
 #   中档         program                      200          50      2000     100
 #   高档         user                         300          40      6000     150
 #   最高档       order                        500          80     10000     300
