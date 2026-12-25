@@ -37,6 +37,14 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_EMPTY_PLACEHOLDER("d_mai_program_{%s}_seat_empty_%s", "节目座位空结果占位_节目id_票档id", "DB 查空后的短 TTL 占位，防止重复打库", "k"),
 
+    PROGRAM_SEAT_AVAIL_BITMAP("d_mai_program_{%s}_seat_avail_bm_%s", "节目可售座位位图_节目id_票档id", "bit=1 为可售 NO_SOLD", "k"),
+
+    PROGRAM_SEAT_SOLD_BITMAP("d_mai_program_{%s}_seat_sold_bm_%s", "节目已售座位位图_节目id_票档id", "bit=1 为已售 SOLD", "k"),
+
+    PROGRAM_SEAT_TOPOLOGY("d_mai_program_{%s}_seat_topo_%s", "节目座位静态拓扑_节目id_票档id", "紧凑段描述符 totalSeats|segStart:segLen,...", "k"),
+
+    PROGRAM_SEAT_LOCK_OWNER_CATEGORY("d_mai_program_{%s}_seat_lock_owner_%s", "节目票档座位锁定归属_节目id_票档id", "denseIdx -> orderNumber", "k"),
+
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
 
     PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION("d_mai_program_{%s}_ticket_remain_number_hash_resolution_%s", "节目余票数量_节目id_节目票档id", "节目余票数量", "k"),
