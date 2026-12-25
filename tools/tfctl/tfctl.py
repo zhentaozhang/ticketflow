@@ -156,6 +156,145 @@ def cmd_deps(args):
         print(f"  ...（仅显示前 {args.limit} 条）")
 
 
+
+
+def _mysql_query(sql):
+    container = os.environ.get("MYSQL_CONTAINER", "ticketflow-mysql")
+    user = os.environ.get("MYSQL_USER", "root")
+    password = os.environ.get("MYSQL_ROOT_PASSWORD", "root")
+    cmd = ["docker", "exec", container, "mysql", f"-u{user}", f"-p{password}",
+           "-N", "-B", "--default-character-set=utf8mb4", "-e", sql]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or "mysql query failed")
+    return [line.split("\t") for line in out.stdout.strip().splitlines() if line.strip()]
+
+
+def _redis_cmd(*args):
+    container = os.environ.get("REDIS_CONTAINER", "ticketflow-redis")
+    password = os.environ.get("REDIS_PASSWORD", "ticketflow")
+    cmd = ["docker", "exec", container, "redis-cli", "-a", password,
+           "--no-auth-warning", "--raw"] + [str(a) for a in args]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or "redis command failed")
+    return out.stdout.strip()
+
+
+def _union(table, cols, where=""):
+    stmts = []
+    for db in ("ticketflow_program_0", "ticketflow_program_1", "ticketflow_order_0",
+               "ticketflow_order_1", "ticketflow_pay_0", "ticketflow_pay_1"):
+        pass
+    return ""
+
+
+def _union_tables(db_prefix, count, table_prefix, select, where=""):
+    parts = []
+    for db in (0, 1):
+        for t in range(count):
+            parts.append(f"SELECT {select} FROM {db_prefix}_{db}.{table_prefix}_{t} {where}")
+    return " UNION ALL ".join(parts)
+
+
+def cmd_invariants(args):
+    pid = args.program_id
+    failures = []
+
+    # Invariant 1/2: 座位位图与 DB 三态守恒 + 票档余票守恒
+    cat_rows = _mysql_query(
+        _union_tables("ticketflow_program", 2, "d_ticket_category",
+                      "id, program_id, total_number, remain_number",
+                      f"WHERE program_id = {pid} AND status = 1"))
+    if not cat_rows:
+        print(f"[FAIL] program_id={pid} 未找到票档数据")
+        return 1
+    seat_rows = _mysql_query(
+        _union_tables("ticketflow_program", 2, "d_seat",
+                      "ticket_category_id, sell_status, COUNT(*)",
+                      f"WHERE program_id = {pid} GROUP BY ticket_category_id, sell_status"))
+    db_counts = {}
+    for row in seat_rows:
+        try:
+            cid, status, cnt = int(row[0]), int(row[1]), int(row[2])
+        except ValueError:
+            continue
+        db_counts.setdefault(cid, {})[status] = db_counts.setdefault(cid, {}).get(status, 0) + cnt
+    total_ok = True
+    for row in cat_rows:
+        try:
+            cid, total, remain = int(row[0]), int(row[2]), int(row[3])
+        except ValueError:
+            continue
+        counts = db_counts.get(cid, {})
+        no_sold = counts.get(1, 0)
+        lock = counts.get(2, 0)
+        sold = counts.get(3, 0)
+        prefix = os.environ.get("REDIS_PREFIX", "ticketflow")
+        avail_key = f"{prefix}-d_mai_program_{{{pid}}}_seat_avail_bm_{cid}"
+        sold_key = f"{prefix}-d_mai_program_{{{pid}}}_seat_sold_bm_{cid}"
+        if _redis_cmd("EXISTS", avail_key) == "0":
+            print(f"[FAIL] Invariant1 category={cid} 缺少位图 key {avail_key}")
+            failures.append(f"invariant1:{cid}:missing_bitmap")
+            total_ok = False
+        else:
+            redis_avail = int(_redis_cmd("BITCOUNT", avail_key) or 0)
+            redis_sold = int(_redis_cmd("BITCOUNT", sold_key) or 0)
+            if redis_avail != no_sold or redis_sold != sold:
+                print(f"[FAIL] Invariant1 category={cid} DB(no_sold={no_sold},sold={sold}) != Redis(avail={redis_avail},sold={redis_sold})")
+                failures.append(f"invariant1:{cid}:bitmap_mismatch")
+                total_ok = False
+        if remain != total - (lock + sold):
+            print(f"[FAIL] Invariant2 category={cid} remain={remain} != total-{lock}-{sold}")
+            failures.append(f"invariant2:{cid}:remain_mismatch")
+    if total_ok and not any(f.startswith("invariant1") for f in failures):
+        print("[OK] Invariant1 座位位图与 DB 三态守恒 discrepancy=0")
+    if not any(f.startswith("invariant2") for f in failures):
+        print("[OK] Invariant2 票档余票守恒 discrepancy=0")
+
+    # Invariant 3: 锁座归属无孤儿（DB LOCK 座位归属订单存在）
+    lock_rows = _mysql_query(
+        _union_tables("ticketflow_program", 2, "d_seat",
+                      "lock_order_number, COUNT(*)",
+                      f"WHERE program_id = {pid} AND sell_status = 2 GROUP BY lock_order_number"))
+    orphan = 0
+    for row in lock_rows:
+        if len(row) < 2 or row[0] in ("NULL", ""):
+            orphan += int(row[1])
+            continue
+        order_no = row[0]
+        exists = _mysql_query(
+            _union_tables("ticketflow_order", 8, "d_order", "1",
+                          f"WHERE order_number = {order_no} AND order_status = 1 AND status = 1"))
+        if not exists:
+            orphan += int(row[1])
+    if orphan:
+        print(f"[FAIL] Invariant3 锁座归属无孤儿 discrepancy={orphan}")
+        failures.append("invariant3")
+    else:
+        print("[OK] Invariant3 锁座归属无孤儿 discrepancy=0")
+
+    # Invariant 4: 资金账单与订单闭环
+    try:
+        paid_bill = int(_mysql_query(
+            _union_tables("ticketflow_pay", 2, "d_pay_bill", "COUNT(*)", "WHERE pay_bill_status = 13"))[0][0])
+        refunded = int(_mysql_query(
+            _union_tables("ticketflow_pay", 2, "d_refund_bill", "COUNT(*)", "WHERE refund_status = 2"))[0][0])
+        paid_order = int(_mysql_query(
+            _union_tables("ticketflow_order", 8, "d_order", "COUNT(*)", "WHERE order_status = 3 AND status = 1"))[0][0])
+        if paid_bill - refunded != paid_order:
+            print(f"[FAIL] Invariant4 PAID({paid_bill}) - REFUND({refunded}) != PAID_ORDER({paid_order})")
+            failures.append("invariant4")
+        else:
+            print(f"[OK] Invariant4 资金账单与订单闭环 discrepancy=0 (paid={paid_bill}, refund={refunded}, orders={paid_order})")
+    except Exception as e:
+        print(f"[FAIL] Invariant4 查询失败: {e}")
+        failures.append("invariant4:error")
+
+    print(f"== invariants program_id={pid} failures={len(failures)} ==")
+    return 1 if failures else 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="tfctl", description="TicketFlow 效能 CLI")
     parser.add_argument(
@@ -174,13 +313,16 @@ def build_parser():
     p_deps.add_argument("--limit", type=int, default=50)
     p_deps.set_defaults(func=cmd_deps)
 
+    p_inv = sub.add_parser("invariants", help="四大账实守恒机检")
+    p_inv.add_argument("--program-id", type=int, required=True)
+    p_inv.set_defaults(func=cmd_invariants)
+
     return parser
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    args.func(args)
-    return 0
+    return args.func(args) or 0
 
 
 if __name__ == "__main__":
