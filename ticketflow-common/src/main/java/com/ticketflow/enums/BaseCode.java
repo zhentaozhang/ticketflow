@@ -224,6 +224,8 @@ public enum BaseCode {
             Module.PROGRAM, Category.DEPENDENCY),
     PROGRAM_ORDER_STRATEGY_NOT_EXIST(300603, "创建订单策略不存在",
             "program.order_strategy.not_found", Module.PROGRAM, Category.DEPENDENCY),
+    WAITING_ROOM_REQUIRED(300510, "请先进入虚拟排队室获取准入通行证",
+            "program.waiting_room.required", Module.PROGRAM, Category.CONCURRENCY),
 
     /* ==================== 40 订单 ==================== */
 
