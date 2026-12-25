@@ -12,6 +12,12 @@
       </el-breadcrumb>
     </div>
 
+    <WaitingRoomOverlay
+      v-model="waitingVisible"
+      :program-id="String(detailList.id ?? '')"
+      @admitted="onAdmissionPass"
+    />
+
     <div class="wrapper">
       <div class="box-left">
         <DetailHeroSkeleton v-if="loading" />
@@ -77,6 +83,9 @@ import DetailSidebar from './components/DetailSidebar.vue'
 import DetailHeroSkeleton from './components/DetailHeroSkeleton.vue'
 
 import { getProgramDetails } from '@/api/contentDetail'
+import WaitingRoomOverlay from '@/components/waiting-room/WaitingRoomOverlay.vue'
+import { enterWaitingRoom, saveAdmissionPass } from '@/api/waitingRoom'
+import { isSuccessResponse } from '@/utils/response'
 import { getProgramRecommendList } from '@/api/recommendlist'
 import { useAuth } from '@/composables/useAuth'
 import { toPositiveInt } from '@/utils/number'
@@ -292,6 +301,54 @@ function detailClick(selector: string, order: number): void {
   if (element) element.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+const waitingVisible = ref(false)
+let pendingBuyAction: 'normal' | 'seat' | null = null
+
+async function requestAdmission(action: 'normal' | 'seat'): Promise<void> {
+  pendingBuyAction = action
+  try {
+    const response = await enterWaitingRoom(detailList.value.id ?? '')
+    if (isSuccessResponse(response) && response.data) {
+      if (response.data.admitted) {
+        if (response.data.admissionPass) {
+          saveAdmissionPass(response.data.admissionPass)
+        }
+        proceedBuy(action)
+        return
+      }
+    }
+  } catch {
+    // 排队接口不可用时按非排队模式直接放行，避免误伤正常购票
+  }
+  waitingVisible.value = true
+}
+
+function onAdmissionPass(): void {
+  if (pendingBuyAction) {
+    proceedBuy(pendingBuyAction)
+  }
+}
+
+function proceedBuy(action: 'normal' | 'seat'): void {
+  if (action === 'seat') {
+    saveSeatContext(detailList.value)
+    router.push({
+      name: 'SeatSelect',
+      state: { detailList: JSON.stringify(detailList.value) },
+    })
+    return
+  }
+  const orderState: PendingOrderContext = {
+    detailList: detailList.value,
+    allPrice: allPrice.value,
+    countPrice: countPrice.value,
+    num: num.value,
+    ticketCategoryId: ticketCategoryId.value,
+  }
+  savePendingOrder(orderState)
+  router.push({ name: 'orderIndex', state: toRouterState(orderState) })
+}
+
 const nowBuy = (): void => {
   if (!ticketCategoryId.value) {
     toast.warning('请选择您要购买的票档！')
@@ -303,18 +360,8 @@ const nowBuy = (): void => {
     return
   }
 
-  // 上下文统一由 utils/orderContext 负责：缓存写 sessionStorage，
-  // history.state 给本次导航用（省一次解析）。
-  const orderState: PendingOrderContext = {
-    detailList: detailList.value,
-    allPrice: allPrice.value,
-    countPrice: countPrice.value,
-    num: num.value,
-    ticketCategoryId: ticketCategoryId.value,
-  }
-  savePendingOrder(orderState)
-
-  router.push({ name: 'orderIndex', state: toRouterState(orderState) })
+  // 排队室开启时先取准入通行证，放行后再进入下单页
+  requestAdmission('normal')
 }
 
 const seatBuy = (): void => {
@@ -323,11 +370,7 @@ const seatBuy = (): void => {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  saveSeatContext(detailList.value)
-  router.push({
-    name: 'SeatSelect',
-    state: { detailList: JSON.stringify(detailList.value) },
-  })
+  requestAdmission('seat')
 }
 </script>
 

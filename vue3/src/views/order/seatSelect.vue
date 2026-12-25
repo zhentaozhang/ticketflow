@@ -3,9 +3,15 @@
     <div class="seat-select-container">
       <div class="seat-select-toolbar">
         <span>座位状态以刷新时为准</span>
-        <el-button size="small" plain :loading="loading" @click="fetchSeatData">
-          刷新座位
-        </el-button>
+        <div>
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button value="classic">经典视图</el-radio-button>
+            <el-radio-button value="bitmap">位图视图</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" plain :loading="loading" @click="fetchSeatData">
+            刷新座位
+          </el-button>
+        </div>
       </div>
       <SeatPriceFilter
         v-model:selected="selectedPrice"
@@ -17,6 +23,14 @@
 
       <div class="seat-area">
         <el-skeleton v-if="loading" :rows="8" animated />
+        <template v-else-if="viewMode === 'bitmap'">
+          <SeatBitmapMap
+            v-if="bitmapCategoryId"
+            :program-id="detailList.id ?? ''"
+            :ticket-category-id="bitmapCategoryId"
+          />
+          <TfEmpty v-else icon="ticket" title="请选择票档查看座位位图" />
+        </template>
         <TfEmpty v-else-if="!rows.length" icon="ticket" title="该场次暂未开放选座" />
         <SeatMap v-else :rows="rows" @pick="onPickSeat" />
       </div>
@@ -61,6 +75,7 @@ import { codeEquals } from '@/utils/code'
 import type { Seat } from '@/types/seat'
 import type { ProgramDetailVo } from '@/types/api'
 import SeatPriceFilter from './components/SeatPriceFilter.vue'
+import SeatBitmapMap from './components/SeatBitmapMap.vue'
 import SeatMap from './components/SeatMap.vue'
 import SeatSummaryBar from './components/SeatSummaryBar.vue'
 import TfEmpty from '@/components/ui/TfEmpty.vue'
@@ -79,10 +94,19 @@ const seatData = ref({
 /** 服务端座位图版本：回传后若未变更，服务端只回 notModified，不传座位体 */
 const seatVersion = ref('')
 const loading = ref(false)
+const viewMode = ref<'classic' | 'bitmap'>('classic')
 
 /** 限购张数跟随节目详情，接口没下发时才退回默认 6 */
 const maxSeats = computed(() =>
   toPositiveInt(detailList.value.perOrderLimitPurchaseCount, DEFAULT_MAX_SEATS),
+)
+
+const bitmapCategoryId = computed(() =>
+  selectedSeats.value.length
+    ? selectedSeats.value[0].ticketCategoryId
+    : sortedPriceList.value.length
+      ? sortedPriceList.value[0].id
+      : '',
 )
 
 const {

@@ -34,6 +34,7 @@ class WaitlistDarkPoolIT {
     private static LettuceConnectionFactory connectionFactory;
     private static StringRedisTemplate redis;
     private static DefaultRedisScript<String> script;
+    private static DefaultRedisScript<String> flushScript;
 
     @BeforeAll
     static void setUp() {
@@ -45,6 +46,10 @@ class WaitlistDarkPoolIT {
         script.setScriptSource(new ResourceScriptSource(
                 new ClassPathResource("lua/programSeatDarkPoolMatch.lua")));
         script.setResultType(String.class);
+        flushScript = new DefaultRedisScript<>();
+        flushScript.setScriptSource(new ResourceScriptSource(
+                new ClassPathResource("lua/programSeatDarkPoolFlush.lua")));
+        flushScript.setResultType(String.class);
     }
 
     @AfterAll
@@ -90,5 +95,28 @@ class WaitlistDarkPoolIT {
         // 队头 4 连座候补保留在队列
         assertEquals(1L, redis.opsForZSet().zCard("it:dp:zset"));
         assertEquals(1.0, redis.opsForZSet().score("it:dp:zset", "w1:u1:4:1:9001"));
+    }
+
+    @Test
+    void flushShouldReturnUnmatchedDarkPoolSeatsToPublicPool() {
+        byte[] bytes = new byte[2];
+        bytes[0] = (byte) 0xF0;
+        bytes[1] = 0;
+        redis.getConnectionFactory().getConnection()
+                .set("it:fl:avail".getBytes(StandardCharsets.UTF_8), bytes);
+        // 暗池里 2、3 号位（对应 avail 已为 0）
+        redis.opsForValue().setBit("it:fl:dark", 2, true);
+        redis.opsForValue().setBit("it:fl:dark", 3, true);
+        redis.opsForHash().put("it:fl:owner", "2", "9001");
+
+        String result = redis.execute(flushScript,
+                List.of("it:fl:dark", "it:fl:avail", "it:fl:owner"));
+
+        assertEquals(0, JSON.parseObject(result).getIntValue("code"));
+        assertEquals(2, JSON.parseObject(result).getJSONArray("indices").size());
+        assertEquals(true, redis.opsForValue().getBit("it:fl:avail", 2));
+        assertEquals(true, redis.opsForValue().getBit("it:fl:avail", 3));
+        assertEquals(false, redis.opsForValue().getBit("it:fl:dark", 2));
+        assertEquals(null, redis.opsForHash().get("it:fl:owner", "2"));
     }
 }

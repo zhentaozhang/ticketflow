@@ -85,6 +85,10 @@ instance.interceptors.request.use(
     if (token) {
       config.headers.set('token', token)
     }
+    const admissionPass = sessionStorage.getItem('ticketflow:admissionPass')
+    if (admissionPass) {
+      config.headers.set('X-Admission-Pass', admissionPass)
+    }
     return config
   },
   (error) => Promise.reject(error),
