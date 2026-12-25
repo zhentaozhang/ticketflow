@@ -118,7 +118,7 @@ class TableOrderComplexGeneArithmeticTest {
 
     @Test
     void doSharding_orderNumberIn_routesToEveryMatchingTable() {
-        // 回归 P0-1：IN 查询跨基因位时必须 union 路由，只取 findFirst 会静默丢掉其余分表的数据
+        // IN 查询跨基因位时必须 union 路由，只取 findFirst 会静默丢掉其余分表的数据
         List<Long> orderNumbers = List.of(1L << 32 | 0x2AL, 1L << 32 | 0x2BL);
         Collection<String> result = doSharding(colsOfList("order_number", orderNumbers));
         assertEquals(Set.of("d_order_2", "d_order_3"), new HashSet<>(result));

@@ -69,9 +69,9 @@ public class RefundCheckTask {
     /**
      * 单轮执行骨架：单线程 + 不排队 + 多实例互斥 + 跳过/异常记指标，见 {@link ScheduledRoundRunner}。
      * <p>
-     * 原先这里用的是 {@code BusinessThreadPool}（业务共用的舱壁池）：抢票尖峰期池满会直接抛拒绝异常，
+     * 不能复用 {@code BusinessThreadPool}（业务共用的舱壁池）：抢票尖峰期池满会直接抛拒绝异常，
      * 这一轮退款确认就没了——而退款确认恰恰是"钱可能已经退出去了"的时候最该跑的。
-     * 换成本类自己的单线程池之后，最坏情况只是"上一轮没跑完，这一轮跳过"，不会丢轮次。
+     * 使用本类自己的单线程 runner，最坏情况只是"上一轮没跑完，这一轮跳过"，不会丢轮次。
      */
     private final ScheduledRoundRunner runner = ScheduledRoundRunner.create(
             "refund-check-task", Metrics.PAY_REFUND_CHECK_TOTAL, this::metricRegistry);

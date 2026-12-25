@@ -45,7 +45,7 @@ SELECT 1000230000 + n,
 SELECT COUNT(*) AS seats_after_seed FROM d_seat_0 WHERE program_id = 100000;
 
 -- 3) 追加第二批 6 万座位：id 1000430001..1000490000（行 2001..2600）
---    用途：400 rps × 10 分钟需要 24 万单，原来的 20 万座会在第 8 分钟耗尽。
+--    用途：400 rps × 10 分钟需要 24 万单，只有 20 万座会在第 8 分钟耗尽。
 --    仍然是每行 100 座，与 lib/common.js 的 seatOf() 同一映射。
 INSERT INTO d_seat_0 (id, program_id, ticket_category_id, row_code, col_code,
                       seat_type, price, sell_status, create_time, edit_time, status)

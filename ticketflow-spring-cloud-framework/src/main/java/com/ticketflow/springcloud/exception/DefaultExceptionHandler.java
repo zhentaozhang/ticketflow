@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  * 按异常类型分三层处理：
  * TicketFlowFrameException → 业务异常，返回自定义 code + message
  * MethodArgumentNotValidException → Spring 参数校验失败，返回 PARAMETER_ERROR + 字段级错误列表
- * Throwable → 兜底：统一返回 -100 "网络异常"
+ * Throwable → 兜底：统一返回 {@link BaseCode#SYSTEM_ERROR}
  * <p>
  * 与 Gateway 层的 GatewayDefaultExceptionHandler 对应——Gateway 层捕获后
  * 以 HTTP 200 + ApiResponse.code 形式传递，下游服务直接抛 TicketFlowFrameException 即可。

@@ -34,7 +34,7 @@ import static com.ticketflow.core.DistributedLockConstants.PROGRAM_RECORD_ORPHAN
  * 孤儿锁座回收。
  * <p>
  * <b>问题边界</b>：{@code programDataCreateOrderResolution.lua} 扣减成功后，进程在「发 Kafka」之前
- * 被 kill（发布、OOM、节点回收），结果是：座位在 LOCK 区、余票已扣、限购计数已加，
+ * 被 kill（发布、OOM、节点回收），结果是：座位被本单锁定（owner 指向本单、avail=0）、余票已扣、限购计数已加，
  * 但<b>没有订单行、没有 Kafka 消息、没有 PENDING、没有 DISCARD_ORDER</b>。
  * 现有对账以 {@code OrderProgram} 为驱动，扫不到这种「什么都没留下」的情况；
  * 而锁座 TTL 跟随演出时间（可能数周），这段时间里这张座位卖不出去。

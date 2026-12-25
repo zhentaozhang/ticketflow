@@ -12,11 +12,11 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Lua 脚本桥接：节目数据编辑后的原子 Redis 更新。
- * 加载 programDataResolution.lua，在 Redis 中执行 HINCRBY 恢复余票 +
- * HDEL 删除旧座位 + HMSET 写入新座位的原子操作。
+ * Lua 脚本桥接：下单失败 / 丢弃订单时的位图座位与余票回滚。
+ * 加载 programDataResolution.lua，仅当 owner_cat[denseIdx] == orderNumber 时
+ * 释放座位（avail=1、sold=0、清 owner），并按实际释放数回补余票。
  *
- * 被 ProgramOrderService.rollbackProgramCache() 在订单回滚/取消链路调用。
+ * 被 ProgramOrderCompensationService 在订单回滚/取消链路调用。
  */
 @Slf4j
 @Component
@@ -27,8 +27,7 @@ public class ProgramCacheRollbackOperate {
     private DefaultRedisScript redisScript;
     
     /**
-     * 加载 Lua 脚本 programDataResolution.lua。
-     * 该脚本原子执行：HINCRBY 恢复/扣减余票 → HDEL 删除旧座位 → HMSET 写入新座位。
+     * 加载 Lua 脚本 programDataResolution.lua（位图回滚：释放本单座位并回补余票）。
      */
     @PostConstruct
     public void init(){
@@ -48,8 +47,8 @@ public class ProgramCacheRollbackOperate {
      * （例如座位已不属于本单、owner 已被清掉）。调用方必须区分这一点，
      * 否则"回滚被完整跳过"会被当成"回滚成功"，余票与座位就停在错误状态且无人发现。
      *
-     * @param keys Redis key 列表（节目座位/余票 Hash key）
-     * @param args Lua 脚本参数（新座位数据、余票变化量等）
+     * @param keys Redis key 列表（占位，脚本按 ARGV 定位）
+     * @param args Lua 脚本参数（座位图版本号模板、programId、orderNumber、分组 JSON）
      * @return 实际迁移的座位数；脚本人不可用或执行异常时返回 -1（与"0 个座位"区分）
      */
     public long programCacheOperate(List<String> keys, String[] args) {

@@ -205,7 +205,7 @@ public class RedisCacheImpl implements RedisCache {
      * 只判 {@code Boolean.TRUE.equals(...)} 会让本方法恒返回全 false：调用方
      * {@code ProgramOrderService.ensureTicketCategoryCache}
      * 因此每单都误判「缓存未预热」，座位全量回源 + 余票每单取一次分布式读锁（冷缓存场景下
-     * 单票档 6591 次 d_ticket_category 回源 → 抢锁超时 40037/70005）。
+     * 单票档 6591 次 d_ticket_category 回源，引发缓存读锁超时 / 分布式锁加锁失败）。
      * <p>
      * 这里同时兼容 {@code Number} 与 {@code Boolean} 两种应答形态。
      */
@@ -504,7 +504,7 @@ public class RedisCacheImpl implements RedisCache {
         }
         // 精确匹配删不到时的兜底：取出元素反序列化后重新序列化，字段顺序/空值处理可能与写入时不同，
         // 导致 LREM 精确匹配失效、元素残留（队列无限增长、每轮重复处理）。
-        // 这里改为逐条读取“原始字符串”，按反序列化对象的相等性定位，再用原始字符串精确删除，保证删除必然生效。
+        // 必须逐条读取“原始字符串”，按反序列化对象的相等性定位，再用原始字符串精确删除，保证删除必然生效。
         if (value instanceof String) {
             return Objects.requireNonNullElse(removed, 0L);
         }

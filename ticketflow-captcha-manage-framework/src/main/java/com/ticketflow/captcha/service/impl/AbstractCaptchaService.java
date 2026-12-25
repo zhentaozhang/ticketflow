@@ -140,7 +140,7 @@ public abstract class AbstractCaptchaService implements CaptchaService {
             this.waterMarkFont = new Font(waterMarkFontStr, Font.BOLD, HAN_ZI_SIZE / 2);
             return;
         }
-        // 只捕 Font.createFont 真正声明的两类异常；原先 catch (Exception) 会把
+        // 只捕 Font.createFont 真正声明的两类异常；catch (Exception) 会把
         // 配置拼错、NPE 这类编程错误一起吞成「字体加载失败」，掩盖问题。
         try (InputStream fontStream = getClass().getResourceAsStream("/fonts/" + waterMarkFontStr)) {
             if (fontStream == null) {

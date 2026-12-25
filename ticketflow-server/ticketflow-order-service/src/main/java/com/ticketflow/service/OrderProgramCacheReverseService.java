@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
 import static com.ticketflow.constant.Constant.GLIDE_LINE;
 
 /**
- * 订单侧的节目缓存逆向收敛：支付/取消/丢弃订单时，把座位与余票在 Redis 三区（LOCK / NO_SOLD / SOLD）之间迁移，
+ * 订单侧的节目缓存逆向收敛：支付/取消/丢弃订单时，把位图座位状态与余票在 Redis 中收敛，
  * DB 侧统一由订单 outbox 收敛；V1/V2 只在座位状态语义上保留差异。
  * <p>
  * 这族逻辑只依赖 Redis、节目服务与订单表的只读查询，
@@ -59,7 +59,7 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
 @RequiredArgsConstructor
 public class OrderProgramCacheReverseService {
 
-    /** 座位/余票三区 Hash 的派生有效期：30 分钟。 */
+    /** 座位位图 owner/余票缓存的派生有效期：30 分钟。 */
     private static final long PROGRAM_HASH_EXPIRE_SECONDS = 1800L;
 
     /** 流水区在座位/余票基础上再保留 7 天，便于事后追溯。 */
@@ -101,7 +101,7 @@ public class OrderProgramCacheReverseService {
      * （{@link OrderProgramSyncService}），推不动就退避重试，不能"推一次失败只看日志"。
      *
      * <p>
-     * 方法只做 Redis 三区迁移和排级索引失效，不需要 {@code orderVersion}：
+     * 方法只做 Redis 位图座位/余票收敛和排级索引失效，不需要 {@code orderVersion}：
      * DB 侧收敛统一交给 outbox（{@link OrderProgramSyncService}），
      * V1/V2 在 Redis 收敛上没有分支差异。
      */
@@ -233,8 +233,8 @@ public class OrderProgramCacheReverseService {
         Map<Long, List<Long>> seatMap = orderTicketUserCreateDtoList.stream().collect(Collectors.groupingBy(
                 OrderTicketUserCreateDto::getTicketCategoryId,
                 Collectors.mapping(OrderTicketUserCreateDto::getSeatId, Collectors.toList())));
-        // 座位是否可回滚由 loadSeatVoForReverse 判定：在 SOLD 区的跳过（已被别人买走，不能回滚成可售），
-        // 其余座位即使已不在 LOCK 区也要回写——重复回写的余票虚增由 Lua 的 HEXISTS 幂等判据挡住。
+        // 座位是否可回滚由 Lua 的 owner 校验判定：owner 不是本单的跳过（已被别人买走或已释放，不能回滚成可售），
+        // 重复调用只按实际释放的座位数回补余票，不会虚增。
         if (CollectionUtil.isEmpty(seatMap)) {
             log.info("丢弃订单回滚跳过 没有需要回滚的座位 订单号 : {}", orderCreateMq.getOrderNumber());
             return true;

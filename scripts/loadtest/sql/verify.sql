@@ -58,7 +58,7 @@ SELECT '落库订单数' AS metric,
      + (SELECT COUNT(*) FROM ticketflow_order_1.d_order_7 WHERE program_id = 100000) AS value;
 
 -- ---------------------------------------------------------------------------
--- 3) 座位三区守恒：未售(1) + 锁定(2) + 已售(3) = 座位总数
+-- 3) 座位状态分布：未售(1) + 锁定(2) + 已售(3) = 座位总数
 -- ---------------------------------------------------------------------------
 SELECT '座位状态分布' AS metric, sell_status, COUNT(*) AS value
   FROM ticketflow_program_0.d_seat_0

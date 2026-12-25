@@ -96,10 +96,9 @@ export function login(userIndex) {
 /**
  * setup 阶段批量登录：每批 50 个并发，只返回**成功**的 {userIndex, token}。
  *
- * 关键：必须把 userIndex 和 token 绑在一起返回。
- * 之前只返回 token 数组、用 (__VU-1) % tokens.length 取 token、
- * 却用 (__VU-1) % USERS 取观演人 —— 一旦有登录失败（tokens.length < USERS），
- * 两者就会错位，拿 A 的 token 配 B 的观演人下单，报「此购票人不存在」。
+ * 关键：必须把 userIndex 和 token 绑在一起返回，不能只返回 token 数组再用 __VU 取模：
+ * 一旦有登录失败（tokens.length < USERS），token 与观演人就会错位，
+ * 拿 A 的 token 配 B 的观演人下单，报「此购票人不存在」。
  * 那不是系统瓶颈，是脚本 bug。
  *
  * 批间 sleep 0.3s：网关对 /ticketflow/user/ 的路由限流是 300 qps，

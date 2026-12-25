@@ -66,7 +66,7 @@ class TicketSigningKeyProviderTest {
         provider.initialize();
 
         assertTrue(provider.verify("v2", 11L, 22L, provider.sign("v2", 11L, 22L)));
-        // 未在 signing-keys 里声明的密钥不参与验签，不做 legacy 兜底重试
+        // 未在 signing-keys 里声明的密钥不参与验签，不会回退到默认密钥重试
         assertFalse(provider.verify("v2", 11L, 22L,
                 hmac(TicketSigningKeyProvider.DEFAULT_SECRET, "v2|11|22")));
     }

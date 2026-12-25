@@ -99,7 +99,7 @@ class DatabaseOrderComplexGeneArithmeticTest {
 
     @Test
     void doSharding_orderNumberIn_routesToEveryMatchingDatabase() {
-        // 回归 P0-1：IN 查询跨库基因位时必须 union 路由，只取 findFirst 会静默丢掉另一个库的数据
+        // IN 查询跨库基因位时必须 union 路由，只取 findFirst 会静默丢掉另一个库的数据
         long geneDs0 = 0x2AL; // (0x2A >> 2) & 1 = 0 → ds_0
         long geneDs1 = 0x3FL; // (0x3F >> 2) & 1 = 1 → ds_1
         List<Long> orderNumbers = List.of(1L << 32 | geneDs0, 1L << 32 | geneDs1);

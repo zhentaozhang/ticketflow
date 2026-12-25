@@ -32,9 +32,9 @@ route:
       group_interval: 30s
       repeat_interval: 30m
 
-# 说明：曾尝试「P0 存在时抑制 P1/P2」，但本项目的 P0 与 P1/P2 告警 alertname 不同，
+# 说明：不配置「P0 存在时抑制 P1/P2」：本项目的 P0 与 P1/P2 告警 alertname 不同，
 # 且没有可用于“同一目标”的公共标签（programId/topic/reason 等只在部分规则出现），
-# 按 alertname 相等抑制永远不会命中，属无效规则，故移除。
+# 按 alertname 相等抑制永远不会命中。
 # 若需系统级抑制：先给全部告警规则统一加 service 标签，再以 equal: ['service'] 实现。
 
 receivers:

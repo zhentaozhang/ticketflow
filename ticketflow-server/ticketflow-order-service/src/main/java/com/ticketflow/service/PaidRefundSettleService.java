@@ -96,8 +96,9 @@ public class PaidRefundSettleService {
         ProgramSyncPayload payload = ProgramSyncPayload.of(
                 order.getProgramId(), order.getOrderNumber(), order.getUserId(), order.getIdentifierId(),
                 SellStatus.NO_SOLD.getCode(), order.getOrderVersion(), seatMap);
-        // 退款与未支付取消的 sellStatus 都是 NO_SOLD，但 Redis 源区不同：
-        // 退款必须从 SOLD 区回迁，不能按 LOCK 归属回滚。
+        // 退款与未支付取消的 sellStatus 都是 NO_SOLD，但 Redis 源状态不同：
+        // 退款前座位已售（sold_bm=1），未支付取消时座位仍归本单锁定（owner 指向本单），
+        // 反向 Lua 需要靠 orderStatus 区分迁移路径。
         payload.setOrderStatus(OrderStatus.REFUND.getCode());
         String payloadJson = JSON.toJSONString(payload);
         orderProgramSyncMapper.enqueue(order.getOrderNumber(), now, payloadJson);

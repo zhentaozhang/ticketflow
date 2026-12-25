@@ -92,7 +92,7 @@ public final class Metrics {
      * 对账流水非法键跳过次数。
      * <p>
      * 键格式为 {@code 记录类型_记录标识_用户id}，历史数据里存在 {@code reduce_null_1} 这类缺少记录标识的行：
-     * 直接 Long.valueOf 会抛异常打挂整轮对账，所以改为跳过并计数。这个指标必须配告警——
+     * 直接 Long.valueOf 会抛异常打挂整轮对账，所以必须跳过并计数。这个指标必须配告警——
      * 跳过意味着对应订单不会被自动标记对账，静默积压等于永久不一致。
      */
     public static final String RECONCILE_INVALID_KEY_TOTAL = "ticketflow_reconcile_invalid_key_total";

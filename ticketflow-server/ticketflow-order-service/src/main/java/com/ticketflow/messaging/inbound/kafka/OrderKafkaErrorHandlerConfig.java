@@ -52,7 +52,7 @@ public class OrderKafkaErrorHandlerConfig {
         backOff.setMaxElapsedTime(RETRY_MAX_ELAPSED_MS);
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(discardRecorder, backOff);
         // 只把"确定性业务失败"标成不可重试；TicketFlowFrameException 太宽，
-        // 40039（缓存重建中）/70005（抢锁失败）也属于它，一刀切会把可恢复故障直接丢单。
+        // CACHE_NOT_READY（缓存重建中）/SERVICE_LOCK_FAIL（抢锁失败）也属于它，一刀切会把可恢复故障直接丢单。
         errorHandler.addNotRetryableExceptions(NonRetryableOrderException.class);
         // 消息体本身就解析不了：也是确定性失败。而且不退避重试很重要——
         // 一条坏消息会在重试期间把这个分区堵住，后面的消息会被推迟，

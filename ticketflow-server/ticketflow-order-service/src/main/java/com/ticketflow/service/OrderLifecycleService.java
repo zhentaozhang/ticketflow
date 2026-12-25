@@ -213,7 +213,7 @@ public class OrderLifecycleService {
                     orderProgramCacheReverseService.safeRollbackAccountOrderCount(
                             order.getUserId(), order.getProgramId(), updateTicketUserOrderResult);
                 }
-                // Redis 三区回迁保持同步：它是一次 Lua 调用，无网络、无重试兜底，
+                // Redis 位图座位/余票回迁保持同步：它是一次 Lua 调用，无网络、无重试兜底，
                 // 异步化只会把"静默失败"的概率放大，收益为零。
                 orderProgramCacheReverseService.syncProgramCache(
                         programId,

@@ -104,7 +104,7 @@ public interface RedisCache {
     void del(Collection<RedisKeyBuild> keys);
 
     /**
-     * 异步删除 key（Redis UNLINK）。用于座位三区等大 Hash，
+     * 异步删除 key（Redis UNLINK），用于座位位图/余票等大 key，
      * 避免 DEL 在大 key 上同步释放内存阻塞 Redis。
      */
     void unlink(Collection<RedisKeyBuild> keys);
@@ -255,7 +255,7 @@ public interface RedisCache {
      * 批量读取 Hash，保留每个 field 对应的 null 占位。
      * <p>
      * {@link #multiGetForHash(RedisKeyBuild, List, Class)} 会过滤 null，调用方无法判断
-     * “座位不存在”和“返回列表被截断”；需要逐座位判断锁定/目标区的场景必须用本方法。
+     * “座位不存在”和“返回列表被截断”；需要逐座位判断锁定/已售归属的场景必须用本方法。
      *
      * @param redisKeyBuild key
      * @param hashKeys      需要读取的 field 列表

@@ -46,7 +46,7 @@ public class ProgramOrderV2Strategy implements ProgramOrderStrategy {
      *
      * 两个“挪出临界区”的设计都是为了缩短锁持有时间：
      * 一是缓存预热（冷缓存时要读整张座位表，放在锁内会把后面的请求全部堵到 tryLock 超时），
-     * 二是 Kafka 发送确认（网络操作，同步等待会放大锁竞争失败 70005）。
+     * 二是 Kafka 发送确认（网络操作，同步等待会放大锁竞争失败）。
      *
      * @param programOrderCreateDto 订单创建参数
      * @return 订单编号

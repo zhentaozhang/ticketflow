@@ -39,9 +39,9 @@ export const CHILD_CATEGORIES = [
 /**
  * 城市池 —— 节目按序号轮流落在这几个城市里
  *
- * 原来所有节目都写死 areaId 110100（北京），分类页点「上海 / 广州 …」
- * 后端按 areaId 过滤后一条都不剩，看起来像筛选坏了。这里让城市分布
- * 均匀，选任何城市都能看到结果，选「全部」才拿到全集。
+ * 节目必须分布在这些城市里：全部写死 areaId 110100（北京）时，
+ * 分类页点「上海 / 广州 …」后端按 areaId 过滤后一条都不剩，看起来像筛选坏了。
+ * 城市分布均匀后，选任何城市都能看到结果，选「全部」才拿到全集。
  * CITY / HOT_CITIES / OTHER_CITIES 也都从这份清单派生，避免两处 city id 打架。
  */
 export const CITIES = [
@@ -142,7 +142,7 @@ export const PROGRAM_DETAIL = {
   depositSpecification: '无',
   // 服务保障 5 项
   // 全部是后端 ProgramVo 的 Integer 字段，必须给数字：给字符串会掩盖
-  // 「value === '1' 恒为假」这类判码缺陷（前端曾因此永远显示不出预售/选座）
+  // 「value === '1' 恒为假」这类判码缺陷（会让前端永远显示不出预售/选座）
   permitRefund: 1,
   relNameTicketEntrance: 1,
   permitChooseSeat: 1,
@@ -254,7 +254,7 @@ export const ORDER_DETAIL = {
   payOrderType: 1,
   // 后端 OrderService.createOrder 里直接 setDistributionMode("电子票") /
   // setTakeTicketMode("请使用购票人身份证直接入场")，存的是中文文案不是枚举码。
-  // 之前 mock 里写 '1'，详情页就原样把 "1" 渲染出来了 —— 是 mock 与后端不一致。
+  // 写成 '1' 会让详情页原样渲染出 "1"，与后端不一致。
   distributionMode: '电子票',
   takeTicketMode: '请使用购票人身份证直接入场',
   createOrderTime: '2026-11-25 12:00:00',
@@ -290,7 +290,7 @@ export const USER_INFO = {
   gender: 1,
   idNumber: '110101199001011234',
   // Integer：1 已验证 / 0 未验证。这里故意给 0 —— 后端未验证的用户在
-  // 账号设置页应显示「未验证」（警告图标），而改造前 0 === '0' 恒假会误显示成已认证。
+  // 账号设置页应显示「未验证」（警告图标）；若写成字符串，0 === '0' 恒假会误显示成已认证。
   relAuthenticationStatus: 0,
   emailStatus: 0,
 }

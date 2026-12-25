@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# 修复历史订单里 identifier_id IS NULL 的脏数据（T0-1b）。
+# 修复历史订单里 identifier_id IS NULL 的脏数据。
 #
-# 背景：V1/早期链路曾在缺少记录标识时仍写入订单，导致 Redis 流水键变成
-# reduce_null_<userId>。对账任务解析该键会抛 NumberFormatException，整轮对账被打挂；
+# 背景：旧格式订单缺少记录标识，导致 Redis 流水键变成 reduce_null_<userId>。
+# 对账任务解析该键会抛 NumberFormatException，整轮对账被打挂；
 # 这些订单也永远不会被自动标记为已对账。
 #
 # 修复口径（只加状态、不删数据，可重复执行）：

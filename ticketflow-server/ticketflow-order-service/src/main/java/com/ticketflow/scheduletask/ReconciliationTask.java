@@ -39,9 +39,8 @@ import static com.ticketflow.core.DistributedLockConstants.RECONCILIATION_TASK_L
 
 /**
  * Redis ↔ DB 数据对账定时任务（每 1 分钟执行一次，见 {@link #reconciliationTask()}）。
- * 扫描 ProgramRecordTask 中未处理的记录，
- * 检测 Redis 中 lock 超时的座位，清理并恢复余票，
- * 确保极端情况下座位数据最终一致
+ * 扫描 ProgramRecordTask 中未处理的记录，补偿 DB 有单而 Redis 无流水的记录，
+ * 并回滚 DISCARD_ORDER / PENDING 超时订单的 Redis 扣减，确保极端情况下座位数据最终一致。
  */
 @Slf4j
 @Component

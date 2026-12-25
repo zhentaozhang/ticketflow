@@ -121,7 +121,7 @@ public interface OrderProgramSyncMapper {
      * 正常链路里这类行不应该存在（入队和状态 CAS 同事务）。真出现说明有写路径绕过了 outbox，
      * 而这些行没有 payload、无法自动重放——只上报，交人工按订单核对节目服务 DB。
      * <p>
-     * 用 {@code NOT EXISTS} 而不是 {@code program_sync_status = 0}：outbox 表是唯一权威，
+     * 用 {@code NOT EXISTS} 而不是在订单表上查同步状态字段：outbox 表是唯一权威，
      * 判断"没登记过"就是"outbox 里没有这行"。LEFT JOIN 在分片表上会退化成广播，
      * {@code NOT EXISTS} 能带分片键下推到各自的分片。
      */

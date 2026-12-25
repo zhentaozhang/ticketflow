@@ -37,7 +37,7 @@ import static com.ticketflow.core.DistributedLockConstants.GET_TICKET_CATEGORY_L
 /**
  * 票档服务核心逻辑。
  *   缓存查询：Caffeine（按 programId）+ Redis（最新余票数）
- *   余票更新：下单时 HINCRBY 扣减，取消/支付后 Lua 脚本原子恢复
+ *   余票更新：下单时 Lua HINCRBY 扣减，取消/退款时 Lua 原子回补（支付不改余票）
  *   管理端：票档新增、批量禁用
  */
 @Slf4j

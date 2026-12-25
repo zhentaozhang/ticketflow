@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Read-only baseline/diff inspector for a single program.
-# Compares d_seat.sell_status/lock_order_number with the three Redis seat zones,
+# Compares d_seat.sell_status/lock_order_number with the Redis seat state,
 # then compares d_order_ticket_user.ticket_user_id with the Redis operation flow.
 #
 # Required:

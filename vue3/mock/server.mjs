@@ -84,9 +84,8 @@ const routes = {
   /* ── 节目 ── */
   '/ticketflow/program/program/category/selectByType': () => CATEGORIES,
   '/ticketflow/program/program/category/selectByParentProgramCategoryId': (body) => {
-    // 按父分类过滤：原来无论传哪个 parentId 都返回「演唱会」的三条子类，
-    // 点「体育」也冒出「流行演唱会 / 摇滚现场 / 民谣专场」，纯属误导。
-    // 只有 parentId=1 的「演唱会」真有子类，其余分类返回空数组。
+    // 按父分类过滤：只有 parentId=1 的「演唱会」真有子类，其余分类返回空数组。
+    // 不过滤会让点「体育」也冒出「流行演唱会 / 摇滚现场 / 民谣专场」，纯属误导。
     const parentId = Number(body?.parentProgramCategoryId)
     return parentId ? CHILD_CATEGORIES.filter((item) => Number(item.parentId) === parentId) : []
   },
@@ -95,8 +94,8 @@ const routes = {
     /**
      * 按 areaId / parentProgramCategoryId / programCategoryId 过滤
      *
-     * 原来直接 slice 整个 ALL_PROGRAMS，不看任何筛选参数 —— 于是「点广州」
-     * 「点体育」列表标题都不变，看起来像筛选没生效，实际是 mock 没实现。
+     * 必须按筛选参数过滤，不能直接 slice 整个 ALL_PROGRAMS：
+     * 否则「点广州」「点体育」列表都不变，看起来像筛选没生效。
      * areaId 为 null 表示「全国」，此时不做城市过滤（与后端一致）。
      */
     const areaId = body?.areaId === null || body?.areaId === undefined ? null : Number(body.areaId)
@@ -115,9 +114,8 @@ const routes = {
   },
   '/ticketflow/program/program/search': (body) => {
     // 字段名对齐后端 ProgramSearchDto.content（ProgramSearchDto extends
-    // ProgramPageListDto，唯一新增字段就是 content）。这里原来读的是
-    // body.keyword，前端按契约传 content，于是关键词恒为空 —— mock 永远返回
-    // 全部 50 条，搜索功能在本地看起来「能搜但结果不对」。
+    // ProgramPageListDto，唯一新增字段就是 content）。读 body.keyword 会让
+    // 关键词恒为空，mock 永远返回全部 50 条，搜索功能在本地看起来「能搜但结果不对」。
     const content = String(body?.content ?? '').trim()
     const hit = content ? ALL_PROGRAMS.filter((item) => item.title.includes(content)) : ALL_PROGRAMS
     const pageSize = Math.min(Math.max(Number(body?.pageSize ?? 10) || 10, 1), 50)

@@ -34,7 +34,7 @@ import com.ticketflow.util.StringUtil;
  * esSwitch=false 时所有操作静默跳过（调试/降级用）。
  * <p>
  * 说明：ES 8 起不再提供 org.elasticsearch:elasticsearch 核心中的 QueryBuilder/XContentBuilder，
- * 本类改为直接构造 JSON DSL（fastjson），只依赖 elasticsearch-rest-client 的 RestClient/Request/Response。
+ * 本类直接构造 JSON DSL（fastjson），只依赖 elasticsearch-rest-client 的 RestClient/Request/Response。
  */
 @Slf4j
 @AllArgsConstructor

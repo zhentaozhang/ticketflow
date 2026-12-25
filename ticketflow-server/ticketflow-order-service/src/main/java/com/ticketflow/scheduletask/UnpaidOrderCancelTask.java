@@ -96,8 +96,8 @@ public class UnpaidOrderCancelTask {
     private final PayClient payClient;
     private final ServiceLockTool serviceLockTool;
     /**
-     * 兜底关单指标。原先本类一条指标都没有：僵尸订单被关掉多少、有没有跑过，
-     * 在监控上完全看不出来——而这个任务的产出恰恰是「第一轨（延迟队列）漏了多少单」。
+     * 兜底关单指标：僵尸订单被关掉多少、有没有跑过，在监控上必须可见——
+     * 这个任务的产出恰恰是「第一轨（延迟队列）漏了多少单」。
      */
         private final MeterRegistry meterRegistry;
 

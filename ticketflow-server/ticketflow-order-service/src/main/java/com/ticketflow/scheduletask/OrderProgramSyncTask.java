@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import static com.ticketflow.core.DistributedLockConstants.ORDER_PROGRAM_SYNC_TASK_LOCK;
 
 /**
- * 节目数据同步任务：把订单 outbox（{@code d_order.program_sync_*}）里没推成功的节目数据推到目标状态。
+ * 节目数据同步任务：把 outbox 表（{@code d_order_program_sync}）里没推成功的节目数据推到目标状态。
  * <p>
  * <b>为什么需要一个任务</b>：支付/取消时 Redis 由 Lua 原子收敛，但节目服务的 DB 是派生态，
  * 靠事务外一次 Feign 调用推进。那次调用会失败（超时、节目服务重启、网络抖动），

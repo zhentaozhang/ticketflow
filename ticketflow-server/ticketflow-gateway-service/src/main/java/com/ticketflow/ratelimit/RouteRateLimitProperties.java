@@ -19,7 +19,7 @@ import java.util.List;
 public class RouteRateLimitProperties {
 
     /**
-     * 关闭后所有请求只走全局限流，保持旧行为。
+     * 关闭后所有请求只走全局限流。
      */
     private boolean enabled = true;
 

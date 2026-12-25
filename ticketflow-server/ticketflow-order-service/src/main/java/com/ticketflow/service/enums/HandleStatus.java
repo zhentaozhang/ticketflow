@@ -5,7 +5,7 @@ package com.ticketflow.service.enums;
  * 取值: NO_HANDLE(未处理), YES_HANDLE(已处理)
  * <p>
  * 仅 order-service 消费（对账任务与订单任务表的 handle_status 列），
- * 原先放在 common 会让所有服务一起背上这张表。
+ * 因此留在本模块而非 common，避免其他服务依赖该枚举。
  */
 public enum HandleStatus {
 

@@ -71,7 +71,7 @@ public class ProgramOrderCompensationService {
         } catch (Exception rollbackEx) {
             // 回滚失败必须升级为可对账的留痕：只打日志等于「座位永锁 + 余票已扣」无人负责。
             // 这里刻意不构造 OrderCreateMq —— order-service 的补偿路径需要完整 MQ，缺字段会被误判成脏数据；
-            // 改为写一条只带定位信息的 DISCARD 记录，由对账任务按节目重试回滚。
+            // 写一条只带定位信息的 DISCARD 记录，由对账任务按节目重试回滚。
             log.error("下单 Lua 扣减后回滚失败 需人工处理 programId : {} userId : {} seatIds : {}",
                     programOrderCreateDto.getProgramId(), programOrderCreateDto.getUserId(),
                     purchaseSeatList.stream().map(SeatVo::getId).toList(), rollbackEx);

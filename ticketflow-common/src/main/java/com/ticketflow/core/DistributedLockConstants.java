@@ -135,10 +135,8 @@ public class DistributedLockConstants {
     /**
      * 消息记录对账任务（多实例互斥）。
      * <p>
-     * 原先写在 {@code MessageRecordTask} 类内的私有常量，名字是 {@code RECONCILIATION_TASK_LOCK}
-     * 而值却是 {@code "MESSAGE_RECORD_RECONCILIATION_TASK_LOCK"}——和库存对账的
-     * {@link #RECONCILIATION_TASK_LOCK} 同名不同值，读代码时极易误判成同一把锁。
-     * 统一收进这里，名字与值都对齐 {@code d_<任务>_lock} 的既有风格。
+     * 与库存对账的 {@link #RECONCILIATION_TASK_LOCK} 是两把不同的锁；
+     * 常量名按 {@code d_<任务>_lock} 风格显式区分，避免读代码时误判成同一把。
      */
     public static final String MESSAGE_RECORD_TASK_LOCK = "d_message_record_task_lock";
 

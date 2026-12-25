@@ -21,7 +21,7 @@ import java.util.List;
  * 加载 programDataCreateOrderResolution.lua，在 Redis 中原子执行：
  * 验证顺序（座位存在/锁定/售出/余票充足/价格一致）→ 锁定座位 → 扣减余票 → 写流水记录。
  * <p>
- * 返回 ProgramCacheCreateOrderData 包含错误码（0=成功，40001~40011=各种失败）和已锁定座位列表
+ * 返回 ProgramCacheCreateOrderData 包含错误码（0=成功，其余为节目模块错误码）和已锁定座位列表
  * <p>
  * 被 BaseProgramOrder.create() 中的 Lua 锁块调用，是并发控制的核心
  */
@@ -52,7 +52,7 @@ public class ProgramCacheCreateOrderOperate {
     /**
      * 执行创建订单的 Lua 脚本，返回锁定结果。
      *
-     * @param keys Redis key 列表（节目座位/余票/流水等 Hash key）
+     * @param keys Redis key 列表（与 programDataCreateOrderResolution.lua 的 KEYS 一一对应）
      * @param args Lua 脚本参数（座位 ID、余票数量、价格等）
      * @return 包含错误码（0=成功）和已锁定座位列表的结果对象
      */
@@ -81,7 +81,7 @@ public class ProgramCacheCreateOrderOperate {
 
     /**
      * Lua 返回码 → 指标结果分桶。
-     * code 说明：0=成功，其余（40001~40011）=座位/余票/价格校验失败。
+     * code 说明：0=成功，其余为座位/余票/价格校验失败等节目模块错误码。
      */
     private String resultTag(ProgramCacheCreateOrderData result) {
         if (result == null || result.getCode() == null) {

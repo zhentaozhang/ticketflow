@@ -51,7 +51,7 @@ echo ">> 起始落库: $before ; 目标 ${RATE} rps / ${DUR}"
 
 SUMMARY="$OUT_DIR/landing-${RATE}-$(date +%H%M%S).json"
 # 默认座位区间必须同时满足两点：① 按 rate × 时长预留够座位；② 不越过 k6 的索引空间
-# （SEAT_TOTAL=26 万）。400 rps × 10m 需要 24 万座，原来的固定公式会算出越界区间。
+# （SEAT_TOTAL=26 万）。400 rps × 10m 需要 24 万座，固定公式会算出越界区间。
 DUR_SEC=$(python3 - "$DUR" <<'PYEOF'
 import re, sys
 m = re.fullmatch(r'(\d+)([smh])', sys.argv[1].strip())

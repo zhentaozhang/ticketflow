@@ -43,7 +43,7 @@ public class ProgramSearchIndexService {
     /**
      * 把单个节目写入/刷新到 ES 索引。
      * <p>
-     * 节目还在但已下架（programStatus=0）时改为删除文档：搜索只应该召回在售节目。
+     * 节目还在但已下架（programStatus=0）时删除文档：搜索只应该召回在售节目。
      * 任何异常都只记日志——索引是派生数据，写失败不能让管理端的 DB 写入跟着回滚。
      *
      * @param programId 节目 id

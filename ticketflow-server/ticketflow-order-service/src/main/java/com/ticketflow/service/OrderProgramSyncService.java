@@ -41,16 +41,16 @@ import java.util.concurrent.TimeUnit;
 /**
  * 节目数据同步（支付/取消后把节目服务 DB 收敛到目标状态）。
  * <p>
- * <b>它解决的闭环缺口</b>：支付/取消链路里，Redis（座位三区 + 余票）由 Lua 原子收敛，
+ * <b>它解决的闭环缺口</b>：支付/取消链路里，Redis（座位位图 + 余票）由 Lua 原子收敛，
  * 但节目服务 DB 是<b>派生数据</b>，只在事务外"尽力而为"地推一次 Feign——失败只打一行日志。
  * 进程重启、网络抖动、节目服务瞬时不可用，都会让 DB 与 Redis 永久分叉，
  * 而"DB 脏"不会自己变干净。这里把这份"必须完成但一定不能拖垮主流程"的工作收进
- * 订单行自己的 outbox（{@code d_order.program_sync_*}），由本地事务保证"状态改了必然入队"，
+ * 独立 outbox 表 {@code d_order_program_sync}，由本地事务保证"状态改了必然入队"，
  * 再由定时任务负责最终送达。
  * <p>
  * <b>三条不可违反的规则</b>：
  * <ol>
- *   <li><b>只重放幂等的 Lua。</b> 当前 Lua 以座位归属/SOLD 源区和目标区存在性判重，
+ *   <li><b>只重放幂等的 Lua。</b> 当前 Lua 以 owner 归属与 avail/sold 位图状态判重，
  *       重复执行不会二次回补余票；outbox 才能在 Redis 未收敛时主动补跑反向同步。
  *       无条件的 HINCRBY 脚本不得重放。</li>
  *   <li><b>Redis 先于 DB。</b> Redis 是权威源，它没收敛就绝不允许把 DB 推到前面——
@@ -106,7 +106,7 @@ public class OrderProgramSyncService {
     private static final int UNSYNCED_SCAN_WINDOW_MINUTES = 120;
 
     /**
-     * 失败原因列宽（program_sync_error varchar(500)）。
+     * 失败原因列宽（d_order_program_sync.error varchar(500)）。
      */
     private static final int ERROR_MAX_LENGTH = 500;
 
@@ -341,14 +341,15 @@ public class OrderProgramSyncService {
 
     /**
      * Redis 是否已经收敛到目标状态：
-     * LOCK 区不再包含这些座位，且目标区（SOLD / NO_SOLD）包含这些座位并且状态正确。
+     * 目标座位的 owner 不再指向本单，且 avail/sold 位图符合目标（支付：sold=1、avail=0；
+     * 取消/退款：avail=1、sold=0）。
      * <p>
-     * 如果 LOCK、目标区和 owner 都不存在，说明 Redis 缓存已经过期/被清理，而不是 Lua 未执行。
+     * 如果 denseIndex、位图和 owner 缓存都缺失，说明 Redis 缓存已经过期/被清理，而不是 Lua 未执行。
      * 这时允许继续推进节目 DB：DB 是派生投影，缓存重建时会从 DB 读取最新状态。
-     * 如果 owner 仍指向当前订单，或者 LOCK 区仍有座位，则说明反向同步尚未完成，必须重试。
+     * 如果 owner 仍指向当前订单，或位图状态不符，则说明反向同步尚未完成，必须重试。
      * <p>
-     * 逐座位 GET 而不是 multiGet：{@code multiGetForHash} 会丢掉 null 位（且首个元素为 null 时直接返回空列表），
-     * 用它判断“某座位是否还在 LOCK 区”会漏判。
+     * 逐座位读取 owner/位图而不是 multiGet：{@code multiGetForHash} 会丢掉 null 位（且首个元素为 null 时直接返回空列表），
+     * 用它判断“某座位是否仍归本单”会漏判。
      */
     /**
      * Redis 相对目标状态的收敛判定结果。

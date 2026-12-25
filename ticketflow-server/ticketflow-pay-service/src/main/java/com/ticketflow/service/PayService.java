@@ -327,7 +327,7 @@ public class PayService {
 
         // 退款单号：优先用调用方传入的幂等键（同一退款意图重试复用同一单号），
         // 作为渠道侧幂等键（out_request_no）与 d_refund_bill.out_refund_no 唯一键；
-        // 未提供时退化为每次生成新单号（旧行为，不幂等）。
+        // 未提供时每次生成新单号（不幂等）。
         String outRefundNo = (Objects.isNull(refundDto.getRefundRequestId())
                 || refundDto.getRefundRequestId().isBlank())
                 ? String.valueOf(uidGenerator.getUid())
@@ -340,8 +340,8 @@ public class PayService {
             return resumeRefund(existRefund, refundDto, payBill);
         }
         // 先落「受理待确认」退款单，再调渠道：钱一旦出去，系统里必须先有这条记录。
-        // 旧顺序是先调渠道再落库，落库失败就是「渠道退了款、本地无退款单」，
-        // 退款确认任务永远看不到这笔钱（P0-10 孤儿退款）
+        // 如果反过来先调渠道再落库，落库失败就是「渠道退了款、本地无退款单」，
+        // 退款确认任务永远看不到这笔钱（孤儿退款）。
         RefundBill acceptRefundBill = buildAcceptRefundBill(refundDto, payBill, outRefundNo);
         try {
             transactionTemplate.executeWithoutResult(status -> refundBillMapper.insert(acceptRefundBill));

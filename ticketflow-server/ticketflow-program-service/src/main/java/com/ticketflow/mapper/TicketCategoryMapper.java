@@ -56,7 +56,7 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategory> {
      * SQL：UPDATE d_ticket_category SET remain_number = remain_number + #{amount}
      *      WHERE id = #{id} AND remain_number + #{amount} <= total_number
      * 重点在 AND remain_number + #{amount} <= total_number：
-     *   防止重复取消导致超还（还回去的比原来总数还多）。
+     *   防止重复取消导致超还（还回去的数量超过总票数）。
      *
      * @param amount    要归还的数量
      * @param id        票档 ID

@@ -27,7 +27,8 @@ class WorkAndDataCenterIdHandlerTest {
     /**
      * 租约失败必须启动失败，不能回退到另一套自增命名空间。
      * <p>
-     * 那套 legacy 计数器完全不读 snowflake:slots:lease，两个命名空间互不知情：
+     * 那套 {@code snowflake_work_id} / {@code snowflake_data_center_id} 自增计数器
+     * 完全不读 snowflake:slots:lease，两个命名空间互不知情：
      * 实例 A 持 slot=5、实例 B 回退拿到 workId=5，同毫秒同 sequence 就是重复 ID。
      * 宁可起不来，也不带着可能碰撞的 workerId 发号。
      */

@@ -34,14 +34,14 @@ redis_pwd() {
   grep -E '^REDIS_PASSWORD=' "$ENV_FILE" | cut -d= -f2-
 }
 
-# 清掉压测节目的全部 Redis 缓存（节目详情、座位三区、库存、账号计数）。
+# 清掉压测节目的全部 Redis 缓存（节目详情、座位位图、库存、账号计数）。
 # 只清 DB 不够：座位锁定/已售状态在 Redis 里，不清就会继承上一轮的残留，
 # 下一轮第一单就报「座位已锁定」。
 redis_clean() {
   local pwd
   pwd="$(redis_pwd)"
   # 两类键必须都清：
-  #   1) 压测节目相关（节目详情/座位三区/库存/限购计数）——键名里带 programId
+  #   1) 压测节目相关（节目详情/座位位图/库存/限购计数）——键名里带 programId
   #   2) 下单幂等键 ticketflow-d_mai_order_request_{观演人id}_... —— 键名里【不带】programId，
   #      只按 *100000* 清会留下每单一个键，上一轮 10 分钟就能堆近百万个，
   #      最终把 Redis 顶到 maxmemory（noeviction）→ 之后所有座位锁写入直接报错。
@@ -67,9 +67,9 @@ sql_file() {
 
 ensure_k6() { command -v k6 >/dev/null || die "未安装 k6（brew install k6）"; }
 
-# 预热节目缓存：反复打 detail + 座位图，直到 Redis 未售区建满。
+# 预热节目缓存：反复打 detail + 座位图，直到 Redis 座位位图建满。
 # 为什么要循环重试：program 刚重启时 StartupTask（布隆过滤器）可能还没跑完，
-# 此时 detail 会返回 PROGRAM_NOT_FOUND，只打一次就永远等不到座位区。
+# 此时 detail 会返回 PROGRAM_NOT_FOUND，只打一次就永远等不到座位缓存。
 warmup() {
   local pwd B cap cid tok n prev try
   pwd="$(redis_pwd)"
@@ -126,9 +126,9 @@ warmup() {
 }
 
 # 重启 program：清 Redis 后它的 Caffeine 本地缓存仍持有 ProgramVo，
-# 于是 detail 直接命中本地缓存、不会再重建 Redis 座位区，导致状态不一致。
+# 于是 detail 直接命中本地缓存、不会再重建 Redis 座位缓存，导致状态不一致。
 # 清空 create_order 的消费积压：轮与轮之间必须从"空队列"开始。
-# 原来的 reset 只清 DB/Redis，上一轮没消化的消息会继续被消费（且绝大多数已超过丢弃闸），
+# reset 必须同时清 Kafka 积压，只清 DB/Redis 不够：上一轮没消化的消息会继续被消费（且绝大多数已超过丢弃闸），
 # 新一轮的消费端 CPU 全耗在回滚上一轮上——实测让 300 rps 的落地率掉到 6%。
 kafka_purge() {
   local group="createOrderKafkaListener"

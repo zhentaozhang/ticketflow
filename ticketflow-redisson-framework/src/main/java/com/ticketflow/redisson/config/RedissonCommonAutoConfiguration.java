@@ -59,7 +59,7 @@ public class RedissonCommonAutoConfiguration {
                         return t;
                     },
                     // 有界队列 + 默认 AbortPolicy 在饱和时会抛 RejectedExecutionException，
-                    // 让 Redisson 的异步命令回调丢失/异常。CallerRunsPolicy 改为在调用线程执行，不丢回调。
+                    // 让 Redisson 的异步命令回调丢失/异常。CallerRunsPolicy 在调用线程执行，不丢回调。
                     new ThreadPoolExecutor.CallerRunsPolicy());
             config.setExecutor(threadPoolExecutor);
         }

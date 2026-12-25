@@ -93,7 +93,7 @@ checkstyle:
 spotbugs:
 	mvn -B -DskipTests compile spotbugs:check
 
-# 只读核对：d_seat.sell_status/lock_order_number 与 Redis 三区是否一致。
+# 只读核对：d_seat.sell_status/lock_order_number 与 Redis 座位状态是否一致。
 # 依赖整套服务已启动（脚本直连 MySQL/Redis），ID 传节目 id。
 consistency:
 	PROGRAM_ID=$(ID) bash scripts/consistency-check.sh

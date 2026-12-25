@@ -41,10 +41,10 @@ public class ProgramSyncPayload {
     /**
      * 触发这次同步的订单状态：PAY / CANCEL / REFUND。
      * <p>
-     * 旧 payload 没有该字段，反序列化后为 null；此时按 sellStatus 推导
+     * 存量 payload 可能没有该字段，反序列化后为 null；此时按 sellStatus 推导
      * （SOLD → PAY，NO_SOLD → CANCEL），保持历史数据可重放。
-     * 退款与未支付取消的目标座位状态都是 NO_SOLD，但 Redis 源区不同：
-     * 退款从 SOLD 区回迁，未支付取消从 LOCK 区回迁，必须靠这个字段区分。
+     * 退款与未支付取消的目标座位状态都是 NO_SOLD，但 Redis 源状态不同：
+     * 退款时座位已售（sold_bm=1），未支付取消时座位仍归本单锁定，必须靠这个字段区分。
      */
     private Integer orderStatus;
 

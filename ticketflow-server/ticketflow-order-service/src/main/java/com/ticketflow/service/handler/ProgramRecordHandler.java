@@ -124,7 +124,7 @@ public class ProgramRecordHandler {
                     programId, identifierId, userId, result);
         }
         if (CollectionUtil.isNotEmpty(totalProgramRecordMap)) {
-            //从旧地记录中删除
+            // 从待对账流水（PROGRAM_RECORD）中删除
             redisCache.delForHash(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_RECORD, programId),
                     totalProgramRecordMap.keySet());
         }

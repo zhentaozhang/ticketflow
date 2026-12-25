@@ -35,25 +35,23 @@ public class BaseProgramOrder {
     private final LocalLockCache localLockCache;
 
     /**
-     * 指定座位订单是否仍走本地票档锁。默认关闭。
+     * 指定座位订单是否走本地票档锁。默认关闭。
      * <p>
      * 指定座位不需要 JVM 互斥：{@code programDataCreateOrderResolution.lua} 在 Redis 内原子执行
-     * 「座位存在 → 是否已锁 → 是否已售 → 余票是否足够 → 锁定 + 扣减」，Redis 单线程执行脚本
-     * 天然互斥，并发抢同一座位时脚本返回 40002，不会超卖。
+     * 「座位存在 → 是否已锁 → 是否已售 → 余票是否足够 → 锁定 + 扣减」，并发抢同一座位时
+     * 由脚本返回 SEAT_LOCK / SEAT_SOLD，不会超卖。
      * <p>
-     * 旧行为（这个开关设为 true）会把同票档请求串行化：临界区约两次 Redis 往返，
-     * 1000 个并发请求排队，实测成功下单 P50 被拖到 1.1s——这正是要修的那部分。
+     * 开启后同票档请求串行化：临界区约两次 Redis 往返，1000 并发下实测成功下单 P50 约 1.1s。
      */
     @Value("${ticketflow.order.local-lock.explicit-seat-enabled:false}")
     private boolean explicitSeatLockEnabled = false;
 
     /**
-     * 自动匹配订单是否走本地票档锁。默认开启，<b>不要关</b>。
+     * 自动匹配订单是否走本地票档锁。默认关闭。
      * <p>
-     * 自动匹配的候选座位是 Java 侧按排级索引挑的，再交给 Lua 锁定。多个并发请求会挑到
-     * 同一批候选座位，只能靠 Lua 返回 40002 后由调用方剔除重试。锁内串行化"挑座 + 扣减"
-     * 可以让每个请求直接挑到不同座位；一旦关锁，所有并发请求会反复撞同一批座位，
-     * 有界重试（{@code autoMatchRetryTimes}）几轮耗尽后大量请求会误报"无座"。
+     * 自动配座由 Lua 扫描 avail_bm 连续段完成；并发请求可能挑中同一批座位，
+     * 此时 Lua 返回 SEAT_OCCUPY。开启后锁内串行化「挑座 + 扣减」，让同票档请求
+     * 依次挑到不同座位；关闭时完全依赖 Lua 原子性与调用方处理冲突。
      */
     @Value("${ticketflow.order.local-lock.auto-match-enabled:false}")
     private boolean autoMatchLockEnabled = false;
@@ -65,7 +63,7 @@ public class BaseProgramOrder {
     public <T> T localLockExecute(String lockKeyPrefix, ProgramOrderCreateDto programOrderCreateDto,
                                   LockTask<T> lockTask) {
 
-        // 两类订单的锁需求不同：指定座位靠 Lua 原子性，自动匹配靠锁内串行挑座。见字段注释。
+        // 两类订单的本地锁都由开关控制（默认关闭）；指定座位靠 Lua 原子性，自动匹配开启时靠锁内串行挑座。见字段注释。
         boolean explicitSeats = CollectionUtil.isNotEmpty(programOrderCreateDto.getSeatDtoList());
         if (explicitSeats && !explicitSeatLockEnabled) {
             return lockTask.execute();

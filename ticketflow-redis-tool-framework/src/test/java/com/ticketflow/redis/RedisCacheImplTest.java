@@ -123,7 +123,7 @@ class RedisCacheImplTest {
      * pipeline 里 EXISTS 的应答是 Lettuce 的原始 Long（1/0），不是 Boolean。
      * 用 {@code Boolean.TRUE.equals(result)} 对这种应答恒为 false，
      * 让 hasKeys 永远报「全部不存在」——调用方（下单前的缓存就绪探测）因此每单都走
-     * 全量座位回源 + 余票分布式读锁，冷缓存时直接把锁抢成 40037/70005。
+     * 全量座位回源 + 余票分布式读锁，冷缓存时会直接触发缓存读锁超时 / 分布式锁加锁失败。
      */
     @Test
     void hasKeys_pipelineReturnsLong_treatsPositiveAsExists() {
