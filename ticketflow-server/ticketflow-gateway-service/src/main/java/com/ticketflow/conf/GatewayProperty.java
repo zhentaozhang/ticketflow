@@ -28,6 +28,7 @@ public class GatewayProperty {
      * {@code InternalAccessFilter} 的外部访问拦截负责，不面向登录用户开放。
      */
     @Value("${check.token.paths:${skip.check.token.paths:/**/program/order/create/v2," +
+            "/**/program/waiting-room/enter,/**/program/waiting-room/poll," +
             "/**/ticket/user/add,/**/ticket/user/delete,/**/ticket/user/list,/**/user/authentication," +
             "/**/user/get/id,/**/user/logout,/**/user/update,/**/user/update/email,/**/user/update/mobile,/**/user/update/password," +
             "/**/order/cancel,/**/order/pay,/**/order/select/list,/**/order/get," +

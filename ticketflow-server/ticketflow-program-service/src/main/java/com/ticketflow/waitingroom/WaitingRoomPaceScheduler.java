@@ -1,0 +1,93 @@
+package com.ticketflow.waitingroom;
+
+import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.redis.RedisCache;
+import com.ticketflow.redis.RedisKeyBuild;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 虚拟排队室 AIMD 准入控流器：每秒按在途积压调整 grantPerSec 并推进放行水位线。
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class WaitingRoomPaceScheduler {
+
+    private final RedisCache redisCache;
+    private final Map<Long, Long> grantPerSecByProgram = new ConcurrentHashMap<>();
+
+    @Value("${ticketflow.waiting-room.target-in-flight:1500}")
+    private long targetInFlight = 1500L;
+
+    @Value("${ticketflow.waiting-room.high-watermark-in-flight:4000}")
+    private long highWatermarkInFlight = 4000L;
+
+    @Value("${ticketflow.waiting-room.min-grant-per-sec:20}")
+    private long minGrantPerSec = 20L;
+
+    @Value("${ticketflow.waiting-room.max-grant-per-sec:2000}")
+    private long maxGrantPerSec = 2000L;
+
+    @Value("${ticketflow.waiting-room.initial-grant-per-sec:200}")
+    private long initialGrantPerSec = 200L;
+
+    @Scheduled(fixedDelay = 1000L)
+    public void pace() {
+        List<String> seqKeys = redisCache.scan("d_mai_wr_*_seq", 1000);
+        if (seqKeys == null || seqKeys.isEmpty()) {
+            return;
+        }
+        long inFlight = readInFlight();
+        for (String key : seqKeys) {
+            Long programId = parseProgramId(key);
+            if (programId == null) {
+                continue;
+            }
+            long grant = grantPerSecByProgram.getOrDefault(programId, initialGrantPerSec);
+            if (inFlight < targetInFlight) {
+                grant = Math.min(maxGrantPerSec, grant + 200L);
+            } else if (inFlight > highWatermarkInFlight) {
+                grant = Math.max(minGrantPerSec, grant / 2L);
+            }
+            grantPerSecByProgram.put(programId, grant);
+            try {
+                RedisKeyBuild cursorKey = RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.WAITING_ROOM_CURSOR, programId);
+                redisCache.increment(cursorKey, grant);
+            } catch (Exception e) {
+                log.warn("虚拟排队室推进放行水位失败 programId : {}", programId, e);
+            }
+        }
+    }
+
+    private long readInFlight() {
+        Double value = redisCache.get(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, "in_flight"), Double.class);
+        return value == null ? 0L : value.longValue();
+    }
+
+    private Long parseProgramId(String key) {
+        String prefix = "d_mai_wr_";
+        String suffix = "_seq";
+        if (key == null || !key.startsWith(prefix) || !key.endsWith(suffix)) {
+            return null;
+        }
+        String body = key.substring(prefix.length(), key.length() - suffix.length());
+        if (body.startsWith("{") && body.endsWith("}")) {
+            body = body.substring(1, body.length() - 1);
+        }
+        try {
+            return Long.parseLong(body);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+}

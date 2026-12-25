@@ -80,6 +80,10 @@ public class OrderBatchCreateService {
     @Value("${ticketflow.order.inventory-projection-topic:ticketflow-program_inventory_projection}")
     private String inventoryProjectionTopic = "ticketflow-program_inventory_projection";
 
+    /** 极端积压延迟落库时，超过支付窗口的订单直接以 CANCEL 终态落库并投递释放事件。 */
+    @Value("${ticketflow.order.cancel-window-ms:120000}")
+    private long cancelWindowMs = 120_000L;
+
     /**
      * 批量建单入口：批内按 orderNumber 去重，再按物理库分组执行。
      */
@@ -159,6 +163,13 @@ public class OrderBatchCreateService {
             order.setId(uidGenerator.getUid());
             order.setDistributionMode("电子票");
             order.setTakeTicketMode("请使用购票人身份证直接入场");
+            long createTimeMs = message.getCreateOrderTime() == null
+                    ? nowMs : message.getCreateOrderTime().getTime();
+            boolean expired = cancelWindowMs > 0 && nowMs - createTimeMs >= cancelWindowMs;
+            if (expired) {
+                order.setOrderStatus(OrderStatus.CANCEL.getCode());
+                order.setCancelOrderTime(now);
+            }
             orders.add(order);
 
             List<OrderTicketUserCreateDto> dtoList = message.getOrderTicketUserCreateDtoList() == null
@@ -167,6 +178,10 @@ public class OrderBatchCreateService {
                 OrderTicketUser ticketUser = new OrderTicketUser();
                 BeanUtil.copyProperties(dto, ticketUser);
                 ticketUser.setId(uidGenerator.getUid());
+                if (expired) {
+                    ticketUser.setOrderStatus(OrderStatus.CANCEL.getCode());
+                    ticketUser.setCancelOrderTime(now);
+                }
                 ticketUsers.add(ticketUser);
 
                 OrderTicketUserRecord record = new OrderTicketUserRecord();
@@ -184,7 +199,7 @@ public class OrderBatchCreateService {
             orderProgram.setIdentifierId(order.getIdentifierId());
             orderPrograms.add(orderProgram);
 
-            ProgramInventoryProjectionEvent event = buildLockEvent(message, dtoList, nowMs);
+            ProgramInventoryProjectionEvent event = buildLockEvent(message, dtoList, nowMs, expired);
             events.add(event);
             syncEntries.add(new SyncEntry(message.getOrderNumber(), now, JSON.toJSONString(event)));
             createdNumbers.add(message.getOrderNumber());
@@ -223,12 +238,15 @@ public class OrderBatchCreateService {
 
     private ProgramInventoryProjectionEvent buildLockEvent(OrderCreateMq message,
                                                            List<OrderTicketUserCreateDto> dtoList,
-                                                           long nowMs) {
+                                                           long nowMs,
+                                                           boolean expired) {
         ProgramInventoryProjectionEvent event = new ProgramInventoryProjectionEvent();
         event.setOrderNumber(message.getOrderNumber());
         event.setProgramId(message.getProgramId());
-        event.setTargetLockStatus(ProgramInventoryProjectionEvent.LOCK_STATUS_LOCKED);
-        event.setOperateOrderStatus(OrderStatus.NO_PAY.getCode());
+        event.setTargetLockStatus(expired
+                ? ProgramInventoryProjectionEvent.LOCK_STATUS_RELEASED
+                : ProgramInventoryProjectionEvent.LOCK_STATUS_LOCKED);
+        event.setOperateOrderStatus(expired ? OrderStatus.CANCEL.getCode() : OrderStatus.NO_PAY.getCode());
         event.setSeatIds(dtoList.stream().map(OrderTicketUserCreateDto::getSeatId).toList());
         Map<Long, Long> countMap = dtoList.stream().collect(Collectors.groupingBy(
                 OrderTicketUserCreateDto::getTicketCategoryId, Collectors.counting()));

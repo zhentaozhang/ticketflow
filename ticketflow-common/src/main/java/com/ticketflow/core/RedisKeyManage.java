@@ -45,6 +45,11 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_LOCK_OWNER_CATEGORY("d_mai_program_{%s}_seat_lock_owner_%s", "节目票档座位锁定归属_节目id_票档id", "denseIdx -> orderNumber", "k"),
 
+    WAITING_ROOM_SEQ("d_mai_wr_{%s}_seq", "虚拟排队室发号器_节目id", "全局 seq", "k"),
+    WAITING_ROOM_USER_SEQ("d_mai_wr_{%s}_user_seq", "虚拟排队室用户序号_节目id", "userId -> seqNo", "k"),
+    WAITING_ROOM_CURSOR("d_mai_wr_{%s}_cursor", "虚拟排队室放行水位线_节目id", "admittedSeq", "k"),
+    WAITING_ROOM_USED_BM("d_mai_wr_{%s}_used_bm", "虚拟排队室通行证消费位图_节目id", "SETBIT seqNo 1", "k"),
+
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
 
     PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION("d_mai_program_{%s}_ticket_remain_number_hash_resolution_%s", "节目余票数量_节目id_节目票档id", "节目余票数量", "k"),

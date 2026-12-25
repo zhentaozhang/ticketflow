@@ -129,84 +129,6 @@ class CreateOrderConsumerTest {
     }
 
     @Test
-    void 重试总时长必须小于消费端丢弃闸() {
-        // 两个数是一对耦合：重试总时长必须留在丢弃闸以内，
-        // 否则“重试”本身会把消息拖老，反而更容易撞上丢弃、把可恢复的故障变成丢单。
-        assertTrue(OrderKafkaErrorHandlerConfig.RETRY_MAX_ELAPSED_MS < CreateOrderConsumer.MESSAGE_DELAY_TIME,
-                "重试总时长(" + OrderKafkaErrorHandlerConfig.RETRY_MAX_ELAPSED_MS
-                        + "ms) 必须小于丢弃闸(" + CreateOrderConsumer.MESSAGE_DELAY_TIME + "ms)");
-    }
-
-    @Test
-    void 超时消息丢弃前回滚Redis座位并写入丢弃记录() {
-        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 61000L));
-        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
-
-        ArgumentCaptor<OrderCreateMq> rollbackCaptor = ArgumentCaptor.forClass(OrderCreateMq.class);
-        verify(orderService).rollbackProgramSeatByDiscard(rollbackCaptor.capture());
-        assertEquals(ORDER_NUMBER, rollbackCaptor.getValue().getOrderNumber());
-        assertEquals(PROGRAM_ID, rollbackCaptor.getValue().getProgramId());
-
-        verify(orderBatchCreateService, never()).createBatch(anyList());
-
-        ArgumentCaptor<DiscardOrder> discardCaptor = ArgumentCaptor.forClass(DiscardOrder.class);
-        verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
-                discardCaptor.capture());
-        assertEquals(ORDER_NUMBER, discardCaptor.getValue().getOrderCreateMq().getOrderNumber());
-        assertEquals(DiscardOrderReason.CONSUMER_DELAY.getCode(), discardCaptor.getValue().getDiscardOrderReason());
-    }
-
-    @Test
-    void 未超时消息不触发回滚直接建单() {
-        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
-
-        verify(orderBatchCreateService).createBatch(List.of(orderCreateMq));
-        verify(orderService, never()).rollbackProgramSeatByDiscard(any());
-        verify(redisCache, never()).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)), any());
-        // 建单成功要计“落库数”（端到端落库率的分子）
-        verify(meterRegistry).counter(eq(Metrics.ORDER_CREATED_TOTAL), eq(Metrics.VERSION), anyString());
-    }
-
-    @Test
-    void 消费延迟会记成指标() {
-        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
-
-        // 消费延迟是“离 20 秒丢弃闸还有多远”的直接度量
-        verify(meterRegistry).timer(eq(Metrics.ORDER_CREATE_DELAY_SECONDS), eq(Metrics.VERSION), anyString());
-    }
-
-    @Test
-    void 回滚异常不阻断丢弃记录写入() {
-        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 61000L));
-        doThrow(new RuntimeException("回滚失败")).when(orderService).rollbackProgramSeatByDiscard(any());
-
-        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
-
-        verify(orderService).rollbackProgramSeatByDiscard(any());
-        verify(redisCache).rightPushForList(eq(RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, PROGRAM_ID)),
-                any(DiscardOrder.class));
-        verify(orderBatchCreateService, never()).createBatch(anyList());
-    }
-
-    @Test
-    void 未超时消息建单失败时异常上抛给错误处理器() {
-        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
-        TicketFlowFrameException businessException = new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_SOLD);
-        when(orderBatchCreateService.createBatch(anyList())).thenThrow(businessException);
-
-        // 不再在这里吞异常（吞掉会让 offset 照常提交，等于瞬时故障直接变成用户丢单），
-        // 交给容器的 DefaultErrorHandler 决定重试还是留痕
-        TicketFlowFrameException thrown = assertThrows(TicketFlowFrameException.class,
-                () -> createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq))));
-
-        assertSame(businessException, thrown);
-        // 建单失败时消费者不再直接写丢弃记录：这一步已经挪到错误处理器的恢复回调里
-        verify(redisCache, never()).rightPushForList(any(), any());
-    }
-
-    @Test
     void 重试穷尽后写丢弃记录并上报指标() {
         OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
 
@@ -249,4 +171,35 @@ class CreateOrderConsumerTest {
         assertThrows(RuntimeException.class, () -> discardRecorder.accept(buildConsumerRecord(orderCreateMq),
                 new RuntimeException("处理失败")));
     }
+    @Test
+    void 超时消息不再静默丢弃而是正常落库() {
+        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 61000L));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
+
+        verify(orderBatchCreateService).createBatch(List.of(orderCreateMq));
+        verify(orderService, never()).rollbackProgramSeatByDiscard(any());
+        verify(redisCache, never()).rightPushForList(any(), any());
+    }
+
+    @Test
+    void 消费延迟会记成指标() {
+        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
+        createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq)));
+
+        verify(meterRegistry).timer(eq(Metrics.ORDER_CREATE_DELAY_SECONDS), eq(Metrics.VERSION), anyString());
+    }
+
+    @Test
+    void 建单失败时异常上抛给错误处理器() {
+        OrderCreateMq orderCreateMq = buildOrderCreateMq(new Date(System.currentTimeMillis() - 1000L));
+        TicketFlowFrameException businessException = new TicketFlowFrameException(BaseCode.SEAT_IS_NOT_NOT_SOLD);
+        when(orderBatchCreateService.createBatch(anyList())).thenThrow(businessException);
+
+        TicketFlowFrameException thrown = assertThrows(TicketFlowFrameException.class,
+                () -> createOrderConsumer.consumerOrderMessages(List.of(buildConsumerRecord(orderCreateMq))));
+
+        assertSame(businessException, thrown);
+        verify(redisCache, never()).rightPushForList(any(), any());
+    }
+
 }

@@ -61,7 +61,7 @@ public final class AdmissionPassSigner {
 
     public Optional<AdmissionPassClaims> verify(String token, String expectedUserId,
                                                 Long expectedProgramId, long nowEpochMs) {
-        if (token == null || token.isEmpty() || expectedUserId == null || expectedProgramId == null) {
+        if (token == null || token.isEmpty() || expectedUserId == null) {
             return Optional.empty();
         }
         String decoded;
@@ -98,7 +98,7 @@ public final class AdmissionPassSigner {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
-        if (programId != expectedProgramId || expireEpochMs <= nowEpochMs) {
+        if ((expectedProgramId != null && programId != expectedProgramId) || expireEpochMs <= nowEpochMs) {
             return Optional.empty();
         }
         return Optional.of(new AdmissionPassClaims(keyId, parts[2], programId, seqNo, expireEpochMs));

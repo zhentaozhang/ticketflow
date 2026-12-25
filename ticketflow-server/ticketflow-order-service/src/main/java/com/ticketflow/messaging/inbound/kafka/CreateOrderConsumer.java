@@ -2,8 +2,6 @@ package com.ticketflow.messaging.inbound.kafka;
 
 import com.alibaba.fastjson.JSON;
 import com.ticketflow.domain.OrderCreateMq;
-import com.ticketflow.dto.OrderTicketUserCreateDto;
-import com.ticketflow.enums.DiscardOrderReason;
 import com.ticketflow.observability.BusinessMetrics;
 import com.ticketflow.observability.Metrics;
 import com.ticketflow.service.OrderBatchCreateService;
@@ -22,12 +20,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.ticketflow.constant.Constant.SPRING_INJECT_PREFIX_DISTINCTION_NAME;
 
@@ -117,8 +114,9 @@ public class CreateOrderConsumer {
             BusinessMetrics.recordSeconds(meterRegistry, Metrics.ORDER_CREATE_DELAY_SECONDS,
                     delayTime / 1000.0d, Metrics.VERSION, versionTag);
             if (delayTime > messageDelayTimeMs) {
-                discardExpiredMessage(orderCreateMq, delayTime);
-                continue;
+                // 已受理订单全部正常落库；延迟超过阈值只打告警，不再静默丢单
+                log.warn("消费到kafka的创建订单消息延迟超过告警阈值 {} 毫秒，继续落库 订单号 : {}",
+                        messageDelayTimeMs, orderCreateMq.getOrderNumber());
             }
             versionTags.put(orderCreateMq.getOrderNumber(), versionTag);
             validMessages.add(orderCreateMq);
@@ -141,28 +139,5 @@ public class CreateOrderConsumer {
                 result.createdCount(), result.getDuplicateOrderNumbers().size());
     }
 
-    private void discardExpiredMessage(OrderCreateMq orderCreateMq, long delayTime) {
-        Map<Long, List<OrderTicketUserCreateDto>> orderTicketUserSeatList =
-                orderCreateMq.getOrderTicketUserCreateDtoList().stream()
-                        .collect(Collectors.groupingBy(OrderTicketUserCreateDto::getTicketCategoryId));
-        Map<Long, List<Long>> seatMap = new HashMap<>(orderTicketUserSeatList.size());
-        orderTicketUserSeatList.forEach((k, v) -> {
-            seatMap.put(k, v.stream().map(OrderTicketUserCreateDto::getSeatId).collect(Collectors.toList()));
-        });
-        log.info("消费到kafka的创建订单消息延迟时间大于了 {} 毫秒 此订单消息被丢弃 订单号 : {} 座位信息 : {}",
-                delayTime, orderCreateMq.getOrderNumber(), JSON.toJSONString(seatMap));
-        boolean released = false;
-        try {
-            released = orderService.rollbackProgramSeatByDiscard(orderCreateMq);
-        } catch (Exception rollbackException) {
-            log.error("丢弃订单回滚Redis座位失败 订单号 : {}", orderCreateMq.getOrderNumber(), rollbackException);
-        }
-        orderService.removePendingOrder(orderCreateMq);
-        boolean durable = discardRecorder.record(orderCreateMq, DiscardOrderReason.CONSUMER_DELAY,
-                "消费延迟", released);
-        if (!durable) {
-            log.error("丢弃订单留痕彻底失败，接受该条消息丢失并提交 offset 订单号 : {}",
-                    orderCreateMq.getOrderNumber());
-        }
-    }
+
 }
