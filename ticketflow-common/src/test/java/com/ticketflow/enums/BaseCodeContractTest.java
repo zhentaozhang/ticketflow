@@ -181,7 +181,7 @@ class BaseCodeContractTest {
                 "ticketflow-server/ticketflow-order-service",
                 "ticketflow-server/ticketflow-user-service",
                 "ticketflow-server/ticketflow-gateway-service",
-                "ticketflow-redis-tool-framework",
+                "ticketflow-redis-framework",
                 "ticketflow-redisson-framework",
                 "ticketflow-id-generator-framework")) {
             Path luaDir = repoRoot().resolve(module).resolve("src/main/resources/lua");

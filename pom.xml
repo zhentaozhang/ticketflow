@@ -35,13 +35,13 @@
 		<module>ticketflow-common</module>
 		<module>ticketflow-thread-pool-framework</module>
 		<module>ticketflow-spring-cloud-framework</module>
-		<module>ticketflow-redis-tool-framework</module>
+		<module>ticketflow-redis-framework</module>
 		<module>ticketflow-redisson-framework</module>
 		<module>ticketflow-elasticsearch-framework</module>
 		<module>ticketflow-id-generator-framework</module>
-		<module>ticketflow-captcha-manage-framework</module>
+		<module>ticketflow-captcha-framework</module>
 		<module>ticketflow-server</module>
-		<module>ticketflow-server-client</module>
+		<module>ticketflow-contract</module>
 	</modules>
 
 	<properties>
@@ -236,7 +236,7 @@
 			</dependency>
 			<dependency>
 				<groupId>com.ticketflow</groupId>
-				<artifactId>ticketflow-redis-tool-framework</artifactId>
+				<artifactId>ticketflow-redis-framework</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<dependency>
@@ -256,12 +256,12 @@
 			</dependency>
 			<dependency>
 				<groupId>com.ticketflow</groupId>
-				<artifactId>ticketflow-captcha-manage-framework</artifactId>
+				<artifactId>ticketflow-captcha-framework</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.ticketflow</groupId>
-				<artifactId>ticketflow-server-client</artifactId>
+				<artifactId>ticketflow-contract</artifactId>
 				<version>${revision}</version>
 			</dependency>
 			<!-- 分片内核：spring-cloud-framework 与 order/program/pay/user 都直接声明。

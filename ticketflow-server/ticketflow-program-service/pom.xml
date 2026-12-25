@@ -20,6 +20,10 @@
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-contract</artifactId>
+        </dependency>
 
         <!-- 必须声明在第一位：ticketflow-spring-cloud-framework 里的兼容 shim
              （org.yaml.snakeyaml.representer.Representer 无参构造器）靠 classpath 顺序压过
@@ -29,7 +33,7 @@
             <groupId>com.ticketflow</groupId>
             <artifactId>ticketflow-spring-cloud-framework</artifactId>
         </dependency>
-        <!-- @EnableFeignClients + ticketflow-server-client 的 FeignClient 契约 -->
+        <!-- @EnableFeignClients + ticketflow-contract 的 FeignClient 契约 -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
@@ -52,7 +56,7 @@
         </dependency>
         <dependency>
             <groupId>com.ticketflow</groupId>
-            <artifactId>ticketflow-redis-tool-framework</artifactId>
+            <artifactId>ticketflow-redis-framework</artifactId>
         </dependency>
         <dependency>
             <groupId>com.ticketflow</groupId>
@@ -93,7 +97,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>com.ticketflow.ProgramApplication</mainClass>
+                    <mainClass>com.ticketflow.program.ProgramApplication</mainClass>
                     <!-- 以 -exec 后缀生成可执行 fat jar，主 jar 保持普通结构，避免集成测试 classpath 加载 BOOT-INF 类失败 -->
                     <classifier>exec</classifier>
                     <!-- 如果以jar包启动需要将此配置去掉 -->

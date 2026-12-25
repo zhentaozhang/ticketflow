@@ -20,6 +20,10 @@
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.ticketflow</groupId>
+            <artifactId>ticketflow-contract</artifactId>
+        </dependency>
 
         <!-- 必须声明在第一位：ticketflow-spring-cloud-framework 里的兼容 shim
              （org.yaml.snakeyaml.representer.Representer 无参构造器）靠 classpath 顺序压过
@@ -66,7 +70,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>com.ticketflow.PayApplication</mainClass>
+                    <mainClass>com.ticketflow.pay.PayApplication</mainClass>
                     <!-- 如果以jar包启动需要将此配置去掉 -->
                     <!--<skip>true</skip>-->
                 </configuration>

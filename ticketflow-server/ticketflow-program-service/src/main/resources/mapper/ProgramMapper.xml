@@ -17,7 +17,7 @@
   -->
 
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ticketflow.mapper.ProgramMapper">
+<mapper namespace="com.ticketflow.program.mapper.ProgramMapper">
 
     <!--
         主页每个分类取前 7 条节目（DB 兜底用）。
@@ -38,7 +38,7 @@
         - 有 areaId → 查该地区的节目
         - 无 areaId → 查 prime=1（全国推荐）的节目
     -->
-    <select id="selectHomeList" parameterType="com.ticketflow.dto.ProgramListDto" resultType="com.ticketflow.entity.Program">
+    <select id="selectHomeList" parameterType="com.ticketflow.contract.dto.ProgramListDto" resultType="com.ticketflow.program.entity.Program">
         <if test='programListDto.parentProgramCategoryIds != null and programListDto.parentProgramCategoryIds.size>0'>
             <foreach collection='programListDto.parentProgramCategoryIds' item='parentProgramCategoryId' index='index'
                      separator=' union all '>
@@ -87,8 +87,8 @@
         - program_status=1 是上下架过滤（program_status=0 表示已下架）
         - MyBatis Plus 的分页插件会自动在外面套 COUNT 查询算总数
     -->
-    <select id="selectPage" parameterType="com.ticketflow.dto.ProgramPageListDto"
-            resultType="com.ticketflow.entity.ProgramJoinShowTime">
+    <select id="selectPage" parameterType="com.ticketflow.contract.dto.ProgramPageListDto"
+            resultType="com.ticketflow.program.entity.ProgramJoinShowTime">
         select
         dp.id,dp.area_id,dp.program_category_id,dp.parent_program_category_id,dp.title,dp.actor,
         dp.place,dp.item_picture,ds.show_time,ds.show_week_time,ds.show_day_time

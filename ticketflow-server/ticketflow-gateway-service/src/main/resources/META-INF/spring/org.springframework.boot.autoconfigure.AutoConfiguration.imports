@@ -1,1 +1,1 @@
-com.ticketflow.conf.GatewayAutoConfiguration
+com.ticketflow.gateway.config.GatewayAutoConfiguration

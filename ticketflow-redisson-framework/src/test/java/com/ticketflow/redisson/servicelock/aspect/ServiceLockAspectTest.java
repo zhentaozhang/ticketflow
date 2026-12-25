@@ -4,7 +4,7 @@ import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.factory.LockInfoHandleFactory;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.servicelock.ServiceLocker;
-import com.ticketflow.redisson.servicelock.annotion.ServiceLock;
+import com.ticketflow.redisson.servicelock.annotation.ServiceLock;
 import com.ticketflow.redisson.servicelock.factory.ServiceLockFactory;
 import com.ticketflow.redisson.servicelock.info.LockTimeOutStrategy;
 import org.aspectj.lang.ProceedingJoinPoint;

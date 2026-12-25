@@ -1,6 +1,6 @@
 package com.ticketflow.exception;
 
-import com.ticketflow.common.ApiResponse;
+import com.ticketflow.api.ApiResponse;
 import com.ticketflow.enums.BaseCode;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

@@ -35,7 +35,7 @@
         <!-- redis-tool 自身已不再拖 starter-web，网关是 WebFlux，无需再排一次 -->
         <dependency>
             <groupId>com.ticketflow</groupId>
-            <artifactId>ticketflow-redis-tool-framework</artifactId>
+            <artifactId>ticketflow-redis-framework</artifactId>
         </dependency>
         <!-- Lettuce 连接池化必须用到 commons-pool2，缺了它 application.yml 里的
              spring.data.redis.lettuce.pool.* 会被 Spring Boot 静默忽略（走共享单连接）。
@@ -71,7 +71,7 @@
         </dependency>
         <dependency>
             <groupId>com.ticketflow</groupId>
-            <artifactId>ticketflow-server-client</artifactId>
+            <artifactId>ticketflow-contract</artifactId>
         </dependency>
         <dependency>
             <groupId>com.ticketflow</groupId>
@@ -114,7 +114,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>com.ticketflow.GatewayApplication</mainClass>
+                    <mainClass>com.ticketflow.gateway.GatewayApplication</mainClass>
                 </configuration>
                 <executions>
                     <execution>

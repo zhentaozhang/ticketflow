@@ -6,7 +6,7 @@ import lombok.Getter;
  * Redis key 集中注册表（枚举模式）。
  * <p>
  * 下沉至 ticketflow-common，所有业务模块通过此枚举引用 key 模板，配合 RedisKeyBuild 注入环境前缀，
- * 实现多环境 key 隔离，避免底层 ticketflow-redis-tool-framework 反向耦合业务 key。
+ * 实现多环境 key 隔离，避免底层 ticketflow-redis-framework 反向耦合业务 key。
  */
 @Getter
 public enum RedisKeyManage {

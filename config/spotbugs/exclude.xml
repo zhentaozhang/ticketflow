@@ -43,7 +43,7 @@
       （要执行 Lua 脚本），换成框架自研接口反而多一层无收益的包装。
     -->
     <Match>
-        <Class name="com.ticketflow.toolkit.WorkAndDataCenterIdHandler"/>
+        <Class name="com.ticketflow.idgenerator.WorkAndDataCenterIdHandler"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
@@ -64,11 +64,11 @@
       换不来任何隔离——真正需要防的是「序列化之后又被改写」，而那一步已经是深拷贝。
     -->
     <Match>
-        <Class name="com.ticketflow.domain.DiscardOrder"/>
+        <Class name="com.ticketflow.contract.domain.DiscardOrder"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="com.ticketflow.domain.PendingOrder"/>
+        <Class name="com.ticketflow.contract.domain.PendingOrder"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
@@ -79,15 +79,15 @@
       对它们做防御性拷贝既不可能（没有拷贝语义）也没有意义。EI_EXPOSE_REP2 恒为误报。
     -->
     <Match>
-        <Class name="com.ticketflow.filter.DistributedRateLimitFilter"/>
+        <Class name="com.ticketflow.gateway.filter.DistributedRateLimitFilter"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="com.ticketflow.filter.GatewayMetricsFilter"/>
+        <Class name="com.ticketflow.gateway.filter.GatewayMetricsFilter"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="com.ticketflow.ratelimit.RateLimiter"/>
+        <Class name="com.ticketflow.gateway.ratelimit.RateLimiter"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
@@ -108,7 +108,7 @@
       共享单例，不是调用方拥有的可变数据，属误报。
     -->
     <Match>
-        <Class name="com.ticketflow.messaging.inbound.kafka.CreateOrderConsumer"/>
+        <Class name="com.ticketflow.order.messaging.inbound.kafka.CreateOrderConsumer"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--
@@ -118,7 +118,7 @@
       EI_EXPOSE_REP2；三者都是容器管理的共享单例（服务 Bean 与 @ConfigurationProperties），属误报。
     -->
     <Match>
-        <Class name="com.ticketflow.filter.RequestValidationFilter"/>
+        <Class name="com.ticketflow.gateway.filter.RequestValidationFilter"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <!--

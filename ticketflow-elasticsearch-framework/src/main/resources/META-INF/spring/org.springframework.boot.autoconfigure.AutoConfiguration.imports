@@ -1,1 +1,1 @@
-com.ticketflow.elasticsearch.conf.BusinessEsAutoConfig
+com.ticketflow.elasticsearch.config.BusinessEsAutoConfig

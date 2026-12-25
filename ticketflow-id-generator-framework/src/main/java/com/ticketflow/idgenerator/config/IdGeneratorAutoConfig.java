@@ -1,9 +1,9 @@
 package com.ticketflow.idgenerator.config;
 
 import com.ticketflow.idgenerator.health.SnowflakeLeaseHealthIndicator;
-import com.ticketflow.toolkit.SnowflakeIdGenerator;
-import com.ticketflow.toolkit.WorkAndDataCenterIdHandler;
-import com.ticketflow.toolkit.WorkDataCenterId;
+import com.ticketflow.idgenerator.SnowflakeIdGenerator;
+import com.ticketflow.idgenerator.WorkAndDataCenterIdHandler;
+import com.ticketflow.idgenerator.WorkDataCenterId;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;

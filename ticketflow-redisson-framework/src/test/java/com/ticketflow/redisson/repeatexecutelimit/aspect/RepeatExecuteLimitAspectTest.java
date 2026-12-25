@@ -4,7 +4,7 @@ import com.ticketflow.redisson.handle.RedissonDataHandle;
 import com.ticketflow.redisson.locallock.LocalLockCache;
 import com.ticketflow.redisson.lockinfo.LockInfoHandle;
 import com.ticketflow.redisson.lockinfo.factory.LockInfoHandleFactory;
-import com.ticketflow.redisson.repeatexecutelimit.annotion.RepeatExecuteLimit;
+import com.ticketflow.redisson.repeatexecutelimit.annotation.RepeatExecuteLimit;
 import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.servicelock.ServiceLocker;
 import com.ticketflow.redisson.servicelock.factory.ServiceLockFactory;

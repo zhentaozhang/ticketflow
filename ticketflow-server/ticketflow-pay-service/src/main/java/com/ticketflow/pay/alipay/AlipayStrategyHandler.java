@@ -14,7 +14,7 @@ import com.alipay.api.response.AlipayTradePagePayResponse;
 import com.alipay.api.response.AlipayTradeQueryResponse;
 import com.alipay.api.response.AlipayTradeFastpayRefundQueryResponse;
 import com.alipay.api.response.AlipayTradeRefundResponse;
-import com.ticketflow.entity.PayBill;
+import com.ticketflow.pay.entity.PayBill;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.enums.PayBillStatus;
 import com.ticketflow.enums.PayChannel;

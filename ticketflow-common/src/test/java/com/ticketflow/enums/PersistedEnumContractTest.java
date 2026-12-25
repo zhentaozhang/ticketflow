@@ -45,8 +45,6 @@ class PersistedEnumContractTest {
         map.put("ReconciliationStatus", codes(ReconciliationStatus.values(), ReconciliationStatus::getCode));
         map.put("RefundStatus", codes(RefundStatus.values(), RefundStatus::getCode));
         map.put("RecordType", codes(RecordType.values(), RecordType::getCode));
-        map.put("MessageSendStatus", codes(MessageSendStatus.values(), MessageSendStatus::getCode));
-        map.put("MessageConsumerStatus", codes(MessageConsumerStatus.values(), MessageConsumerStatus::getCode));
         return map;
     }
 
@@ -91,13 +89,9 @@ class PersistedEnumContractTest {
         assertEquals("", SellStatus.getMsg(null));
         assertEquals("", ReconciliationStatus.getMsg(null));
         assertEquals("", RecordType.getMsg(null));
-        assertEquals("", MessageSendStatus.getMsg(null));
-        assertEquals("", MessageConsumerStatus.getMsg(null));
 
         assertNull(PayBillStatus.getRc(null));
         assertNull(ReconciliationStatus.getRc(null));
-        assertNull(MessageSendStatus.getRc(null));
-        assertNull(MessageConsumerStatus.getRc(null));
     }
 
     @Test

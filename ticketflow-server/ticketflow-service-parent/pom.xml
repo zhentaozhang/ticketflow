@@ -23,10 +23,6 @@
             <artifactId>ticketflow-spring-cloud-framework</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.ticketflow</groupId>
-            <artifactId>ticketflow-server-client</artifactId>
-        </dependency>
-        <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
         </dependency>

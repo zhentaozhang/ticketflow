@@ -1,6 +1,6 @@
 package com.ticketflow.pay;
 
-import com.ticketflow.entity.PayBill;
+import com.ticketflow.pay.entity.PayBill;
 
 import java.math.BigDecimal;
 import java.util.Map;

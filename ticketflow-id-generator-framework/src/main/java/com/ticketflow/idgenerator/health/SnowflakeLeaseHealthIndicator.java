@@ -1,6 +1,6 @@
 package com.ticketflow.idgenerator.health;
 
-import com.ticketflow.toolkit.WorkAndDataCenterIdHandler;
+import com.ticketflow.idgenerator.WorkAndDataCenterIdHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;

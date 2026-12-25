@@ -17,8 +17,8 @@
   -->
 
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.ticketflow.mapper.OrderTicketUserMapper">
-    <select id="selectOrderTicketUserAggregate" resultType="com.ticketflow.entity.OrderTicketUserAggregate">
+<mapper namespace="com.ticketflow.order.mapper.OrderTicketUserMapper">
+    <select id="selectOrderTicketUserAggregate" resultType="com.ticketflow.order.entity.OrderTicketUserAggregate">
         select
             order_number,count(*) as order_ticket_user_count
         from d_order_ticket_user
