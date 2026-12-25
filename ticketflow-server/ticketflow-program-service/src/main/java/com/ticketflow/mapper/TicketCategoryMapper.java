@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ticketflow.entity.TicketCategory;
 import com.ticketflow.entity.TicketCategoryAggregate;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -65,4 +66,18 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategory> {
     int increaseRemainNumber(@Param("amount") Long amount,
                              @Param("id") Long id,
                              @Param("programId") Long programId);
+
+    /**
+     * 异步库存投影：按净增减量一次性更新票档余票。
+     * delta < 0 时带 remain_number >= required 保护，避免超卖。
+     */
+    @Update("<script>"
+            + "UPDATE d_ticket_category SET remain_number = remain_number + #{delta}, edit_time = NOW() "
+            + "WHERE id = #{id} AND program_id = #{programId} "
+            + "<if test='delta &lt; 0'> AND remain_number &gt;= #{required} </if>"
+            + "</script>")
+    int applyRemainDelta(@Param("programId") Long programId,
+                         @Param("id") Long id,
+                         @Param("delta") long delta,
+                         @Param("required") long required);
 }

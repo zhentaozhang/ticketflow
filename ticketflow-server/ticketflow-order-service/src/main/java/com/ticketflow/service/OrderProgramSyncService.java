@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticketflow.client.ProgramClient;
 import com.ticketflow.common.ApiResponse;
 import com.ticketflow.core.RedisKeyManage;
+import com.ticketflow.domain.ProgramInventoryProjectionEvent;
 import com.ticketflow.entity.Order;
 import com.ticketflow.service.domain.OrderProgramSyncRecord;
 import com.ticketflow.service.domain.ProgramSyncPayload;
@@ -27,6 +28,9 @@ import com.ticketflow.vo.SeatVo;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -34,6 +38,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 节目数据同步（支付/取消后把节目服务 DB 收敛到目标状态）。
@@ -113,6 +118,13 @@ public class OrderProgramSyncService {
     private final RedisCache redisCache;
     private final OrderProgramCacheReverseService orderProgramCacheReverseService;
     private final MeterRegistry meterRegistry;
+
+    /** 库存投影事件通道：LOCK outbox 兜底重发用；单测未注入时走退避重试。 */
+    @Autowired(required = false)
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    @Value("${ticketflow.order.inventory-projection-topic:ticketflow-program_inventory_projection}")
+    private String inventoryProjectionTopic = "ticketflow-program_inventory_projection";
     /**
      * 事务提交后的第一次推送（由 {@code OrderService.updateOrderRelatedData} 的 afterCommit 调用）。
      * <p>
@@ -233,6 +245,51 @@ public class OrderProgramSyncService {
     }
 
     /**
+     * 解析 LOCK 库存投影事件（新事件通道），不是该格式时返回 null。
+     */
+    private ProgramInventoryProjectionEvent parseProjectionEvent(String payload) {
+        if (Objects.isNull(payload) || !payload.contains("\"targetLockStatus\"")) {
+            return null;
+        }
+        try {
+            ProgramInventoryProjectionEvent event =
+                    JSON.parseObject(payload, ProgramInventoryProjectionEvent.class);
+            if (Objects.isNull(event) || Objects.isNull(event.getOrderNumber())
+                    || Objects.isNull(event.getTargetLockStatus())) {
+                return null;
+            }
+            return event;
+        } catch (Exception e) {
+            log.warn("库存投影事件 payload 解析失败，按损坏 payload 处理 payload : {}", payload, e);
+            return null;
+        }
+    }
+
+    /**
+     * LOCK 库存投影事件发送失败后的兜底补发：重新投递 Kafka 事件通道，成功后标记 outbox 已发送。
+     */
+    private boolean resendProjectionEvent(Long orderNumber, int attemptedTimes,
+                                          ProgramInventoryProjectionEvent event) {
+        if (Objects.isNull(kafkaTemplate)) {
+            retryOrDead(orderNumber, attemptedTimes + 1, "projection_kafka_template_missing");
+            record(Metrics.RESULT_RETRY);
+            return false;
+        }
+        try {
+            kafkaTemplate.send(inventoryProjectionTopic, String.valueOf(event.getProgramId()),
+                    JSON.toJSONString(event)).get(500, TimeUnit.MILLISECONDS);
+            markDone(orderNumber);
+            record(Metrics.RESULT_SUCCESS);
+            return true;
+        } catch (Exception e) {
+            log.warn("库存投影事件兜底补发失败 orderNumber : {}", orderNumber, e);
+            retryOrDead(orderNumber, attemptedTimes + 1, "projection_event_resend_failed");
+            record(Metrics.RESULT_RETRY);
+            return false;
+        }
+    }
+
+    /**
      * 推进一条 outbox 记录。
      *
      * @return true=已收敛（推送成功或复核确认已生效）
@@ -240,6 +297,10 @@ public class OrderProgramSyncService {
     private boolean syncOne(OrderProgramSyncRecord record) {
         Long orderNumber = record.getOrderNumber();
         int attemptedTimes = Objects.isNull(record.getAttempts()) ? 0 : record.getAttempts();
+        ProgramInventoryProjectionEvent projectionEvent = parseProjectionEvent(record.getPayload());
+        if (Objects.nonNull(projectionEvent)) {
+            return resendProjectionEvent(orderNumber, attemptedTimes, projectionEvent);
+        }
         ProgramSyncPayload payload = parsePayload(record.getPayload());
         if (Objects.isNull(payload)) {
             // payload 损坏：没有任何可重放的内容，直接死信，别让它每轮都空转

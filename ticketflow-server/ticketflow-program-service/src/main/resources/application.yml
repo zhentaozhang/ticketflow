@@ -69,6 +69,18 @@ spring:
       eager: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 200
+      properties:
+        partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+        fetch.max.wait.ms: 20
+    listener:
+      type: batch
+      ack-mode: batch
     producer:
       retries: 3
       # 可靠投递：acks=all + 幂等 producer，保证 Kafka 发送失败可重试且不重复
