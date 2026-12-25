@@ -446,6 +446,52 @@ class ProgramLuaScriptIT {
         assertEquals(0L, migrated, "没有任何座位属于本单时必须返回 0，而不是 1");
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID), "跳过时不得回补余票");
     }
+    @Test
+    @DisplayName("自动配座位图段扫描：4 连空座买 2 张贴左端分配，avail 位清零并写 owner")
+    void autoModeBitsetSegmentScanPicksLeftEdge() {
+        // 4 连空座（denseIdx 0..3 全部可售）
+        redis.opsForHash().put(noSoldKey, "3", seatJson(3L, 1, 3, 199, 1));
+        redis.opsForHash().put(noSoldKey, "4", seatJson(4L, 1, 4, 199, 1));
+        redis.opsForValue().setBit(availBmKey, 2, true);
+        redis.opsForValue().setBit(availBmKey, 3, true);
+
+        JSONArray ticketCountList = new JSONArray();
+        ticketCountList.add(ticketCount(2));
+        JSONArray catalog = new JSONArray();
+        for (long seatId = 1; seatId <= 4; seatId++) {
+            JSONObject seat = new JSONObject();
+            seat.put("id", String.valueOf(seatId));
+            seat.put("denseIdx", seatId - 1);
+            seat.put("ticketCategoryId", TICKET_CATEGORY_ID);
+            seat.put("price", new java.math.BigDecimal("199"));
+            catalog.add(seat);
+        }
+        JSONObject seatData = new JSONObject();
+        seatData.put("seatNoSoldHashKey", noSoldKey);
+        seatData.put("seatLockHashKey", lockKey);
+        seatData.put("seatSoldHashKey", soldKey);
+        seatData.put("seatDataList", catalog.toJSONString());
+        seatData.put("autoMode", true);
+        seatData.put("autoCount", 2);
+        seatData.put("ticketCategoryId", TICKET_CATEGORY_ID);
+        seatData.put("segments", "4|0:4");
+        JSONArray seatPayload = new JSONArray();
+        seatPayload.add(seatData);
+
+        List<String> keys = baseKeys();
+        String[] args = baseArgs(ticketCountList, seatPayload, 2, 5);
+        String result = redis.execute(createOrderScript, keys, (Object[]) args);
+
+        assertEquals(0, code(result), "自动配座应成功，实际: " + result);
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 0));
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 1));
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 2), "剩余 2 连座应保持可售");
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 3));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "0"));
+        assertEquals(ORDER_NUMBER, redis.opsForHash().get(ownerCatKey, "1"));
+        assertEquals("18", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID));
+    }
+
     // ==================== 辅助 ====================
 
     /** 标准成功路径：余票 20、限购 5、历史计数 0。 */

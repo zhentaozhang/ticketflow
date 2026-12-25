@@ -72,6 +72,72 @@ local owner_cat_template = ARGV[13]
 local bitset_enabled = avail_bm_template ~= nil and avail_bm_template ~= ''
 	and sold_bm_template ~= nil and sold_bm_template ~= '' and avail_bm_template ~= 'null' 
 
+-- 位图自动连座分配：按物理连续段扫描 avail_bm，Tier0 恰好填满 > Tier1 防孤座 > Tier2 兜底
+local function getbit_raw(raw, idx)
+	local byte_index = math.floor(idx / 8) + 1
+	local bit_pos = 7 - (idx % 8)
+	if #raw < byte_index then return 0 end
+	local b = string.byte(raw, byte_index)
+	return math.floor(b / (2 ^ bit_pos)) % 2
+end
+
+local function parse_segments(desc)
+	local segments = {}
+	local sep = string.find(desc, '|', 1, true)
+	if not sep then return segments end
+	local text = string.sub(desc, sep + 1)
+	for seg in string.gmatch(text, '([^,]+)') do
+		local s, l = string.match(seg, '^(%d+):(%d+)$')
+		if s and l then
+			table.insert(segments, { startBit = tonumber(s), length = tonumber(l) })
+		end
+	end
+	return segments
+end
+
+local function scan_auto_indices(raw, descriptor, need_count, order_number)
+	local segments = parse_segments(descriptor)
+	if #segments == 0 then return nil end
+	local tail = tonumber(string.sub(order_number, -6)) or 0
+	local start_seg = (tail % #segments) + 1
+	local tier0, tier1, tier2 = nil, nil, nil
+	for offset = 0, #segments - 1 do
+		local seg = segments[((start_seg - 1 + offset) % #segments) + 1]
+		local run_start = -1
+		local run_len = 0
+		for i = seg.startBit, seg.startBit + seg.length do
+			local is_free = false
+			if i < seg.startBit + seg.length then
+				is_free = getbit_raw(raw, i) == 1
+			end
+			if is_free then
+				if run_start < 0 then run_start = i end
+				run_len = run_len + 1
+			else
+				if run_len >= need_count then
+					if run_len == need_count and not tier0 then
+						tier0 = { startIdx = run_start }
+					elseif run_len >= need_count + 2 and not tier1 then
+						tier1 = { startIdx = run_start }
+					elseif run_len == need_count + 1 and not tier2 then
+						tier2 = { startIdx = run_start }
+					end
+				end
+				run_start = -1
+				run_len = 0
+			end
+		end
+		if tier0 then break end
+	end
+	local chosen = tier0 or tier1 or tier2
+	if not chosen then return nil end
+	local picked = {}
+	for i = 0, need_count - 1 do
+		picked[chosen.startIdx + i] = true
+	end
+	return picked
+end
+
 if not order_number or order_number == '' or order_number == 'null' then
 	return string.format('{"%s": %d}', 'code', 400703)
 end
@@ -231,6 +297,34 @@ if (type == 1) then
 		local seat_lock_hash_key = seatData.seatLockHashKey
 		local seat_sold_hash_key = seatData.seatSoldHashKey
 		local seat_dto_list = cjson.decode(seatData.seatDataList)
+
+		-- 自动配座模式：在 Lua 内基于 avail_bm 连续段扫描选座（原子，无 JVM 票档锁）
+		if seatData.autoMode then
+			if not bitset_enabled then
+				return string.format('{"%s": %d}', 'code', 300602)
+			end
+			local category_id = seatData.ticketCategoryId
+			local avail_bm_key = string.format(avail_bm_template, program_id, category_id)
+			local raw = redis.call('GET', avail_bm_key)
+			if not raw or #raw == 0 then
+				return string.format('{"%s": %d}', 'code', 300602)
+			end
+			local need_count = tonumber(seatData.autoCount) or 1
+			local picked = scan_auto_indices(raw, seatData.segments or '', need_count, order_number)
+			if not picked then
+				return string.format('{"%s": %d}', 'code', 300303)
+			end
+			local filtered = {}
+			for _, seat_dto in ipairs(seat_dto_list) do
+				if seat_dto.denseIdx and picked[tonumber(seat_dto.denseIdx)] then
+					table.insert(filtered, seat_dto)
+				end
+			end
+			if #filtered < need_count then
+				return string.format('{"%s": %d}', 'code', 300303)
+			end
+			seat_dto_list = filtered
+		end
 
 		for index2, seat_dto in ipairs(seat_dto_list) do
 			seat_index = seat_index + 1

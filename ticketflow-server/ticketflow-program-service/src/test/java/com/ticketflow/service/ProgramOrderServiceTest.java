@@ -79,12 +79,13 @@ class ProgramOrderServiceTest {
                 .thenReturn(true);
         lenient().when(seatIndexLock.isHeldByCurrentThread()).thenReturn(true);
         AutoMatchSeatService autoMatchSeatService = new AutoMatchSeatService();
+        localCacheSeatTopology = org.mockito.Mockito.mock(com.ticketflow.cache.LocalCacheSeatTopology.class);
         ProgramOrderCacheService cacheService = new ProgramOrderCacheService(
                 uidGenerator, redisCache, programCacheCreateOrderOperate, programService,
                 programShowTimeService, ticketCategoryService, seatService, autoMatchSeatService,
                 serviceLockTool, org.mockito.Mockito.mock(SeatBitsetSyncService.class),
                 org.mockito.Mockito.mock(SeatBitsetService.class),
-                org.mockito.Mockito.mock(com.ticketflow.cache.LocalCacheSeatTopology.class));
+                localCacheSeatTopology);
         compensationService = new ProgramOrderCompensationService(
                 programCacheRollbackOperate, redisCache, programShowTimeService, meterRegistry);
         ProgramOrderMqService mqService = new ProgramOrderMqService(
@@ -122,6 +123,7 @@ class ProgramOrderServiceTest {
     @Mock private UidGenerator uidGenerator;
     @Mock private ProgramCacheRollbackOperate programCacheRollbackOperate;
     @Mock private ProgramCacheCreateOrderOperate programCacheCreateOrderOperate;
+    private com.ticketflow.cache.LocalCacheSeatTopology localCacheSeatTopology;
     @Mock private DelayOrderCancelSend delayOrderCancelSend;
     @Mock private CreateOrderSend createOrderSend;
     @Mock private ProgramService programService;
@@ -388,9 +390,9 @@ class ProgramOrderServiceTest {
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L);
 
-            // 应用层匹配：轻量排级索引中提供相邻座位
-            when(seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(adjacentRowSeatMap(50L, 51L, 52L));
+            // 自动配座由 Lua 基于位图连续段扫描完成
+            when(localCacheSeatTopology.getOrLoad(PROGRAM_ID, TICKET_CATEGORY_ID))
+                    .thenReturn(topology(50L, 51L, 52L));
 
             ProgramCacheCreateOrderData luaResult = new ProgramCacheCreateOrderData();
             luaResult.setCode(BaseCode.SUCCESS.getCode());
@@ -412,9 +414,11 @@ class ProgramOrderServiceTest {
             assertEquals("1", keysCaptor.getValue().get(0));
             // Lua 参数携带应用层匹配出的相邻座位（50,51），而非在 Redis 内全量匹配
             JSONArray seatDataArray = JSON.parseArray(String.valueOf(dataCaptor.getValue()[1]));
-            JSONArray matchedSeatArray = JSON.parseArray(seatDataArray.getJSONObject(0).getString("seatDataList"));
-            List<Long> matchedSeatIds = matchedSeatArray.stream().map(o -> ((JSONObject) o).getLong("id")).toList();
-            assertEquals(List.of(50L, 51L), matchedSeatIds);
+            JSONObject autoSeatData = seatDataArray.getJSONObject(0);
+            assertTrue(autoSeatData.getBooleanValue("autoMode"), "不选座必须走 Lua 位图段扫描自动配座");
+            JSONArray catalogArray = JSON.parseArray(autoSeatData.getString("seatDataList"));
+            List<Long> catalogSeatIds = catalogArray.stream().map(o -> ((JSONObject) o).getLong("id")).toList();
+            assertEquals(List.of(50L, 51L, 52L), catalogSeatIds);
             // Lua 的 ARGV[6]/ARGV[7]：座位/余票有效期与流水保留时长，缺了它们新建的 key 就没有 TTL
             long cacheExpireSeconds = Long.parseLong(dataCaptor.getValue()[5]);
             long recordExpireSeconds = Long.parseLong(dataCaptor.getValue()[6]);
@@ -443,18 +447,18 @@ class ProgramOrderServiceTest {
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L);
 
-            // 座位不连续（列号 1 和 3），匹配不到相邻的 2 个座位
-            Map<String, List<SeatVo>> rowSeatMap = new HashMap<>();
-            List<SeatVo> seats = new ArrayList<>();
-            seats.add(createSeatVo(50L, 1, 1, TICKET_CATEGORY_ID));
-            seats.add(createSeatVo(52L, 1, 3, TICKET_CATEGORY_ID));
-            rowSeatMap.put("1", seats);
-            when(seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID)).thenReturn(rowSeatMap);
+            // 座位不连续（列号 1 和 3），Lua 段扫描找不到连续 2 座返回 SEAT_OCCUPY
+            when(localCacheSeatTopology.getOrLoad(PROGRAM_ID, TICKET_CATEGORY_ID))
+                    .thenReturn(topologyWithGap());
+            ProgramCacheCreateOrderData occupyResult = new ProgramCacheCreateOrderData();
+            occupyResult.setCode(BaseCode.SEAT_OCCUPY.getCode());
+            when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
+                    .thenReturn(occupyResult);
 
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programOrderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.SEAT_OCCUPY.getCode(), ex.getCode());
-            verify(programCacheCreateOrderOperate, never()).programCacheOperate(anyList(), any());
+            verify(programCacheCreateOrderOperate, times(1)).programCacheOperate(anyList(), any());
         }
 
         @Test
@@ -478,18 +482,14 @@ class ProgramOrderServiceTest {
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L);
 
-            // 第一次 Lua 返回 40002（候选 50,51 被并发抢占），本地剔除后从剩余座位（52,53）重新匹配成功。
-            when(seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID))
-                    .thenReturn(adjacentRowSeatMap(50L, 51L, 52L, 53L));
-            ProgramCacheCreateOrderData lockedResult = new ProgramCacheCreateOrderData();
-            lockedResult.setCode(BaseCode.SEAT_LOCK.getCode());
+            when(localCacheSeatTopology.getOrLoad(PROGRAM_ID, TICKET_CATEGORY_ID))
+                    .thenReturn(topology(50L, 51L));
             ProgramCacheCreateOrderData successResult = new ProgramCacheCreateOrderData();
             successResult.setCode(BaseCode.SUCCESS.getCode());
             successResult.setPurchaseSeatList(List.of(
-                    createPurchaseSeat(52L, 2000L, TICKET_CATEGORY_ID),
-                    createPurchaseSeat(53L, 2001L, TICKET_CATEGORY_ID)));
+                    createPurchaseSeat(50L, 2000L, TICKET_CATEGORY_ID),
+                    createPurchaseSeat(51L, 2001L, TICKET_CATEGORY_ID)));
             when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(lockedResult)
                     .thenReturn(successResult);
 
             CreateOrderTemporaryData result =
@@ -497,10 +497,9 @@ class ProgramOrderServiceTest {
 
             assertNotNull(result);
             assertEquals(2, result.getPurchaseSeatList().size());
-            assertEquals(List.of(52L, 53L),
+            assertEquals(List.of(50L, 51L),
                     result.getPurchaseSeatList().stream().map(PurchaseSeat::getId).toList());
-            verify(programCacheCreateOrderOperate, times(2)).programCacheOperate(anyList(), any());
-            verify(seatService, times(1)).getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID);
+            verify(programCacheCreateOrderOperate, times(1)).programCacheOperate(anyList(), any());
         }
 
         @Test
@@ -524,16 +523,53 @@ class ProgramOrderServiceTest {
                     .thenReturn(remainMap);
             when(uidGenerator.getUid()).thenReturn(888L);
 
-            when(seatService.getRowSeatIndex(PROGRAM_ID, TICKET_CATEGORY_ID)).thenReturn(adjacentRowSeatMap(50L, 51L));
-            ProgramCacheCreateOrderData lockedResult = new ProgramCacheCreateOrderData();
-            lockedResult.setCode(BaseCode.SEAT_LOCK.getCode());
+            when(localCacheSeatTopology.getOrLoad(PROGRAM_ID, TICKET_CATEGORY_ID))
+                    .thenReturn(topology(50L, 51L));
+            ProgramCacheCreateOrderData occupyResult = new ProgramCacheCreateOrderData();
+            occupyResult.setCode(BaseCode.SEAT_OCCUPY.getCode());
             when(programCacheCreateOrderOperate.programCacheOperate(anyList(), any()))
-                    .thenReturn(lockedResult);
+                    .thenReturn(occupyResult);
 
-            // 唯一一组候选被抢占并本地剔除后，剩余座位不足以再凑出相邻票数 → SEAT_OCCUPY
             TicketFlowFrameException ex = assertThrows(TicketFlowFrameException.class,
                     () -> programOrderService.prepareProgramCacheForCreate(dto));
             assertEquals(BaseCode.SEAT_OCCUPY.getCode(), ex.getCode());
+        }
+
+        private com.ticketflow.seat.SeatLayoutTopology topology(Long... seatIds) {
+            List<com.ticketflow.entity.Seat> seats = new ArrayList<>();
+            int col = 1;
+            for (Long seatId : seatIds) {
+                com.ticketflow.entity.Seat seat = new com.ticketflow.entity.Seat();
+                seat.setId(seatId);
+                seat.setRowCode(1);
+                seat.setColCode(col++);
+                seat.setSeatType(1);
+                seat.setSellStatus(1);
+                seat.setPrice(new java.math.BigDecimal("199"));
+                seats.add(seat);
+            }
+            return com.ticketflow.seat.SeatLayoutTopology.fromSeats(TICKET_CATEGORY_ID, seats);
+        }
+
+        private com.ticketflow.seat.SeatLayoutTopology topologyWithGap() {
+            List<com.ticketflow.entity.Seat> seats = new ArrayList<>();
+            com.ticketflow.entity.Seat s1 = new com.ticketflow.entity.Seat();
+            s1.setId(50L);
+            s1.setRowCode(1);
+            s1.setColCode(1);
+            s1.setSeatType(1);
+            s1.setSellStatus(1);
+            s1.setPrice(new java.math.BigDecimal("199"));
+            com.ticketflow.entity.Seat s2 = new com.ticketflow.entity.Seat();
+            s2.setId(52L);
+            s2.setRowCode(1);
+            s2.setColCode(3);
+            s2.setSeatType(1);
+            s2.setSellStatus(1);
+            s2.setPrice(new java.math.BigDecimal("199"));
+            seats.add(s1);
+            seats.add(s2);
+            return com.ticketflow.seat.SeatLayoutTopology.fromSeats(TICKET_CATEGORY_ID, seats);
         }
 
         private Map<String, List<SeatVo>> adjacentRowSeatMap(Long... seatIds) {

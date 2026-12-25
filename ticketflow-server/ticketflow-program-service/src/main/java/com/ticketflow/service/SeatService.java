@@ -230,6 +230,7 @@ public class SeatService {
                 programId, ticketCategoryId).getRelKey());
         List<SeatVo> seatVoList = programSeatCacheData.getDataByRows(keys, rowCodes.toArray(new Integer[0]));
         if (CollectionUtil.isNotEmpty(seatVoList)) {
+            applyBitmapState(programId, ticketCategoryId, seatVoList);
             return seatVoList;
         }
         // 索引缺失（老数据/缓存重建中）：回退全量读，顺手把索引建出来，下一次就只读可视排。
@@ -273,7 +274,63 @@ public class SeatService {
                 programId, ticketCategoryId).getRelKey());
         keys.add(RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
                 programId, ticketCategoryId).getRelKey());
-        return programSeatCacheData.getData(keys, new String[]{});
+        List<SeatVo> seatVoList = programSeatCacheData.getData(keys, new String[]{});
+        applyBitmapState(programId, ticketCategoryId, seatVoList);
+        return seatVoList;
+    }
+
+    /**
+     * 读路径以位图为权威座位状态：用 avail_bm/sold_bm 覆盖返回座位的 sellStatus，
+     * Hash 仅作为座位元数据（价格/排号/列号）投影。
+     */
+    private void applyBitmapState(Long programId, Long ticketCategoryId, List<SeatVo> seatVoList) {
+        if (CollectionUtil.isEmpty(seatVoList)) {
+            return;
+        }
+        byte[] avail = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP, programId, ticketCategoryId));
+        if (avail == null || avail.length == 0) {
+            return;
+        }
+        byte[] sold = redisCache.getBytes(RedisKeyBuild.createRedisKey(
+                RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP, programId, ticketCategoryId));
+        List<String> seatIds = seatVoList.stream().map(seat -> String.valueOf(seat.getId())).toList();
+        Map<String, String> denseMap;
+        try {
+            denseMap = redisCache.multiGetForHashWithNulls(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId), seatIds, String.class);
+        } catch (Exception e) {
+            log.warn("读取座位密集下标失败 programId : {} categoryId : {}", programId, ticketCategoryId, e);
+            return;
+        }
+        for (SeatVo seat : seatVoList) {
+            String denseStr = denseMap.get(String.valueOf(seat.getId()));
+            if (denseStr == null) {
+                continue;
+            }
+            int denseIdx;
+            try {
+                denseIdx = Integer.parseInt(denseStr);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            boolean isAvail = readBit(avail, denseIdx);
+            if (isAvail) {
+                seat.setSellStatus(SellStatus.NO_SOLD.getCode());
+            } else if (sold != null && readBit(sold, denseIdx)) {
+                seat.setSellStatus(SellStatus.SOLD.getCode());
+            } else {
+                seat.setSellStatus(SellStatus.LOCK.getCode());
+            }
+        }
+    }
+
+    private boolean readBit(byte[] bitmap, int bitOffset) {
+        int byteIndex = bitOffset >>> 3;
+        if (byteIndex >= bitmap.length) {
+            return false;
+        }
+        return (bitmap[byteIndex] & (1 << (7 - (bitOffset & 7)))) != 0;
     }
 
     /**

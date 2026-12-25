@@ -17,7 +17,6 @@ import com.ticketflow.enums.RecordType;
 import com.ticketflow.exception.TicketFlowFrameException;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
-import com.ticketflow.redisson.servicelock.LockType;
 import com.ticketflow.redisson.util.ServiceLockTool;
 import com.ticketflow.service.domain.CreateOrderTemporaryData;
 import com.ticketflow.cache.LocalCacheSeatTopology;
@@ -29,7 +28,6 @@ import com.ticketflow.vo.SeatVo;
 import com.ticketflow.vo.TicketCategoryVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -44,7 +42,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.ticketflow.constant.Constant.GLIDE_LINE;
-import static com.ticketflow.core.DistributedLockConstants.PROGRAM_SEAT_INDEX_LOCK;
 
 /**
  * 下单前的缓存预热与 Lua 参数构造。
@@ -293,109 +290,55 @@ public class ProgramOrderCacheService {
         } else {
             Long ticketCategoryId = dto.getTicketCategoryId();
             Integer ticketCount = dto.getTicketCount();
-            RLock indexLock = serviceLockTool.getLock(LockType.Reentrant,
-                    PROGRAM_SEAT_INDEX_LOCK,
-                    new String[]{String.valueOf(programId), String.valueOf(ticketCategoryId)});
-            // 索引锁只决定"谁可以回写索引"，不是下单前置条件：1 秒内拿不到也继续，
-            // 此时索引只读不写（回写处统一判断 indexModified && indexLocked），避免覆盖别人的更新。
-            boolean indexLocked = serviceLockTool.tryLock(
-                    indexLock, "PROGRAM_SEAT_INDEX_LOCK", 1, TimeUnit.SECONDS);
+            if (ticketUserIdList.size() < ticketCount) {
+                throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
+            }
+            SeatLayoutTopology topology;
             try {
-                Map<String, List<SeatVo>> rowSeatMap = seatService.getRowSeatIndex(programId, ticketCategoryId);
-                if (CollectionUtil.isEmpty(rowSeatMap) && indexLocked) {
-                    seatService.listSeat(programId, ticketCategoryId,
-                            CacheTtlUtil.calculateExpireSeconds(showTime.getShowTime()), TimeUnit.SECONDS);
-                    rowSeatMap = seatService.getRowSeatIndex(programId, ticketCategoryId);
-                } else if (CollectionUtil.isEmpty(rowSeatMap)) {
-                    rowSeatMap = seatService.rebuildRowSeatIndexFromNoSoldHash(
-                            programId, ticketCategoryId, cacheExpireSeconds);
-                }
-                Map<String, List<SeatVo>> localRowSeatMap = new LinkedHashMap<>();
-                if (CollectionUtil.isNotEmpty(rowSeatMap)) {
-                    rowSeatMap.forEach((key, value) -> localRowSeatMap.put(key, new ArrayList<>(value)));
-                }
-                result = null;
-                boolean indexModified = false;
-                boolean rebuiltFromNoSold = false;
-                // 自动配座是"读索引 → 挑座 → Lua 扣减"的乐观流程，座位可能在两步之间被别人锁走，
-                // 所以冲突时把冲突座位从本地索引移除后重试，共 autoMatchRetryTimes + 1 次。
-                // 索引只从 no-sold 哈希重建一次：再多也解决不了并发争抢，只会放大 Redis 读压力。
-                for (int attempt = 0; attempt <= autoMatchRetryTimes; attempt++) {
-                    List<SeatVo> matchedSeats = autoMatchSeatService.matchAdjacentSeatsInRowMap(
-                            localRowSeatMap, ticketCount);
-                    if (matchedSeats.size() < ticketCount && !rebuiltFromNoSold) {
-                        rebuiltFromNoSold = true;
-                        Map<String, List<SeatVo>> rebuiltMap =
-                                seatService.rebuildRowSeatIndexFromNoSoldHash(
-                                        programId, ticketCategoryId, cacheExpireSeconds);
-                        if (CollectionUtil.isNotEmpty(rebuiltMap)) {
-                            localRowSeatMap.clear();
-                            rebuiltMap.forEach((key, value) ->
-                                    localRowSeatMap.put(key, new ArrayList<>(value)));
-                            indexModified = false;
-                            matchedSeats = autoMatchSeatService.matchAdjacentSeatsInRowMap(
-                                    localRowSeatMap, ticketCount);
-                        }
-                    }
-                    if (matchedSeats.size() < ticketCount) {
-                        if (indexModified && indexLocked) {
-                            seatService.updateRowSeatIndex(programId, ticketCategoryId,
-                                    localRowSeatMap, cacheExpireSeconds);
-                        }
-                        throw new TicketFlowFrameException(BaseCode.SEAT_OCCUPY);
-                    }
-                    JSONArray autoMatchSeats = new JSONArray();
-                    JSONObject seatData = new JSONObject();
-                    seatData.put("seatNoSoldHashKey", RedisKeyBuild.createRedisKey(
-                            RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
-                            programId, ticketCategoryId).getRelKey());
-                    seatData.put("seatLockHashKey", RedisKeyBuild.createRedisKey(
-                            RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
-                            programId, ticketCategoryId).getRelKey());
-                    seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
-                            RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
-                            programId, ticketCategoryId).getRelKey());
-                    // 购票人数量必须覆盖座位数：上游校验（ProgramOrderCreateParamCheckHandler）已拦，
-                    // 这里再兜一层并抛业务码 —— 越界在这里表现为 IndexOutOfBoundsException(500)，
-                    // 而此时 Lua 还没执行、库存未扣，是最便宜的失败点。
-                    if (ticketUserIdList.size() < matchedSeats.size()) {
-                        throw new TicketFlowFrameException(BaseCode.TICKET_USER_COUNT_UNEQUAL_SEAT_COUNT);
-                    }
-                    List<LuaSeat> matchedSeatList = new ArrayList<>(matchedSeats.size());
-                    Map<Long, Integer> denseMap = denseIdxByCategory.getOrDefault(ticketCategoryId, Map.of());
-                    for (int i = 0; i < matchedSeats.size(); i++) {
-                        SeatVo seatVo = matchedSeats.get(i);
-                        LuaSeat luaSeat = toLuaSeat(seatVo);
-                        luaSeat.setTicketUserId(String.valueOf(ticketUserIdList.get(i)));
-                        attachDenseIdx(luaSeat, denseMap);
-                        matchedSeatList.add(luaSeat);
-                    }
-                    seatData.put("seatDataList", JSON.toJSONString(matchedSeatList));
-                    autoMatchSeats.add(seatData);
-                    data[1] = JSON.toJSONString(autoMatchSeats);
-                    result = operateWithRebuild(keys, data, programId, ticketCategories, showTime.getShowTime());
-                    Integer resultCode = result == null ? null : result.getCode();
-                    if (isSeatRaceError(resultCode)) {
-                        removeMatchedSeats(localRowSeatMap, matchedSeats);
-                        indexModified = true;
-                        log.info("自动匹配座位被并发抢占 重试中 节目id : {} 票档id : {} 尝试次数 : {}",
-                                programId, ticketCategoryId, attempt + 1);
-                        continue;
-                    }
-                    if (Objects.equals(resultCode, BaseCode.SUCCESS.getCode())) {
-                        removeMatchedSeats(localRowSeatMap, matchedSeats);
-                        indexModified = true;
-                    }
-                    break;
-                }
-                if (indexModified && indexLocked) {
-                    seatService.updateRowSeatIndex(programId, ticketCategoryId,
-                            localRowSeatMap, cacheExpireSeconds);
-                }
-            } finally {
-                if (indexLocked && indexLock.isHeldByCurrentThread()) {
-                    indexLock.unlock();
-                }
+                topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
+            } catch (Exception e) {
+                log.warn("加载座位拓扑失败 programId : {} categoryId : {}", programId, ticketCategoryId, e);
+                topology = null;
+            }
+            if (topology == null || topology.size() == 0) {
+                throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY);
+            }
+            // 自动配座由 Lua 基于 avail_bm 连续段扫描完成（无 JVM 本地票档锁）
+            List<LuaSeat> catalog = new ArrayList<>(topology.size());
+            for (int i = 0; i < topology.size(); i++) {
+                LuaSeat seat = new LuaSeat();
+                seat.setId(String.valueOf(topology.getSeatId(i)));
+                seat.setProgramId(String.valueOf(programId));
+                seat.setTicketCategoryId(String.valueOf(ticketCategoryId));
+                seat.setRowCode(topology.getRowCode(i));
+                seat.setColCode(topology.getColCode(i));
+                seat.setSeatType(topology.getSeatType(i));
+                seat.setPrice(java.math.BigDecimal.valueOf(topology.getPriceCents(i))
+                        .movePointLeft(2));
+                seat.setDenseIdx(i);
+                catalog.add(seat);
+            }
+            JSONObject seatData = new JSONObject();
+            seatData.put("seatNoSoldHashKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_NO_SOLD_RESOLUTION_HASH,
+                    programId, ticketCategoryId).getRelKey());
+            seatData.put("seatLockHashKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH,
+                    programId, ticketCategoryId).getRelKey());
+            seatData.put("seatSoldHashKey", RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH,
+                    programId, ticketCategoryId).getRelKey());
+            seatData.put("seatDataList", JSON.toJSONString(catalog));
+            seatData.put("autoMode", true);
+            seatData.put("autoCount", ticketCount);
+            seatData.put("ticketCategoryId", String.valueOf(ticketCategoryId));
+            seatData.put("segments", topology.getTopologyDescriptor());
+            JSONArray autoMatchSeats = new JSONArray();
+            autoMatchSeats.add(seatData);
+            data[1] = JSON.toJSONString(autoMatchSeats);
+            result = operateWithRebuild(keys, data, programId, ticketCategories, showTime.getShowTime());
+            if (result != null && Objects.equals(result.getCode(), BaseCode.SEAT_OCCUPY.getCode())) {
+                throw new TicketFlowFrameException(BaseCode.SEAT_OCCUPY);
             }
         }
         if (result == null || !Objects.equals(result.getCode(), BaseCode.SUCCESS.getCode())) {
@@ -446,22 +389,6 @@ public class ProgramOrderCacheService {
         seat.setRowCode(seatDto.getRowCode());
         seat.setColCode(seatDto.getColCode());
         seat.setPrice(seatDto.getPrice());
-        return seat;
-    }
-
-    private LuaSeat toLuaSeat(SeatVo seatVo) {
-        LuaSeat seat = new LuaSeat();
-        seat.setId(String.valueOf(seatVo.getId()));
-        seat.setProgramId(String.valueOf(seatVo.getProgramId()));
-        seat.setTicketCategoryId(String.valueOf(seatVo.getTicketCategoryId()));
-        seat.setTicketUserId(seatVo.getTicketUserId() == null
-                ? null : String.valueOf(seatVo.getTicketUserId()));
-        seat.setRowCode(seatVo.getRowCode());
-        seat.setColCode(seatVo.getColCode());
-        seat.setSeatType(seatVo.getSeatType());
-        seat.setSeatTypeName(seatVo.getSeatTypeName());
-        seat.setPrice(seatVo.getPrice());
-        seat.setSellStatus(seatVo.getSellStatus());
         return seat;
     }
 
