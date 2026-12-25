@@ -40,6 +40,13 @@ public class SeatBitsetService {
             redisCache.setBytes(availKey, avail, BITMAP_TTL_HOURS, TimeUnit.HOURS);
             redisCache.setBytes(soldKey, sold, BITMAP_TTL_HOURS, TimeUnit.HOURS);
             redisCache.set(topoKey, topology.getTopologyDescriptor(), BITMAP_TTL_HOURS, TimeUnit.HOURS);
+            java.util.Map<String, String> denseIndex = new java.util.HashMap<>(topology.size() * 2);
+            for (int i = 0; i < topology.size(); i++) {
+                denseIndex.put(String.valueOf(topology.getSeatId(i)), String.valueOf(i));
+            }
+            redisCache.putHash(RedisKeyBuild.createRedisKey(
+                    RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, ticketCategoryId),
+                    denseIndex, BITMAP_TTL_HOURS, TimeUnit.HOURS);
         }
         byte[] sold = redisCache.getBytes(soldKey);
         if (sold == null) {

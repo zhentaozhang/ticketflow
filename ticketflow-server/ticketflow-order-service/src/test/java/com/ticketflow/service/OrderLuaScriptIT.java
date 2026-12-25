@@ -59,6 +59,12 @@ class OrderLuaScriptIT {
     private String ownerKey;
     private String recordKey;
     private String versionKeyTemplate;
+    private String availBmKey;
+    private String soldBmKey;
+    private String ownerCatKey;
+    private String availBmTemplate;
+    private String soldBmTemplate;
+    private String ownerCatTemplate;
 
     @BeforeAll
     static void setUp() {
@@ -89,6 +95,12 @@ class OrderLuaScriptIT {
         ownerKey = PREFIX + "owner:" + PROGRAM_ID;
         recordKey = PREFIX + "record:" + PROGRAM_ID;
         versionKeyTemplate = PREFIX + "version:%s:%s";
+        availBmKey = PREFIX + "avail_bm:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        soldBmKey = PREFIX + "sold_bm:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        ownerCatKey = PREFIX + "owner_cat:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID;
+        availBmTemplate = PREFIX + "avail_bm:%s:%s";
+        soldBmTemplate = PREFIX + "sold_bm:%s:%s";
+        ownerCatTemplate = PREFIX + "owner_cat:%s:%s";
 
         redis.getConnectionFactory().getConnection().serverCommands().flushAll();
 
@@ -98,6 +110,11 @@ class OrderLuaScriptIT {
         redis.opsForHash().put(lockKey, "2", seatJson(2L, 2));
         redis.opsForHash().put(ownerKey, "1", ORDER_NUMBER);
         redis.opsForHash().put(ownerKey, "2", ORDER_NUMBER);
+        // 位图权威状态：座位 1/2（denseIdx 0/1）处于锁定（avail=0），owner 归属本单
+        redis.opsForValue().setBit(availBmKey, 0, false);
+        redis.opsForValue().setBit(availBmKey, 1, false);
+        redis.opsForHash().put(ownerCatKey, "0", ORDER_NUMBER);
+        redis.opsForHash().put(ownerCatKey, "1", ORDER_NUMBER);
     }
 
     // ==================== 支付 ====================
@@ -112,6 +129,9 @@ class OrderLuaScriptIT {
         assertEquals("18", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID),
                 "支付不能改变余票（下单时已经扣过）");
         assertNull(redis.opsForHash().get(ownerKey, "1"), "支付后 owner 必须清空");
+        assertEquals(true, redis.opsForValue().getBit(soldBmKey, 0), "支付后位图 sold bit 必须置 1");
+        assertEquals(false, redis.opsForValue().getBit(availBmKey, 0));
+        assertNull(redis.opsForHash().get(ownerCatKey, "0"), "支付后票档 owner 必须清空");
         // 版本号自增：节目级 + 票档级
         assertEquals("1", redis.opsForValue().get(PREFIX + "version:" + PROGRAM_ID + ":all"));
         assertEquals("1", redis.opsForValue().get(PREFIX + "version:" + PROGRAM_ID + ":" + TICKET_CATEGORY_ID));
@@ -124,6 +144,7 @@ class OrderLuaScriptIT {
     @DisplayName("支付：owner 不属于本单时跳过，不改别人的座位")
     void paySkippedWhenOwnerMismatch() {
         redis.opsForHash().put(ownerKey, "1", "800000000000000999");
+        redis.opsForHash().put(ownerCatKey, "0", "800000000000000999");
 
         execute(3, new long[]{1L}, 1);
 
@@ -153,6 +174,9 @@ class OrderLuaScriptIT {
         assertNotNull(redis.opsForHash().get(noSoldKey, "2"));
         assertNull(redis.opsForHash().get(lockKey, "1"));
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID), "18 + 2 = 20");
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 0), "取消后 avail bit 恢复 1");
+        assertEquals(false, redis.opsForValue().getBit(soldBmKey, 0));
+        assertNull(redis.opsForHash().get(ownerCatKey, "0"));
     }
 
     @Test
@@ -169,6 +193,7 @@ class OrderLuaScriptIT {
     @DisplayName("取消：owner 不匹配时既不放锁也不补余票")
     void cancelSkippedWhenOwnerMismatch() {
         redis.opsForHash().put(ownerKey, "1", "800000000000000999");
+        redis.opsForHash().put(ownerCatKey, "0", "800000000000000999");
 
         execute(2, new long[]{1L}, 1);
 
@@ -190,6 +215,8 @@ class OrderLuaScriptIT {
         assertNull(redis.opsForHash().get(soldKey, "1"), "已售区必须清空");
         assertNotNull(redis.opsForHash().get(noSoldKey, "1"), "座位必须回到未售区");
         assertEquals("20", redis.opsForHash().get(remainKey, TICKET_CATEGORY_ID), "退款要补回余票");
+        assertEquals(false, redis.opsForValue().getBit(soldBmKey, 0), "退款后 sold bit 清零");
+        assertEquals(true, redis.opsForValue().getBit(availBmKey, 0), "退款后 avail bit 恢复 1");
     }
 
     @Test
@@ -263,7 +290,7 @@ class OrderLuaScriptIT {
         keys.add(operateStatus == 2 || refund ? "increase" : "changeStatus");
         keys.add(PREFIX + "owner:%s");
 
-        String[] args = new String[8];
+        String[] args = new String[11];
         args[0] = new JSONArray().toJSONString();
         args[1] = addSeatDataList.toJSONString();
         args[2] = ticketCategoryList.toJSONString();
@@ -272,6 +299,9 @@ class OrderLuaScriptIT {
         args[5] = "604800";
         args[6] = orderNumber;
         args[7] = versionKeyTemplate;
+        args[8] = availBmTemplate;
+        args[9] = soldBmTemplate;
+        args[10] = ownerCatTemplate;
         return redis.execute(script, keys, (Object[]) args);
     }
 
@@ -284,6 +314,7 @@ class OrderLuaScriptIT {
         seat.put("colCode", (int) id);
         seat.put("price", new java.math.BigDecimal("199"));
         seat.put("sellStatus", sellStatus);
+        seat.put("denseIdx", id - 1);
         return seat.toJSONString();
     }
 }

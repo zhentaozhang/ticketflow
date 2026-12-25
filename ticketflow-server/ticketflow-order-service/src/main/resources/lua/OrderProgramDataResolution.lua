@@ -35,6 +35,13 @@ local cache_expire_seconds = tonumber(ARGV[5]) or 1800
 local record_expire_seconds = tonumber(ARGV[6]) or 604800
 local order_number = ARGV[7]
 local seat_version_key_template = ARGV[8]
+-- 位图权威座位状态：avail_bm / sold_bm / 票档 owner 归属 key 模板
+local avail_bm_template = ARGV[9]
+local sold_bm_template = ARGV[10]
+local owner_cat_template = ARGV[11]
+local bitset_enabled = avail_bm_template ~= nil and avail_bm_template ~= ''
+    and sold_bm_template ~= nil and sold_bm_template ~= '' and avail_bm_template ~= 'null'
+
 
 if cache_expire_seconds <= 0 then
     cache_expire_seconds = 1800
@@ -92,10 +99,33 @@ for _, add_seat_data in ipairs(add_seat_data_json_array) do
     for i = 1, #seat_data_list, 2 do
         local seat_id_str = seat_data_list[i]
         local seat_json = seat_data_list[i + 1]
+        local seat_object_for_status = cjson.decode(seat_json)
+        local dense_idx = seat_object_for_status.denseIdx
+        local category_id = seat_object_for_status.ticketCategoryId
+        local avail_bm_key = nil
+        local sold_bm_key = nil
+        local owner_cat_key = nil
+        if bitset_enabled and dense_idx ~= nil and category_id ~= nil then
+            avail_bm_key = string.format(avail_bm_template, program_id, category_id)
+            sold_bm_key = string.format(sold_bm_template, program_id, category_id)
+            if owner_cat_template and owner_cat_template ~= '' and owner_cat_template ~= 'null' then
+                owner_cat_key = string.format(owner_cat_template, program_id, category_id)
+            end
+        end
         local owner = redis.call('HGET', owner_key, seat_id_str)
+        local owner_bm = owner_cat_key and redis.call('HGET', owner_cat_key, tostring(dense_idx)) or nil
         local source_exists = redis.call('HEXISTS', lock_hash_key, seat_id_str)
         local allowed = false
-        if source_is_sold then
+        if bitset_enabled and dense_idx ~= nil then
+            if source_is_sold then
+                -- 退款：位图 SOLD 位必须仍为 1，且 owner 无残留或仍归本单
+                allowed = redis.call('GETBIT', sold_bm_key, dense_idx) == 1
+                    and ((not owner_bm) or owner_bm == order_number)
+            else
+                -- 支付/未支付取消：位图 owner 必须仍归本单
+                allowed = owner_bm == order_number
+            end
+        elseif source_is_sold then
             -- 退款：以 SOLD 源区仍存在该座位作为“这张票确实由本单卖出”的凭据。
             -- 若 owner 仍残留，则必须属于当前订单；正常支付路径已经清掉 owner。
             allowed = source_exists == 1 and ((not owner) or owner == order_number)
@@ -104,6 +134,18 @@ for _, add_seat_data in ipairs(add_seat_data_json_array) do
             allowed = owner == order_number
         end
         if allowed then
+            if bitset_enabled and dense_idx ~= nil then
+                if operate_status == 3 then
+                    redis.call('SETBIT', avail_bm_key, dense_idx, 0)
+                    redis.call('SETBIT', sold_bm_key, dense_idx, 1)
+                else
+                    redis.call('SETBIT', sold_bm_key, dense_idx, 0)
+                    redis.call('SETBIT', avail_bm_key, dense_idx, 1)
+                end
+                if owner_cat_key then
+                    redis.call('HDEL', owner_cat_key, tostring(dense_idx))
+                end
+            end
             redis.call('HDEL', lock_hash_key, seat_id_str)
             if owner == order_number then
                 redis.call('HDEL', owner_key, seat_id_str)

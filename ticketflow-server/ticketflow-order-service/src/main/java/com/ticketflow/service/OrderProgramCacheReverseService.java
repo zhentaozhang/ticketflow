@@ -17,7 +17,6 @@ import com.ticketflow.domain.LuaSeatUser;
 import com.ticketflow.service.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.domain.WaitlistMatchResult;
 import com.ticketflow.dto.DarkPoolReleaseDto;
-import com.ticketflow.dto.SeatBitsetSyncDto;
 import com.ticketflow.dto.OrderTicketUserCreateDto;
 import com.ticketflow.dto.ProgramOperateDataDto;
 import com.ticketflow.dto.SeatSellStatusDto;
@@ -135,7 +134,6 @@ public class OrderProgramCacheReverseService {
         // 支付后索引里还留着已售座位 → 自动配座反复撞 40002；取消后回流座位不在索引里 → 明明有票却配不到。
         // 删除而不是原地更新：这里只有"变化的座位集合"，缺少完整未售集合，删掉后由下次配座从 no_sold hash 重建。
         invalidateRowSeatIndex(programId, seatVoMap.keySet().stream().toList());
-        syncBitset(programId, orderNumber, seatMap, orderStatus);
         if (Objects.equals(orderStatus, OrderStatus.CANCEL) || Objects.equals(orderStatus, OrderStatus.REFUND)) {
             releaseToDarkPool(programId, seatMap);
         }
@@ -147,26 +145,6 @@ public class OrderProgramCacheReverseService {
      * 失效排级未售座位索引。失败只告警：索引本身有 TTL，最坏情况退化为短时自动配座不准，
      * 不能因为一次 Redis 删除失败把已经提交的支付/取消流程标记成失败。
      */
-    private void syncBitset(Long programId, Long orderNumber,
-                            Map<Long, List<Long>> seatMap, OrderStatus orderStatus) {
-        int targetSellStatus = Objects.equals(orderStatus, OrderStatus.PAY)
-                ? SellStatus.SOLD.getCode() : SellStatus.NO_SOLD.getCode();
-        for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
-            try {
-                SeatBitsetSyncDto dto = new SeatBitsetSyncDto();
-                dto.setProgramId(programId);
-                dto.setTicketCategoryId(entry.getKey());
-                dto.setSeatIds(entry.getValue());
-                dto.setTargetSellStatus(targetSellStatus);
-                dto.setOrderNumber(orderNumber);
-                programClient.syncSeatBitset(dto);
-            } catch (Exception e) {
-                log.warn("同步座位位图失败 programId : {} ticketCategoryId : {} orderNumber : {}",
-                        programId, entry.getKey(), orderNumber, e);
-            }
-        }
-    }
-
     private void releaseToDarkPool(Long programId, Map<Long, List<Long>> seatMap) {
         for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
             try {
@@ -399,9 +377,27 @@ public class OrderProgramCacheReverseService {
                     refund ? RedisKeyManage.PROGRAM_SEAT_SOLD_RESOLUTION_HASH
                             : RedisKeyManage.PROGRAM_SEAT_LOCK_RESOLUTION_HASH, programId, k).getRelKey());
             List<String> seatDataList = new ArrayList<>();
+            List<String> seatIdKeys = v.stream().map(SeatVo::getId).filter(Objects::nonNull)
+                    .map(String::valueOf).toList();
+            Map<String, String> denseIdxMap = Map.of();
+            try {
+                denseIdxMap = redisCache.multiGetForHashWithNulls(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.PROGRAM_SEAT_DENSE_INDEX, programId, k), seatIdKeys, String.class);
+            } catch (Exception e) {
+                log.warn("读取座位密集下标映射失败 programId : {} categoryId : {}", programId, k, e);
+            }
             for (SeatVo seatVo : v) {
                 seatDataList.add(String.valueOf(seatVo.getId()));
-                seatDataList.add(JSON.toJSONString(toLuaSeat(seatVo)));
+                LuaSeat luaSeat = toLuaSeat(seatVo);
+                String denseIdx = denseIdxMap.get(String.valueOf(seatVo.getId()));
+                if (denseIdx != null) {
+                    try {
+                        luaSeat.setDenseIdx(Integer.valueOf(denseIdx));
+                    } catch (NumberFormatException ignored) {
+                        luaSeat.setDenseIdx(null);
+                    }
+                }
+                seatDataList.add(JSON.toJSONString(luaSeat));
             }
             seatDatajsonObject.put("seatDataList", seatDataList);
             addSeatDatajsonArray.add(seatDatajsonObject);
@@ -420,7 +416,7 @@ public class OrderProgramCacheReverseService {
         keys.add(recordType + GLIDE_LINE + identifierId + GLIDE_LINE + userId);
         keys.add(recordType);
         keys.add(RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER));
-        Object[] data = new String[8];
+        Object[] data = new String[11];
         data[0] = JSON.toJSONString(unLockSeatIdjsonArray);
         data[1] = JSON.toJSONString(addSeatDatajsonArray);
         data[2] = JSON.toJSONString(jsonArray);
@@ -434,6 +430,9 @@ public class OrderProgramCacheReverseService {
         data[6] = String.valueOf(orderNumber);
         // 座位图版本号 key 模板：支付/取消/退款迁移座位后自增，选座页据此判断是否需要重拉。
         data[7] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_VERSION);
+        data[8] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP);
+        data[9] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_SOLD_BITMAP);
+        data[10] = RedisKeyBuild.getRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY);
         orderProgramCacheRollbackOperate.programCacheReverseOperate(keys, data);
     }
 
