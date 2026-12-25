@@ -20,17 +20,7 @@ local delayed_key = KEYS[5]
 local released = cjson.decode(ARGV[1])
 local descriptor = ARGV[2]
 local window = tonumber(ARGV[3]) or 20
-
-local function getbit_raw(key, idx)
-    local raw = redis.call('GET', key)
-    local byte_index = math.floor(idx / 8) + 1
-    local bit_pos = 7 - (idx % 8)
-    if not raw or #raw < byte_index then
-        return 0
-    end
-    local b = string.byte(raw, byte_index)
-    return math.floor(b / (2 ^ bit_pos)) % 2
-end
+local masks = {128, 64, 32, 16, 8, 4, 2, 1}
 
 local function parse_segments(desc)
     local segments = {}
@@ -46,40 +36,42 @@ local function parse_segments(desc)
     return segments
 end
 
-local function find_contiguous(count, segments)
+local function pick_run(run_start, run_len, count)
+    if run_len < count then return nil end
+    local idxs = {}
+    for j = 0, count - 1 do
+        idxs[j + 1] = run_start + j
+    end
+    return idxs
+end
+
+local function find_contiguous(dark_free, count, segments)
     for _, seg in ipairs(segments) do
         local run_start = -1
         local run_len = 0
-        for i = seg.startBit, seg.startBit + seg.length do
-            local free = false
-            if i < seg.startBit + seg.length then
-                free = getbit_raw(dark_key, i) == 1
-            end
-            if free then
+        local seg_end = seg.startBit + seg.length
+        for i = seg.startBit, seg_end - 1 do
+            if dark_free[i] then
                 if run_start < 0 then run_start = i end
                 run_len = run_len + 1
             else
-                if run_len >= count then
-                    local idxs = {}
-                    for j = 0, count - 1 do table.insert(idxs, run_start + j) end
-                    return idxs
-                end
+                local idxs = pick_run(run_start, run_len, count)
+                if idxs then return idxs end
                 run_start = -1
                 run_len = 0
             end
         end
+        local idxs = pick_run(run_start, run_len, count)
+        if idxs then return idxs end
     end
     return nil
 end
 
-local function find_any(count)
+local function find_any(dark_free, total_bits, count)
     local idxs = {}
-    local raw = redis.call('GET', dark_key)
-    if not raw then return nil end
-    local total = #raw * 8
-    for i = 0, total - 1 do
+    for i = 0, total_bits - 1 do
         if #idxs >= count then break end
-        if getbit_raw(dark_key, i) == 1 then
+        if dark_free[i] then
             table.insert(idxs, i)
         end
     end
@@ -94,7 +86,25 @@ for _, idx in ipairs(released) do
     redis.call('HDEL', owner_key, tostring(idx))
 end
 
--- 2. 有界窗口探测队头最多 window 条候补（防队头阻塞）
+-- 2. 一次性读取暗池位图到内存表，后续候选匹配不再逐 bit 访问 Redis
+local raw = redis.call('GET', dark_key) or ''
+local raw_len = #raw
+local total_bits = raw_len * 8
+local dark_free = {}
+local dark_count = 0
+for bi = 1, raw_len do
+    local b = string.byte(raw, bi)
+    local base = (bi - 1) * 8
+    for k = 0, 7 do
+        local mask = masks[k + 1]
+        if b % (mask + mask) >= mask then
+            dark_free[base + k] = true
+            dark_count = dark_count + 1
+        end
+    end
+end
+
+-- 3. 有界窗口探测队头最多 window 条候补（防队头阻塞）
 local candidates = redis.call('ZRANGE', zset_key, 0, window - 1)
 local segments = parse_segments(descriptor)
 local matched = {}
@@ -107,27 +117,17 @@ for _, member in ipairs(candidates) do
         local count = tonumber(parts[3])
         local require_contiguous = tonumber(parts[4])
         local pre_order = parts[5]
-        local dark_count = 0
-        local raw = redis.call('GET', dark_key)
-        if raw then
-            for bi = 1, #raw do
-                local b = string.byte(raw, bi)
-                for k = 0, 7 do
-                    if math.floor(b / (2 ^ (7 - k))) % 2 == 1 then
-                        dark_count = dark_count + 1
-                    end
-                end
-            end
-        end
         if count and dark_count >= count then
             local idxs = nil
             if require_contiguous == 1 then
-                idxs = find_contiguous(count, segments)
+                idxs = find_contiguous(dark_free, count, segments)
             else
-                idxs = find_any(count)
+                idxs = find_any(dark_free, total_bits, count)
             end
             if idxs then
                 for _, idx in ipairs(idxs) do
+                    dark_free[idx] = nil
+                    dark_count = dark_count - 1
                     redis.call('SETBIT', dark_key, idx, 0)
                     redis.call('HDEL', owner_key, tostring(idx))
                     redis.call('HSET', owner_key, tostring(idx), pre_order)
@@ -147,25 +147,11 @@ for _, member in ipairs(matched_members) do
 end
 
 -- 暗池仍有未匹配座位：写入延迟回流队列（5~15s 随机抖动，防整点狙击）
-if delayed_key and delayed_key ~= '' then
-    local remaining = 0
-    local raw_dark = redis.call('GET', dark_key)
-    if raw_dark then
-        for bi = 1, #raw_dark do
-            local b = string.byte(raw_dark, bi)
-            for k = 0, 7 do
-                if math.floor(b / (2 ^ (7 - k))) % 2 == 1 then
-                    remaining = remaining + 1
-                end
-            end
-        end
-    end
-    if remaining > 0 and ARGV[4] and ARGV[5] then
-        local t = redis.call('TIME')
-        local now_ms = t[1] * 1000 + math.floor(t[2] / 1000)
-        local jitter = now_ms % 10000
-        redis.call('ZADD', delayed_key, now_ms + 5000 + jitter, ARGV[4] .. ':' .. ARGV[5])
-    end
+if delayed_key and delayed_key ~= '' and dark_count > 0 and ARGV[4] and ARGV[5] then
+    local t = redis.call('TIME')
+    local now_ms = t[1] * 1000 + math.floor(t[2] / 1000)
+    local jitter = now_ms % 10000
+    redis.call('ZADD', delayed_key, now_ms + 5000 + jitter, ARGV[4] .. ':' .. ARGV[5])
 end
 
 return '{"code":0,"matched":[' .. table.concat(matched, ',') .. ']}'

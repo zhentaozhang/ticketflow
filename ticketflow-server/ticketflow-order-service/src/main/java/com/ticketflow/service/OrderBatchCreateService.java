@@ -341,13 +341,18 @@ public class OrderBatchCreateService {
     }
 
     private void markOrderMqReady(List<Long> createdOrderNumbers) {
+        if (createdOrderNumbers.isEmpty()) {
+            return;
+        }
+        Map<RedisKeyBuild, Object> keyValues = new LinkedHashMap<>();
         for (Long orderNumber : createdOrderNumbers) {
-            try {
-                redisCache.set(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_MQ, orderNumber),
-                        String.valueOf(orderNumber), 10, TimeUnit.MINUTES);
-            } catch (Exception e) {
-                log.warn("写入 ORDER_MQ 成功标记失败 orderNumber : {}", orderNumber, e);
-            }
+            keyValues.put(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_MQ, orderNumber),
+                    String.valueOf(orderNumber));
+        }
+        try {
+            redisCache.setBatch(keyValues, 10, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            log.warn("写入 ORDER_MQ 成功标记失败 count : {}", createdOrderNumbers.size(), e);
         }
     }
 

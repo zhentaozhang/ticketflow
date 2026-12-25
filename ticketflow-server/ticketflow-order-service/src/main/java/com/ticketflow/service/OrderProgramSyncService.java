@@ -32,10 +32,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -101,7 +103,7 @@ public class OrderProgramSyncService {
 
     /**
      * 差异扫描的时间窗（分钟）：只看最近这段时间内变成终态的订单。
-     * 窗口内更早的历史存量（上线前产生、没有 payload 无法自动重放）留给人工核对，避免任务被历史数据淹掉。
+     * 窗口内更早的历史存量（没有 payload，无法自动重放）留给人工核对，避免任务被历史数据淹掉。
      */
     private static final int UNSYNCED_SCAN_WINDOW_MINUTES = 120;
 
@@ -194,7 +196,14 @@ public class OrderProgramSyncService {
                 break;
             }
             int settledInRound = 0;
+            List<ProjectionResendTask> projectionTasks = new ArrayList<>();
             for (OrderProgramSyncRecord record : recordList) {
+                ProgramInventoryProjectionEvent projectionEvent = parseProjectionEvent(record.getPayload());
+                if (Objects.nonNull(projectionEvent)) {
+                    int attempted = Objects.isNull(record.getAttempts()) ? 0 : record.getAttempts();
+                    projectionTasks.add(new ProjectionResendTask(record.getOrderNumber(), attempted, projectionEvent));
+                    continue;
+                }
                 try {
                     if (syncOne(record)) {
                         settledInRound++;
@@ -204,6 +213,9 @@ public class OrderProgramSyncService {
                     log.error("节目数据同步单条处理异常 orderNumber : {}", record.getOrderNumber(), e);
                     record(Metrics.RESULT_ERROR);
                 }
+            }
+            if (!projectionTasks.isEmpty()) {
+                settledInRound += resendProjectionBatch(projectionTasks);
             }
             settled += settledInRound;
             // 这一批一条都没收敛：说明全在退避或持续失败，继续翻批只会空转
@@ -264,27 +276,69 @@ public class OrderProgramSyncService {
     }
 
     /**
-     * LOCK 库存投影事件发送失败后的兜底补发：重新投递 Kafka 事件通道，成功后标记 outbox 已发送。
+     * LOCK 库存投影事件批量兜底补发：一次发送整批并共享 500ms 等待窗口，成功项批量标记已同步。
      */
-    private boolean resendProjectionEvent(Long orderNumber, int attemptedTimes,
-                                          ProgramInventoryProjectionEvent event) {
+    private int resendProjectionBatch(List<ProjectionResendTask> tasks) {
         if (Objects.isNull(kafkaTemplate)) {
-            retryOrDead(orderNumber, attemptedTimes + 1, "projection_kafka_template_missing");
-            record(Metrics.RESULT_RETRY);
-            return false;
+            for (ProjectionResendTask task : tasks) {
+                retryOrDead(task.orderNumber(), task.attemptedTimes() + 1, "projection_kafka_template_missing");
+                record(Metrics.RESULT_RETRY);
+            }
+            return 0;
         }
-        try {
-            kafkaTemplate.send(inventoryProjectionTopic, String.valueOf(event.getProgramId()),
-                    JSON.toJSONString(event)).get(500, TimeUnit.MILLISECONDS);
-            markDone(orderNumber);
-            record(Metrics.RESULT_SUCCESS);
-            return true;
-        } catch (Exception e) {
-            log.warn("库存投影事件兜底补发失败 orderNumber : {}", orderNumber, e);
-            retryOrDead(orderNumber, attemptedTimes + 1, "projection_event_resend_failed");
-            record(Metrics.RESULT_RETRY);
-            return false;
+        List<CompletableFuture<?>> futures = new ArrayList<>(tasks.size());
+        for (ProjectionResendTask task : tasks) {
+            try {
+                futures.add(kafkaTemplate.send(inventoryProjectionTopic,
+                        String.valueOf(task.event().getProgramId()), JSON.toJSONString(task.event())));
+            } catch (Exception e) {
+                futures.add(CompletableFuture.failedFuture(e));
+            }
         }
+        long deadline = System.currentTimeMillis() + 500L;
+        List<Long> succeededOrderNumbers = new ArrayList<>();
+        List<ProjectionResendTask> failedTasks = new ArrayList<>();
+        for (int i = 0; i < tasks.size(); i++) {
+            ProjectionResendTask task = tasks.get(i);
+            try {
+                CompletableFuture<?> future = futures.get(i);
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining > 0) {
+                    future.get(remaining, TimeUnit.MILLISECONDS);
+                } else if (future.isDone()) {
+                    future.get();
+                } else {
+                    throw new IllegalStateException("projection resend timeout");
+                }
+                succeededOrderNumbers.add(task.orderNumber());
+            } catch (Exception e) {
+                log.warn("库存投影事件兜底补发失败 orderNumber : {}", task.orderNumber(), e);
+                failedTasks.add(task);
+            }
+        }
+        int settled = 0;
+        if (!succeededOrderNumbers.isEmpty()) {
+            try {
+                orderProgramSyncMapper.markDoneBatch(succeededOrderNumbers);
+                settled = succeededOrderNumbers.size();
+                for (Long orderNumber : succeededOrderNumbers) {
+                    record(Metrics.RESULT_SUCCESS);
+                }
+            } catch (Exception e) {
+                log.warn("批量标记 outbox 已发送失败，后续由定时任务幂等补发 count : {}",
+                        succeededOrderNumbers.size(), e);
+                for (ProjectionResendTask task : tasks) {
+                    if (succeededOrderNumbers.contains(task.orderNumber())) {
+                        failedTasks.add(task);
+                    }
+                }
+            }
+        }
+        for (ProjectionResendTask task : failedTasks) {
+            retryOrDead(task.orderNumber(), task.attemptedTimes() + 1, "projection_event_resend_failed");
+            record(Metrics.RESULT_RETRY);
+        }
+        return settled;
     }
 
     /**
@@ -295,10 +349,6 @@ public class OrderProgramSyncService {
     private boolean syncOne(OrderProgramSyncRecord record) {
         Long orderNumber = record.getOrderNumber();
         int attemptedTimes = Objects.isNull(record.getAttempts()) ? 0 : record.getAttempts();
-        ProgramInventoryProjectionEvent projectionEvent = parseProjectionEvent(record.getPayload());
-        if (Objects.nonNull(projectionEvent)) {
-            return resendProjectionEvent(orderNumber, attemptedTimes, projectionEvent);
-        }
         ProgramSyncPayload payload = parsePayload(record.getPayload());
         if (Objects.isNull(payload)) {
             // payload 损坏：没有任何可重放的内容，直接死信，别让它每轮都空转
@@ -663,5 +713,9 @@ public class OrderProgramSyncService {
 
     private void record(String result) {
         BusinessMetrics.increment(meterRegistry, Metrics.ORDER_PROGRAM_SYNC_TOTAL, Metrics.RESULT, result);
+    }
+
+    private record ProjectionResendTask(Long orderNumber, int attemptedTimes,
+                                        ProgramInventoryProjectionEvent event) {
     }
 }

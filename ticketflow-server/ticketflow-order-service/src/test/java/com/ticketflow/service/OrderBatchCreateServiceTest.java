@@ -133,7 +133,10 @@ class OrderBatchCreateServiceTest {
         ArgumentCaptor<List<Long>> doneCaptor = ArgumentCaptor.forClass(List.class);
         verify(syncMapper, times(1)).markDoneBatch(doneCaptor.capture());
         assertEquals(200, doneCaptor.getValue().size());
-        verify(redisCache, times(200)).set(any(), any(), eq(10L), any(java.util.concurrent.TimeUnit.class));
+        ArgumentCaptor<java.util.Map> batchCaptor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(redisCache, times(1)).setBatch(batchCaptor.capture(), eq(10L),
+                any(java.util.concurrent.TimeUnit.class));
+        assertEquals(200, batchCaptor.getValue().size());
     }
 
     @Test

@@ -88,10 +88,9 @@ public interface RedisCache {
     List<Boolean> hasKeys(Collection<RedisKeyBuild> redisKeyBuildList);
 
     /**
-     * 删除key
+     * 删除 key。
      *
-     * @param redisKeyBuild 缓存key
-     * @return
+     * @param redisKeyBuild 缓存 key
      */
     void del(RedisKeyBuild redisKeyBuild);
 
@@ -135,6 +134,11 @@ public interface RedisCache {
      * @param timeUnit      时间单位
      */
     void set(RedisKeyBuild redisKeyBuild, Object object, long ttl, TimeUnit timeUnit);
+
+    /**
+     * 批量写入多个 key（pipeline，单次网络往返），统一设置 TTL。
+     */
+    void setBatch(Map<RedisKeyBuild, Object> keyValues, long ttl, TimeUnit timeUnit);
 
     /**
      * 写入原始二进制值（位图等不可 JSON 序列化的数据）。
@@ -246,8 +250,8 @@ public interface RedisCache {
      * @param redisKeyBuild key
      * @param hashKeys      hashKeys
      * @param clazz         类对象
-     * @param <T>           T
-     * @return
+     * @param <T>           值类型
+     * @return 值列表（null 会被过滤）
      */
     <T> List<T> multiGetForHash(RedisKeyBuild redisKeyBuild, List<String> hashKeys, Class<T> clazz);
 
@@ -272,10 +276,10 @@ public interface RedisCache {
      * 谨慎使用！
      * 获取 Hash Key 下所有值，返回值为map
      *
-     * @param redisKeyBuild 缓存key
+     * @param redisKeyBuild 缓存 key
      * @param clazz         类型
      * @param <T>           泛型
-     * @return
+     * @return field 到反序列化值的映射
      */
     <T> Map<String, T> getAllMapForHash(RedisKeyBuild redisKeyBuild, Class<T> clazz);
 
@@ -332,8 +336,8 @@ public interface RedisCache {
     /**
      * 获取列表长度
      *
-     * @param redisKeyBuild
-     * @return
+     * @param redisKeyBuild 缓存 key
+     * @return 列表长度
      */
     Long lenForList(RedisKeyBuild redisKeyBuild);
 

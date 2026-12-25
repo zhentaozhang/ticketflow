@@ -161,10 +161,7 @@ public class ProgramOrderCacheService {
             throw new TicketFlowFrameException(BaseCode.CACHE_NOT_READY);
         }
         Integer perAccountLimit = programVo.getPerAccountLimitPurchaseCount();
-        if (perAccountLimit > 0) {
-            // 限购键必须在 Lua 前就绪；Lua 侧对缺失 key 直接 fail-closed（返回 CACHE_NOT_READY）。
-            programService.ensureAccountOrderCountCached(dto.getUserId(), programId);
-        }
+        // 限购计数已由下单校验链 ProgramDetailCheckHandler 预热并校验；Lua 侧缺失 key 仍 fail-closed
         String accountOrderCountKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.ACCOUNT_ORDER_COUNT, dto.getUserId(), programId).getRelKey();
         Long orderNumber = uidGenerator.getOrderNumber(dto.getUserId());

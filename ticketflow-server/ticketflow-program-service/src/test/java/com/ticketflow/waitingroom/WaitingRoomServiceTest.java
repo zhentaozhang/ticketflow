@@ -53,7 +53,7 @@ class WaitingRoomServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void lowLoadShouldIssuePassWithoutQueueScript() {
-        when(redisCache.get(any(), any(Class.class))).thenReturn(null);
+        when(redisCache.executeScript(any(RedisScript.class), anyList())).thenReturn("0:0:0");
 
         WaitingRoomVo vo = service.enter(100L, "u1");
 
@@ -65,7 +65,7 @@ class WaitingRoomServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void highLoadShouldQueueAndPollIssuePassWhenAdmitted() {
-        when(redisCache.get(any(), any(Class.class))).thenReturn("1000");
+        when(redisCache.executeScript(any(RedisScript.class), anyList())).thenReturn("1000:0:0");
         when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any()))
                 .thenReturn("{\"code\":0,\"seq\":5,\"cursor\":2,\"admitted\":false}",
                         "{\"code\":0,\"seq\":5,\"cursor\":5,\"admitted\":true}");

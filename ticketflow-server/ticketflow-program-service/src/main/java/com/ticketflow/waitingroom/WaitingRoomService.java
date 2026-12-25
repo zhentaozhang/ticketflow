@@ -28,6 +28,12 @@ public class WaitingRoomService {
     private static final String ACTION_POLL = "poll";
     private static final String ACTION_CONSUME = "consume";
     private static final RedisScript<String> WAITING_ROOM_SCRIPT = createScript();
+    private static final RedisScript<String> ENTER_GATE_SCRIPT = new DefaultRedisScript<>(
+            "local inflight = tonumber(redis.call('GET', KEYS[1]) or '0') "
+                    + "local seq = tonumber(redis.call('GET', KEYS[2]) or '0') "
+                    + "local cursor = tonumber(redis.call('GET', KEYS[3]) or '0') "
+                    + "return string.format('%d:%d:%d', inflight, seq, cursor)",
+            String.class);
 
     private final RedisCache redisCache;
     private final AdmissionPassSigner admissionPassSigner;
@@ -57,7 +63,7 @@ public class WaitingRoomService {
             vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, 0L));
             return vo;
         }
-        if (getInFlight() < directPassMaxInFlight && getQueueBacklog(programId) <= 0) {
+        if (isDirectPassAllowed(programId)) {
             WaitingRoomVo vo = baseVo(programId, 0L, 0L, Boolean.TRUE);
             vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, 0L));
             return vo;
@@ -125,27 +131,23 @@ public class WaitingRoomService {
         return vo;
     }
 
-    private long getInFlight() {
-        String value = redisCache.get(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, "in_flight"), String.class);
-        if (value == null) {
-            return 0L;
+    private boolean isDirectPassAllowed(Long programId) {
+        List<String> keys = List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, "in_flight").getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, programId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_CURSOR, programId).getRelKey());
+        String gate = redisCache.executeScript(ENTER_GATE_SCRIPT, keys);
+        if (gate == null) {
+            return true;
         }
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            return 0L;
+        String[] parts = gate.split(":");
+        if (parts.length != 3) {
+            return true;
         }
-    }
-
-    private long getQueueBacklog(Long programId) {
-        String seqStr = redisCache.get(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, programId), String.class);
-        String cursorStr = redisCache.get(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_CURSOR, programId), String.class);
-        long seq = parseLong(seqStr);
-        long cursor = parseLong(cursorStr);
-        return Math.max(0, seq - cursor);
+        long inFlight = parseLong(parts[0]);
+        long seq = parseLong(parts[1]);
+        long cursor = parseLong(parts[2]);
+        return inFlight < directPassMaxInFlight && Math.max(0, seq - cursor) <= 0;
     }
 
     private long parseLong(String value) {

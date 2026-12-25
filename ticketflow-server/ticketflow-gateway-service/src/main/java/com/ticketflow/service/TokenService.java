@@ -1,6 +1,8 @@
 package com.ticketflow.service;
 
 import com.alibaba.fastjson.JSONObject;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import com.ticketflow.enums.BaseCode;
 import com.ticketflow.exception.TicketFlowFrameException;
@@ -9,7 +11,7 @@ import com.ticketflow.redis.session.UserSessionStore;
 import com.ticketflow.util.StringUtil;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Token 解析与用户数据获取。
@@ -26,6 +28,13 @@ import java.util.Optional;
 public class TokenService {
 
     private final UserSessionStore userSessionStore;
+
+    /** 会话本地短缓存：同一 token 1 秒内复用解析/验签结果，登出最迟 1 秒生效。 */
+    private final Cache<String, GatewayUserVo> sessionLocalCache = Caffeine.newBuilder()
+            .maximumSize(10000L)
+            .expireAfterWrite(1, TimeUnit.SECONDS)
+            .build();
+
     public String parseToken(String token,String tokenSecret){
         String userStr = TokenUtil.parseToken(token,tokenSecret);
         if (StringUtil.isNotEmpty(userStr)) {
@@ -35,6 +44,11 @@ public class TokenService {
     }
 
     public GatewayUserVo getUser(String token, String code, String tokenSecret) {
+        String cacheKey = code + ":" + token;
+        GatewayUserVo cached = sessionLocalCache.getIfPresent(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
         GatewayUserVo userVo = null;
         String userId = parseToken(token, tokenSecret);
         if (StringUtil.isNotEmpty(userId)) {
@@ -48,6 +62,10 @@ public class TokenService {
             // 读取并校验会话签名，签名不合法时 loadPayload 返回 null
             userVo = userSessionStore.loadPayload(code, userIdValue, GatewayUserVo.class);
         }
-        return Optional.ofNullable(userVo).orElseThrow(() -> new TicketFlowFrameException(BaseCode.LOGIN_USER_NOT_EXIST));
+        if (userVo == null) {
+            throw new TicketFlowFrameException(BaseCode.LOGIN_USER_NOT_EXIST);
+        }
+        sessionLocalCache.put(cacheKey, userVo);
+        return userVo;
     }
 }

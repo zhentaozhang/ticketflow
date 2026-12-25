@@ -3,6 +3,9 @@ package com.ticketflow.redis;
 import com.ticketflow.core.RedisKeyManage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisStringCommands;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.ListOperations;
@@ -11,6 +14,7 @@ import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -23,13 +27,13 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * RedisCacheImpl 测试。针对框架层 Bug 修复的回归覆盖：
- * A1 getValueIsList(5参) 缓存命中返回 null
- * A2 leftPushForList 的 pivot/队列参数错位
+ * RedisCacheImpl 测试：覆盖框架层已知缺陷的回归场景——
+ * getValueIsList(5参) 缓存命中返回 null、leftPushForList 的 pivot/队列参数错位。
  */
 class RedisCacheImplTest {
 
@@ -153,6 +157,24 @@ class RedisCacheImplTest {
         assertEquals(List.of(true, false), result);
     }
 
+    @Test
+    void setBatch_usesPipelineWithSingleTtlForAllKeys() {
+        RedisConnection connection = mock(RedisConnection.class);
+        RedisStringCommands stringCommands = mock(RedisStringCommands.class);
+        when(connection.stringCommands()).thenReturn(stringCommands);
+        when(redisTemplate.executePipelined(any(RedisCallback.class))).thenReturn(List.of(true, true));
+        Map<RedisKeyBuild, Object> keyValues = new LinkedHashMap<>();
+        keyValues.put(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_MQ, 1001L), "1001");
+        keyValues.put(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_MQ, 1002L), "1002");
+
+        redisCache.setBatch(keyValues, 10, TimeUnit.MINUTES);
+
+        ArgumentCaptor<RedisCallback> captor = ArgumentCaptor.forClass(RedisCallback.class);
+        verify(redisTemplate).executePipelined(captor.capture());
+        captor.getValue().doInRedis(connection);
+        verify(stringCommands, times(2)).setEx(any(byte[].class), eq(600L), any(byte[].class));
+    }
+
     static class TestCacheDto {
         private Long id;
 
@@ -176,7 +198,7 @@ class RedisCacheImplTest {
      * 批量 putHash 必须走原子脚本（HSET + EXPIRE 一次执行）。
      * <p>
      * 拆成两次调用时，进程在中间崩溃会留下"写满数据却没有 TTL"的 Hash —— 永久残留。
-     * 单字段版早就用 Lua 修掉了，批量版这次才跟上，这条用例守住它不被改回去。
+     * 这条用例守住批量 putHash 不退回两步写法。
      */
     @Test
     void putHashMapWithTtl_usesAtomicScript() {

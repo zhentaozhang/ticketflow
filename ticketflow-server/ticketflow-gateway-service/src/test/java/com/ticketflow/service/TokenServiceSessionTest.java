@@ -12,6 +12,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -47,6 +49,19 @@ class TokenServiceSessionTest {
 
         GatewayUserVo result = tokenService.getUser(tokenOf(String.valueOf(USER_ID)), CODE, TOKEN_SECRET);
         assertEquals(String.valueOf(USER_ID), result.getId());
+    }
+
+    @Test
+    void repeatedTokenWithinLocalCacheWindowLoadsSessionOnce() {
+        GatewayUserVo userVo = new GatewayUserVo();
+        userVo.setId(String.valueOf(USER_ID));
+        when(userSessionStore.loadPayload(CODE, USER_ID, GatewayUserVo.class)).thenReturn(userVo);
+        String token = tokenOf(String.valueOf(USER_ID));
+
+        assertEquals(userVo, tokenService.getUser(token, CODE, TOKEN_SECRET));
+        assertEquals(userVo, tokenService.getUser(token, CODE, TOKEN_SECRET));
+
+        verify(userSessionStore, times(1)).loadPayload(CODE, USER_ID, GatewayUserVo.class);
     }
 
     @Test

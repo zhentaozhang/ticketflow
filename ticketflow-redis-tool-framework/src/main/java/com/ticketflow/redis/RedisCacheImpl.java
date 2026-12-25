@@ -243,6 +243,31 @@ public class RedisCacheImpl implements RedisCache {
     }
 
     @Override
+    public void setBatch(Map<RedisKeyBuild, Object> keyValues, long ttl, TimeUnit timeUnit) {
+        if (keyValues == null || keyValues.isEmpty()) {
+            return;
+        }
+        long seconds = ttl <= 0 ? FALLBACK_TTL_SECONDS : timeUnit.toSeconds(ttl);
+        if (seconds <= 0) {
+            seconds = FALLBACK_TTL_SECONDS;
+        }
+        final long expireSeconds = seconds;
+        List<Map.Entry<RedisKeyBuild, Object>> entries = new ArrayList<>(keyValues.entrySet());
+        redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (Map.Entry<RedisKeyBuild, Object> entry : entries) {
+                RedisKeyBuild keyBuild = entry.getKey();
+                CacheUtil.checkNotBlank(keyBuild);
+                String key = keyBuild.getRelKey();
+                Object value = entry.getValue();
+                String json = value instanceof String ? (String) value : JSON.toJSONString(value);
+                connection.stringCommands().setEx(key.getBytes(StandardCharsets.UTF_8), expireSeconds,
+                        json.getBytes(StandardCharsets.UTF_8));
+            }
+            return null;
+        });
+    }
+
+    @Override
     public void setBytes(RedisKeyBuild redisKeyBuild, byte[] value, long ttl, TimeUnit timeUnit) {
         CacheUtil.checkNotBlank(redisKeyBuild);
         byte[] keyBytes = redisKeyBuild.getRelKey().getBytes(StandardCharsets.UTF_8);
