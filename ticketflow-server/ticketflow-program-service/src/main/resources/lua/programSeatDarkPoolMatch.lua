@@ -79,11 +79,17 @@ local function find_any(dark_free, total_bits, count)
     return idxs
 end
 
--- 1. 释放座位进入暗池：avail=0，darkpool=1，清 owner
+-- 1. 释放座位进入暗池：仅当座位仍在公海且无归属时才置暗池
+--    释放 Lua 与暗池撮合是两次 Redis 操作，中间可能被新订单抢走（avail=0 或 owner 非空），
+--    此时必须跳过，避免把新订单刚锁定的座位抢进暗池造成超卖/丢座
 for _, idx in ipairs(released) do
-    redis.call('SETBIT', avail_key, idx, 0)
-    redis.call('SETBIT', dark_key, idx, 1)
-    redis.call('HDEL', owner_key, tostring(idx))
+    local owner = redis.call('HGET', owner_key, tostring(idx))
+    local avail = redis.call('GETBIT', avail_key, idx)
+    if avail == 1 and (not owner or owner == false or owner == '') then
+        redis.call('SETBIT', avail_key, idx, 0)
+        redis.call('SETBIT', dark_key, idx, 1)
+        redis.call('HDEL', owner_key, tostring(idx))
+    end
 end
 
 -- 2. 一次性读取暗池位图到内存表，后续候选匹配不再逐 bit 访问 Redis

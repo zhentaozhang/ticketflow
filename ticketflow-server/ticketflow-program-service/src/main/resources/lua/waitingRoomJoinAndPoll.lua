@@ -13,6 +13,9 @@ local user_seq_key = KEYS[2]
 local cursor_key = KEYS[3]
 local used_bm_key = KEYS[4]
 
+-- 排队室数据保留 24 小时：enter/poll 持续刷新，节目结束或用户离开后自动清理，避免 hash/位图无限增长
+local TTL_SECONDS = 86400
+
 local action = ARGV[1]
 local user_id = ARGV[2]
 local cursor = tonumber(redis.call('GET', cursor_key) or '0')
@@ -26,6 +29,10 @@ if action == 'enter' then
         seq = tonumber(redis.call('INCR', seq_key))
         redis.call('HSET', user_seq_key, user_id, seq)
     end
+    redis.call('EXPIRE', user_seq_key, TTL_SECONDS)
+    redis.call('EXPIRE', seq_key, TTL_SECONDS)
+    redis.call('EXPIRE', cursor_key, TTL_SECONDS)
+    redis.call('EXPIRE', used_bm_key, TTL_SECONDS)
     if seq <= cursor then
         return string.format('{"code":0,"seq":%d,"cursor":%d,"admitted":true}', seq, cursor)
     end
@@ -35,6 +42,10 @@ elseif action == 'poll' then
     if not existing then
         return string.format('{"code":0,"seq":0,"cursor":%d,"admitted":false}', cursor)
     end
+    redis.call('EXPIRE', user_seq_key, TTL_SECONDS)
+    redis.call('EXPIRE', seq_key, TTL_SECONDS)
+    redis.call('EXPIRE', cursor_key, TTL_SECONDS)
+    redis.call('EXPIRE', used_bm_key, TTL_SECONDS)
     local seq = tonumber(existing)
     if seq <= cursor then
         return string.format('{"code":0,"seq":%d,"cursor":%d,"admitted":true}', seq, cursor)

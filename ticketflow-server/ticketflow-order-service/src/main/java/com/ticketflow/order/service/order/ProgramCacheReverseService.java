@@ -18,6 +18,7 @@ import com.ticketflow.contract.domain.LuaSeatUser;
 import com.ticketflow.order.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
+import com.ticketflow.contract.dto.DarkPoolRollbackDto;
 import com.ticketflow.contract.dto.OrderTicketUserCreateDto;
 import com.ticketflow.contract.dto.ProgramOperateDataDto;
 import com.ticketflow.contract.dto.SeatSellStatusDto;
@@ -125,6 +126,7 @@ public class ProgramCacheReverseService {
      */
     private void releaseToDarkPool(Long programId, Map<Long, List<Long>> seatMap) {
         for (Map.Entry<Long, List<Long>> entry : seatMap.entrySet()) {
+            List<WaitlistMatchResult> matches = null;
             try {
                 DarkPoolReleaseDto dto = new DarkPoolReleaseDto();
                 dto.setProgramId(programId);
@@ -135,11 +137,54 @@ public class ProgramCacheReverseService {
                         || CollectionUtil.isEmpty(response.getData())) {
                     continue;
                 }
-                if (waitlistService != null) {
-                    waitlistService.markFulfilled(response.getData(), programId, entry.getKey());
+                matches = response.getData();
+                if (waitlistService == null) {
+                    rollbackDarkPoolMatches(programId, entry.getKey(), matches);
+                    continue;
+                }
+                WaitlistService.FulfillOutcome outcome =
+                        waitlistService.markFulfilled(matches, programId, entry.getKey());
+                // 兑现订单补齐支付态 Redis 收敛（sold_bm=1、清 owner、写流水），DB 侧由 outbox 兜底
+                for (WaitlistService.FulfilledOrder fulfilled : outcome.fulfilled()) {
+                    try {
+                        convergeProgramCache(programId, fulfilled.orderNumber(), fulfilled.seatMap(),
+                                OrderStatus.PAY, fulfilled.identifierId(), fulfilled.userId(),
+                                fulfilled.seatIdAndTicketUserIdList());
+                    } catch (Exception e) {
+                        log.error("候补兑现后 Redis 收敛失败，等待 outbox 兜底 orderNumber : {}",
+                                fulfilled.orderNumber(), e);
+                    }
+                }
+                // 候补已取消/过期/数据异常：暗池已把座位归属写成预生成订单号，必须回滚，否则座位永久锁死
+                if (!outcome.unfulfilled().isEmpty()) {
+                    rollbackDarkPoolMatches(programId, entry.getKey(), outcome.unfulfilled());
                 }
             } catch (Exception e) {
                 log.warn("释放座位进入暗池失败 programId : {} ticketCategoryId : {}", programId, entry.getKey(), e);
+                if (matches != null) {
+                    rollbackDarkPoolMatches(programId, entry.getKey(), matches);
+                }
+            }
+        }
+    }
+
+    /** 回滚暗池撮合已占用的座位归属（仅 owner 仍为预生成订单号的座位会被释放） */
+    private void rollbackDarkPoolMatches(Long programId, Long ticketCategoryId,
+                                         List<WaitlistMatchResult> matches) {
+        for (WaitlistMatchResult match : matches) {
+            if (match == null || match.getOrderNumber() == null || CollectionUtil.isEmpty(match.getSeatIds())) {
+                continue;
+            }
+            try {
+                DarkPoolRollbackDto dto = new DarkPoolRollbackDto();
+                dto.setProgramId(programId);
+                dto.setTicketCategoryId(ticketCategoryId);
+                dto.setOrderNumber(match.getOrderNumber());
+                dto.setSeatIds(match.getSeatIds());
+                programClient.rollbackDarkPoolMatch(dto);
+            } catch (Exception e) {
+                log.error("回滚暗池座位归属失败，需人工核对 programId : {} ticketCategoryId : {} orderNumber : {}",
+                        programId, ticketCategoryId, match.getOrderNumber(), e);
             }
         }
     }

@@ -152,4 +152,51 @@ class WaitlistDarkPoolIT {
         assertEquals("5001:7001", JSON.parseArray(dueResult).getString(0));
         assertEquals(0L, redis.opsForZSet().zCard("it:dl:delayed"));
     }
+
+    @Test
+    void releasedSeatLockedByNewOrderShouldNotBeOverwritten() {
+        // 位 2、3 原本可售；位 2 已被新订单锁定（avail=0 且 owner 非空），位 3 仍公海可售
+        byte[] bytes = new byte[1];
+        bytes[0] = (byte) 0xF0;
+        redis.getConnectionFactory().getConnection()
+                .set("it:ov:avail".getBytes(StandardCharsets.UTF_8), bytes);
+        redis.opsForValue().setBit("it:ov:avail", 2, false);
+        redis.opsForHash().put("it:ov:owner", "2", "newOrder");
+
+        String result = redis.execute(script,
+                List.of("it:ov:dark", "it:ov:avail", "it:ov:owner", "it:ov:zset"),
+                "[2,3]", "20|0:20", "20");
+
+        assertEquals(0, JSON.parseObject(result).getIntValue("code"));
+        // 被新订单锁定的位 2 不被暗池释放覆盖
+        assertEquals("newOrder", redis.opsForHash().get("it:ov:owner", "2"));
+        assertEquals(false, redis.opsForValue().getBit("it:ov:avail", 2));
+        assertEquals(false, redis.opsForValue().getBit("it:ov:dark", 2));
+        // 位 3 正常进入暗池
+        assertEquals(true, redis.opsForValue().getBit("it:ov:dark", 3));
+        assertEquals(false, redis.opsForValue().getBit("it:ov:avail", 3));
+    }
+
+    @Test
+    void rollbackShouldReleaseOnlySeatsOwnedByPreOrder() {
+        byte[] bytes = new byte[2];
+        redis.getConnectionFactory().getConnection()
+                .set("it:rb:avail".getBytes(StandardCharsets.UTF_8), bytes);
+        redis.opsForHash().put("it:rb:owner", "10", "9001");
+        redis.opsForHash().put("it:rb:owner", "11", "otherOrder");
+
+        DefaultRedisScript<Long> rollback = new DefaultRedisScript<>();
+        rollback.setScriptSource(new ResourceScriptSource(
+                new ClassPathResource("lua/programSeatDarkPoolRollback.lua")));
+        rollback.setResultType(Long.class);
+
+        Long rolledBack = redis.execute(rollback, List.of("it:rb:avail", "it:rb:owner"),
+                "[10,11]", "9001");
+
+        assertEquals(1L, rolledBack);
+        assertEquals(true, redis.opsForValue().getBit("it:rb:avail", 10));
+        assertEquals(null, redis.opsForHash().get("it:rb:owner", "10"));
+        assertEquals(false, redis.opsForValue().getBit("it:rb:avail", 11));
+        assertEquals("otherOrder", redis.opsForHash().get("it:rb:owner", "11"));
+    }
 }

@@ -37,6 +37,7 @@ public enum RedisKeyManage {
     WAITING_ROOM_USER_SEQ("d_mai_wr_{%s}_user_seq", "虚拟排队室用户序号_节目id", "userId -> seqNo", "k"),
     WAITING_ROOM_CURSOR("d_mai_wr_{%s}_cursor", "虚拟排队室放行水位线_节目id", "admittedSeq", "k"),
     WAITING_ROOM_USED_BM("d_mai_wr_{%s}_used_bm", "虚拟排队室通行证消费位图_节目id", "SETBIT seqNo 1", "k"),
+    WAITING_ROOM_GRANT("d_mai_wr_{%s}_grant", "虚拟排队室 AIMD 放行速率_节目id", "grantPerSec", "k"),
 
     WAITLIST_ZSET("d_mai_program_{%s}_waitlist_zset_%s", "候补暗池队列_节目id_票档id", "score=createTimeMicros", "k"),
 
@@ -44,8 +45,8 @@ public enum RedisKeyManage {
 
     PROGRAM_SEAT_DARKPOOL_BITMAP("d_mai_program_{%s}_darkpool_bm_%s", "节目暗池座位位图_节目id_票档id", "bit=1 为暗池待撮合", "k"),
 
-    ORDER_ACCEPTED_SEQ("ticketflow_metrics_order_accepted_seq", "订单已受理累计水位", "用于虚拟排队室 AIMD 在途量反馈", "k"),
-    ORDER_PERSISTED_SEQ("ticketflow_metrics_order_persisted_seq", "订单已落库累计水位", "用于虚拟排队室 AIMD 在途量反馈", "k"),
+    ORDER_ACCEPTED_SEQ("ticketflow_metrics_order_accepted_seq_{%s}", "订单已受理累计水位_节目id", "用于虚拟排队室 AIMD 在途量反馈", "k"),
+    ORDER_PERSISTED_SEQ("ticketflow_metrics_order_persisted_seq_{%s}", "订单已落库累计水位_节目id", "用于虚拟排队室 AIMD 在途量反馈", "k"),
 
     PROGRAM_TICKET_CATEGORY_LIST("d_mai_program_ticket_category_list_%s", "节目票档集合id", "节目票档集合", "k"),
 

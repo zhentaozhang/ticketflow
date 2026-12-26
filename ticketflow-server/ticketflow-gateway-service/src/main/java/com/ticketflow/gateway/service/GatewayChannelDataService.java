@@ -1,6 +1,5 @@
 package com.ticketflow.gateway.service;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.ticketflow.contract.client.UserClient;
@@ -120,7 +119,14 @@ public class GatewayChannelDataService {
     }
 
     private GetChannelDataVo getChannelDataByRedis(String code) {
-        return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code), GetChannelDataVo.class);
+        try {
+            return redisCache.get(RedisKeyBuild.createRedisKey(RedisKeyManage.CHANNEL_DATA, code),
+                    GetChannelDataVo.class);
+        } catch (Exception e) {
+            // Redis 异常不阻断：降级走回源/陈旧 L1 兜底，避免渠道配置读取把网关拖成 500
+            log.warn("读取渠道配置 Redis 失败，降级处理 code : {}", code, e);
+            return null;
+        }
     }
 
     private void setChannelDataRedis(String code, GetChannelDataVo getChannelDataVo) {
@@ -135,7 +141,17 @@ public class GatewayChannelDataService {
 
     private GetChannelDataVo copy(GetChannelDataVo source) {
         GetChannelDataVo target = new GetChannelDataVo();
-        BeanUtil.copyProperties(source, target);
+        target.setId(source.getId());
+        target.setName(source.getName());
+        target.setCode(source.getCode());
+        target.setIntroduce(source.getIntroduce());
+        target.setStatus(source.getStatus());
+        target.setSignPublicKey(source.getSignPublicKey());
+        target.setSignSecretKey(source.getSignSecretKey());
+        target.setAesKey(source.getAesKey());
+        target.setDataPublicKey(source.getDataPublicKey());
+        target.setDataSecretKey(source.getDataSecretKey());
+        target.setTokenSecret(source.getTokenSecret());
         return target;
     }
 

@@ -66,7 +66,8 @@ class ZeroSilentDropOrderIT {
         when(tx.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         BatchCreateService service = new BatchCreateService(uid, orderMapper, ticketUserMapper,
                 recordMapper, programMapper, syncMapper, redisCache,
-                new TransactionTemplate(tx), factory, kafkaTemplate);
+                new TransactionTemplate(tx), factory, kafkaTemplate,
+                mock(com.ticketflow.order.service.order.ProgramCacheReverseService.class));
 
         OrderCreateMq mq = new OrderCreateMq();
         mq.setIdentifierId(9L);

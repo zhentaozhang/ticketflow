@@ -9,8 +9,13 @@ import com.ticketflow.program.cache.local.LocalCacheSeatTopology;
 import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
+import com.ticketflow.contract.dto.DarkPoolRollbackDto;
 import com.ticketflow.redis.RedisCache;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.redis.RedisKeyBuild;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.ticketflow.program.seat.SeatLayoutTopology;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,10 +39,15 @@ public class DarkPoolService {
     private static final RedisScript<String> DARK_POOL_SCRIPT = createScript("lua/programSeatDarkPoolMatch.lua");
     private static final RedisScript<String> DARK_POOL_FLUSH_SCRIPT = createScript("lua/programSeatDarkPoolFlush.lua");
     private static final RedisScript<String> DARK_POOL_DUE_SCRIPT = createScript("lua/programSeatDarkPoolDue.lua");
+    private static final RedisScript<String> DARK_POOL_ROLLBACK_SCRIPT = createScript("lua/programSeatDarkPoolRollback.lua");
+    private static final RedisScript<Long> DARK_POOL_REQUEUE_SCRIPT = createLongScript("lua/programSeatDarkPoolRequeue.lua");
 
     private final RedisCache redisCache;
     private final LocalCacheSeatTopology localCacheSeatTopology;
     private final SeatBitsetService seatBitsetService;
+
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     public List<WaitlistMatchResult> releaseAndMatch(DarkPoolReleaseDto dto) {
         if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null
@@ -49,7 +59,11 @@ public class DarkPoolService {
         seatBitsetService.ensureInitialized(programId, ticketCategoryId);
         SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
         List<Integer> denseIndices = new ArrayList<>();
+        java.util.Set<Long> seenSeatIds = new java.util.HashSet<>();
         for (Long seatId : dto.getSeatIds()) {
+            if (seatId == null || !seenSeatIds.add(seatId)) {
+                continue;
+            }
             Integer denseIdx = topology.getDenseIdx(seatId);
             if (denseIdx != null) {
                 denseIndices.add(denseIdx);
@@ -71,15 +85,29 @@ public class DarkPoolService {
         String result = redisCache.executeScript(DARK_POOL_SCRIPT, keys,
                 JSON.toJSONString(denseIndices), topology.getTopologyDescriptor(),
                 String.valueOf(MATCH_WINDOW), String.valueOf(programId), String.valueOf(ticketCategoryId));
-        return parseMatched(result, topology);
+        List<WaitlistMatchResult> matches = parseMatched(result, topology);
+        for (int i = 0; i < matches.size(); i++) {
+            BusinessMetrics.increment(meterRegistry, Metrics.DARKPOOL_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_MATCHED);
+        }
+        return matches;
     }
 
     private List<WaitlistMatchResult> parseMatched(String result, SeatLayoutTopology topology) {
         List<WaitlistMatchResult> matches = new ArrayList<>();
-        if (result == null) {
+        if (result == null || result.isBlank()) {
             return matches;
         }
-        JSONObject json = JSON.parseObject(result);
+        JSONObject json;
+        try {
+            json = JSON.parseObject(result);
+        } catch (Exception e) {
+            log.warn("暗池撮合脚本返回无法解析 result : {}", result, e);
+            return matches;
+        }
+        if (json == null) {
+            return matches;
+        }
         JSONArray array = json.getJSONArray("matched");
         if (array == null) {
             return matches;
@@ -118,6 +146,47 @@ public class DarkPoolService {
     }
 
     /**
+     * 暗池撮合后建单失败/候补已失效时，回滚预生成订单号对座位归属的占用，恢复为公海可售。
+     */
+    public int rollbackMatched(DarkPoolRollbackDto dto) {
+        if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null
+                || dto.getOrderNumber() == null || dto.getSeatIds() == null || dto.getSeatIds().isEmpty()) {
+            return 0;
+        }
+        Long programId = dto.getProgramId();
+        Long ticketCategoryId = dto.getTicketCategoryId();
+        seatBitsetService.ensureInitialized(programId, ticketCategoryId);
+        SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
+        List<Integer> denseIndices = new ArrayList<>();
+        java.util.Set<Long> seenSeatIds = new java.util.HashSet<>();
+        for (Long seatId : dto.getSeatIds()) {
+            if (seatId == null || !seenSeatIds.add(seatId)) {
+                continue;
+            }
+            Integer denseIdx = topology.getDenseIdx(seatId);
+            if (denseIdx != null) {
+                denseIndices.add(denseIdx);
+            }
+        }
+        if (denseIndices.isEmpty()) {
+            return 0;
+        }
+        List<String> keys = List.of(
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_AVAIL_BITMAP,
+                        programId, ticketCategoryId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.PROGRAM_SEAT_LOCK_OWNER_CATEGORY,
+                        programId, ticketCategoryId).getRelKey());
+        String result = redisCache.executeScript(DARK_POOL_ROLLBACK_SCRIPT, keys,
+                JSON.toJSONString(denseIndices), String.valueOf(dto.getOrderNumber()));
+        int rolledBack = result == null ? 0 : Integer.parseInt(result);
+        if (rolledBack > 0) {
+            BusinessMetrics.increment(meterRegistry, Metrics.DARKPOOL_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_ROLLBACK);
+        }
+        return rolledBack;
+    }
+
+    /**
      * 将暗池中未匹配的座位刷回公海位图，并清除 owner。
      */
     public List<Integer> flushDarkPool(Long programId, Long ticketCategoryId) {
@@ -141,6 +210,25 @@ public class DarkPoolService {
             }
         }
         return indices;
+    }
+
+    /** 回流失败重新入队：延迟队列已由 DUE 脚本原子取走，失败不回队会让暗池座位永久滞留 */
+    private void requeueDelayed(String member) {
+        try {
+            long dueMs = System.currentTimeMillis() + 5000L + (System.currentTimeMillis() % 10000L);
+            redisCache.executeScript(DARK_POOL_REQUEUE_SCRIPT,
+                    List.of(RedisKeyBuild.createRedisKey(RedisKeyManage.DARKPOOL_DELAYED).getRelKey()),
+                    member, String.valueOf(dueMs));
+        } catch (Exception e) {
+            log.error("暗池回流失败后重新入队失败，需人工处理 member : {}", member, e);
+        }
+    }
+
+    private static RedisScript<Long> createLongScript(String path) {
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        script.setLocation(new org.springframework.core.io.ClassPathResource(path));
+        script.setResultType(Long.class);
+        return script;
     }
 
     private static RedisScript<String> createScript(String path) {
@@ -181,11 +269,16 @@ public class DarkPoolService {
                 List<Integer> indices = flushDarkPool(programId, categoryId);
                 if (!indices.isEmpty()) {
                     flushed++;
+                    BusinessMetrics.increment(meterRegistry, Metrics.DARKPOOL_TOTAL,
+                            Metrics.RESULT, Metrics.RESULT_FLUSHED);
                     log.info("暗池未命中座位延迟回流 programId : {} categoryId : {} count : {}",
                             programId, categoryId, indices.size());
                 }
             } catch (Exception e) {
-                log.warn("暗池延迟回流失败 member : {}", member, e);
+                log.warn("暗池延迟回流失败，重新写入延迟队列待下轮重试 member : {}", member, e);
+                BusinessMetrics.increment(meterRegistry, Metrics.DARKPOOL_TOTAL,
+                        Metrics.RESULT, Metrics.RESULT_FLUSH_FAILED);
+                requeueDelayed(member);
             }
         }
         return flushed;

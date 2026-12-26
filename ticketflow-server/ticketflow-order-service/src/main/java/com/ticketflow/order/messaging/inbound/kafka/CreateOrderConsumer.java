@@ -99,7 +99,22 @@ public class CreateOrderConsumer {
             if (StringUtil.isEmpty(value)) {
                 continue;
             }
-            OrderCreateMq orderCreateMq = JSON.parseObject(value, OrderCreateMq.class);
+            OrderCreateMq orderCreateMq;
+            try {
+                orderCreateMq = JSON.parseObject(value, OrderCreateMq.class);
+            } catch (Exception e) {
+                // 单条非法 JSON 跳过并计数，避免毒消息拖垮整批正常订单的重试/丢弃
+                log.error("创建订单消息解析失败，跳过 value : {}", value, e);
+                if (meterRegistry != null) {
+                    BusinessMetrics.increment(meterRegistry, Metrics.ORDER_CREATE_FAIL_TOTAL,
+                            Metrics.REASON, "malformed_message");
+                }
+                continue;
+            }
+            if (orderCreateMq == null || orderCreateMq.getOrderNumber() == null) {
+                log.error("创建订单消息缺少订单号，跳过 value : {}", value);
+                continue;
+            }
             // 优先用 Kafka 记录时间，缺失时回退到消息内下单时间
             long recordTimestamp = (consumerRecord.timestamp() > 0)
                     ? consumerRecord.timestamp()

@@ -2,6 +2,8 @@ package com.ticketflow.gateway.filter;
 
 import com.ticketflow.constant.Constant;
 import com.ticketflow.enums.BaseCode;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.ticketflow.security.AdmissionPassSigner;
 import com.ticketflow.util.StringUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,9 @@ import java.nio.charset.StandardCharsets;
 public class AdmissionPassFilter implements GlobalFilter, Ordered {
 
     private final AdmissionPassSigner admissionPassSigner;
+
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     @Value("${ticketflow.waiting-room.enabled:false}")
     private boolean waitingRoomEnabled = false;
@@ -57,6 +62,7 @@ public class AdmissionPassFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
         log.debug("网关拦截未持有效准入通行证的下单请求 path={}", request.getPath().value());
+        recordPassRejected();
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
         byte[] body = ("{\"code\":" + BaseCode.WAITING_ROOM_REQUIRED.getCode()
                 + ",\"message\":\"" + BaseCode.WAITING_ROOM_REQUIRED.getMsg() + "\",\"data\":null}")
@@ -65,13 +71,25 @@ public class AdmissionPassFilter implements GlobalFilter, Ordered {
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }
 
+    private void recordPassRejected() {
+        if (meterRegistry == null) {
+            return;
+        }
+        try {
+            meterRegistry.counter("ticketflow_waiting_room_total", "result", "pass_rejected").increment();
+        } catch (RuntimeException ignored) {
+            // 埋点失败不影响拦截语义
+        }
+    }
+
     private boolean isOrderCreate(String path) {
         if (StringUtil.isEmpty(path)) {
             return false;
         }
         // 先归一化再匹配，避免编码/路径穿越绕过通行证校验
         String downstream = InternalAccessFilter.toDownstreamPath(InternalAccessFilter.canonicalize(path));
-        return downstream != null && downstream.startsWith("/program/order/create");
+        return downstream != null && (downstream.equals("/program/order/create/v2")
+                || downstream.startsWith("/program/order/create/v2/"));
     }
 
     @Override

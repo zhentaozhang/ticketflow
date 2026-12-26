@@ -97,6 +97,20 @@ class CreateOrderConsumerTest {
         createOrderConsumer = new CreateOrderConsumer(orderService, orderBatchCreateService, discardRecorder, meterRegistry);
     }
 
+    @Test
+    void 单条非法JSON应跳过不拖垮整批() {
+        ConsumerRecord<String, String> bad = new ConsumerRecord<>(TOPIC, 0, 0, "1", "not-a-json");
+        ConsumerRecord<String, String> good = new ConsumerRecord<>(TOPIC, 0, 1, "1",
+                JSON.toJSONString(buildOrderCreateMq(new Date())));
+
+        createOrderConsumer.consumerOrderMessages(List.of(bad, good));
+
+        ArgumentCaptor<List<OrderCreateMq>> captor = ArgumentCaptor.forClass(List.class);
+        verify(orderBatchCreateService).createBatch(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertEquals(ORDER_NUMBER, captor.getValue().get(0).getOrderNumber());
+    }
+
     private OrderCreateMq buildOrderCreateMq(Date createOrderTime) {
         OrderCreateMq orderCreateMq = new OrderCreateMq();
         orderCreateMq.setIdentifierId(IDENTIFIER_ID);

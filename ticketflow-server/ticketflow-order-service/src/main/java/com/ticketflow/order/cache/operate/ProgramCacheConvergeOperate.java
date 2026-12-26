@@ -39,6 +39,9 @@ public class ProgramCacheConvergeOperate {
     }
     
     public void converge(List<String> keys, Object... args){
+        if (redisScript == null) {
+            throw new IllegalStateException("OrderProgramDataResolution.lua 未成功加载，无法执行座位收敛");
+        }
         redisCache.executeScript(redisScript, keys, args);
     }
 }

@@ -122,7 +122,12 @@ public class RepeatLimitAspect {
                     }
                     return obj;
                 } finally {
-                    lock.unlock(lockName);
+                    try {
+                        lock.unlock(lockName);
+                    } catch (Exception unlockError) {
+                        // 解锁失败不能覆盖业务异常/结果，锁本身有租约超时兜底
+                        log.error("释放 repeatLimit 分布式锁失败 lockName : {}", lockName, unlockError);
+                    }
                 }
             } else {
                 throw new TicketFlowFrameException(message);

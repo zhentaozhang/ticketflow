@@ -90,4 +90,32 @@ class WaitingRoomServiceTest {
     void consumeShouldRejectInvalidToken() {
         assertEquals(false, service.consumePass(100L, "u1", "bad-token"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void straightThroughPassShouldBeConsumedWithoutLua() {
+        when(redisCache.executeScript(any(RedisScript.class), anyList())).thenReturn("0:0:0");
+        WaitingRoomVo vo = service.enter(100L, "u1");
+        assertTrue(vo.getAdmitted());
+        assertNotNull(vo.getAdmissionPass());
+        assertEquals(0L, vo.getSeq());
+
+        assertTrue(service.consumePass(100L, "u1", vo.getAdmissionPass()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void enterShouldIssuePassWhenAlreadyAdmitted() {
+        when(redisCache.executeScript(any(RedisScript.class), anyList())).thenReturn("1000:0:0");
+        when(redisCache.executeScript(any(RedisScript.class), anyList(), any(), any(), any()))
+                .thenReturn("{\"code\":0,\"seq\":5,\"cursor\":5,\"admitted\":true}");
+
+        WaitingRoomVo vo = service.enter(100L, "u1");
+
+        assertTrue(vo.getAdmitted());
+        assertNotNull(vo.getAdmissionPass());
+        var claims = signer.verify(vo.getAdmissionPass(), "u1", 100L);
+        assertTrue(claims.isPresent());
+        assertEquals(5L, claims.get().seqNo());
+    }
 }

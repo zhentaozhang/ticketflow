@@ -11,6 +11,8 @@ import type {
 export function orderCreateV2Api(data: Record<string, unknown>) {
   return request<string>({
     url: '/ticketflow/program/program/order/create/v2',
+    // 网关 AdmissionPassFilter 通过 query 取 programId 校验通行证归属节目，避免跨节目复用
+    params: { programId: data.programId },
     method: 'post',
     data: data
   })

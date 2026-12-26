@@ -119,7 +119,8 @@ public class OrderMqService {
     public String createOrderByMq(OrderCreateMq orderCreateMq, List<PurchaseSeat> purchaseSeatList) {
         final String orderNumber = String.valueOf(orderCreateMq.getOrderNumber());
         try {
-            redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ), 1L);
+            redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ,
+                    orderCreateMq.getProgramId()), 1L);
         } catch (Exception e) {
             log.debug("累加已受理水位失败 orderNumber : {}", orderNumber, e);
         }
@@ -167,6 +168,13 @@ public class OrderMqService {
                     log.error("写入DISCARD_ORDER失败 需人工处理 programId : {} orderNumber : {}",
                             orderCreateMq.getProgramId(), orderCreateMq.getOrderNumber(), discardEx);
                 }
+            }
+            // 明确发送失败并已即时回滚：该订单不会落库，计入已落库水位，避免在途水位永久虚高
+            try {
+                redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ,
+                        orderCreateMq.getProgramId()), 1L);
+            } catch (Exception e) {
+                log.debug("累加已落库水位失败 orderNumber : {}", orderNumber, e);
             }
             sendFailureRef.set(new TicketFlowFrameException(ex));
             latch.countDown();

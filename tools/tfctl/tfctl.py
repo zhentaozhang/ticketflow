@@ -291,6 +291,31 @@ def cmd_invariants(args):
         print(f"[FAIL] Invariant4 查询失败: {e}")
         failures.append("invariant4:error")
 
+    # Invariant 5: 待兑现候补单必须在暗池 ZSet 队列中（防止 DB 有、Redis 无导致永不兑现）
+    try:
+        prefix = os.environ.get("REDIS_PREFIX", "ticketflow")
+        pending_waitlist = _mysql_query(
+            _union_tables("ticketflow_order", 8, "d_waitlist_order",
+                          "waitlist_no, program_id, ticket_category_id",
+                          "WHERE waitlist_status = 1 AND expire_time > NOW()"))
+        missing = 0
+        for row in pending_waitlist:
+            if len(row) < 3:
+                continue
+            wl_no, prog, cat = row[0], row[1], row[2]
+            zset_key = f"{prefix}-d_mai_program_{{{prog}}}_waitlist_zset_{cat}"
+            score = _redis_cmd("ZSCORE", zset_key, wl_no)
+            if score in ("", "None", "nil"):
+                missing += 1
+        if missing:
+            print(f"[FAIL] Invariant5 待兑现候补不在暗池队列 discrepancy={missing}")
+            failures.append("invariant5")
+        else:
+            print(f"[OK] Invariant5 候补队列一致 discrepancy=0 (pending={len(pending_waitlist)})")
+    except Exception as e:
+        print(f"[FAIL] Invariant5 查询失败: {e}")
+        failures.append("invariant5:error")
+
     print(f"== invariants program_id={pid} failures={len(failures)} ==")
     return 1 if failures else 0
 

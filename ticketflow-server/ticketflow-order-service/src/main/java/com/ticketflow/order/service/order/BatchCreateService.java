@@ -22,6 +22,7 @@ import com.ticketflow.order.mapper.OrderTicketUserRecordMapper;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
 import com.ticketflow.order.domain.BatchCreateResult;
+import com.ticketflow.order.domain.SeatIdAndTicketUserIdDomain;
 import com.ticketflow.shardingsphere.ShardingGeneUtils;
 import com.ticketflow.idgenerator.UidGenerator;
 import lombok.RequiredArgsConstructor;
@@ -62,9 +63,11 @@ public class BatchCreateService {
     /** 单批固定上限，避免多值 INSERT 超过 max_allowed_packet。 */
     public static final int BATCH_SIZE = 200;
 
-    /** 分片拓扑：2 物理库 × 8 表，用于计算 orderNumber 的路由基因。 */
-    private static final int DB_SHARD_COUNT = 2;
-    private static final int TABLE_SHARD_COUNT = 8;
+    /** 分片拓扑（与 shardingsphere-order-*.yaml 保持一致）：物理库数 × 表数，用于计算 orderNumber 的路由基因。 */
+    @Value("${ticketflow.shardingsphere.order.database-count:2}")
+    private int databaseShardCount = 2;
+    @Value("${ticketflow.shardingsphere.order.table-count:8}")
+    private int tableShardCount = 8;
     /** 批量投递投影事件最多等 1 秒 ack，超时的 outbox 留给定时任务补发。 */
     private static final long KAFKA_ACK_WAIT_MS = 1000L;
 
@@ -78,6 +81,7 @@ public class BatchCreateService {
     private final TransactionTemplate transactionTemplate;
     private final SqlSessionFactory sqlSessionFactory;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ProgramCacheReverseService programCacheReverseService;
 
     @Value("${ticketflow.order.inventory-projection-topic:ticketflow-program_inventory_projection}")
     private String inventoryProjectionTopic = "ticketflow-program_inventory_projection";
@@ -104,12 +108,14 @@ public class BatchCreateService {
         List<OrderCreateMq> uniqueMessages = new ArrayList<>(deduped.values());
         List<InventoryProjectionEvent> eventsToPublish = new ArrayList<>();
         List<Long> createdOrderNumbers = new ArrayList<>();
+        Map<Long, Long> persistedByProgram = new LinkedHashMap<>();
+        List<OrderCreateMq> expiredOrders = new ArrayList<>();
 
         for (int from = 0; from < uniqueMessages.size(); from += BATCH_SIZE) {
             List<OrderCreateMq> chunk = uniqueMessages.subList(from, Math.min(from + BATCH_SIZE, uniqueMessages.size()));
             Map<Long, List<OrderCreateMq>> byDatabase = chunk.stream().collect(Collectors.groupingBy(
                     message -> ShardingGeneUtils.databaseIndex(
-                            DB_SHARD_COUNT, message.getOrderNumber(), TABLE_SHARD_COUNT),
+                            databaseShardCount, message.getOrderNumber(), tableShardCount),
                     LinkedHashMap::new,
                     Collectors.toList()));
             for (List<OrderCreateMq> group : byDatabase.values()) {
@@ -129,13 +135,22 @@ public class BatchCreateService {
                 outcome.createdNumbers().forEach(result::addCreated);
                 outcome.duplicateNumbers().forEach(result::addDuplicate);
                 createdOrderNumbers.addAll(outcome.createdNumbers());
+                for (Long createdOrderNumber : outcome.createdNumbers()) {
+                    OrderCreateMq createdMessage = deduped.get(createdOrderNumber);
+                    if (createdMessage != null && createdMessage.getProgramId() != null) {
+                        persistedByProgram.merge(createdMessage.getProgramId(), 1L, Long::sum);
+                    }
+                }
                 eventsToPublish.addAll(outcome.events());
+                expiredOrders.addAll(outcome.expiredMessages());
             }
         }
 
         publishEvents(eventsToPublish);
         markOrderMqReady(createdOrderNumbers);
-        recordPersisted(createdOrderNumbers.size());
+        recordPersisted(persistedByProgram);
+        // 过期落库订单（落库即 CANCEL）：事务提交后回补 Redis 座位/余票与限购计数
+        rollbackExpiredOrders(expiredOrders);
         return result;
     }
 
@@ -147,7 +162,7 @@ public class BatchCreateService {
                 .filter(message -> !existing.contains(message.getOrderNumber()))
                 .toList();
         if (toCreate.isEmpty()) {
-            return new GroupOutcome(List.of(), duplicateNumbers, List.of());
+            return new GroupOutcome(List.of(), duplicateNumbers, List.of(), List.of());
         }
 
         List<Order> orders = new ArrayList<>(toCreate.size());
@@ -157,6 +172,7 @@ public class BatchCreateService {
         List<SyncEntry> syncEntries = new ArrayList<>(toCreate.size());
         List<InventoryProjectionEvent> events = new ArrayList<>(toCreate.size());
         List<Long> createdNumbers = new ArrayList<>(toCreate.size());
+        List<OrderCreateMq> expiredMessages = new ArrayList<>();
 
         long nowMs = System.currentTimeMillis();
         Date now = new Date(nowMs);
@@ -173,6 +189,7 @@ public class BatchCreateService {
             if (expired) {
                 order.setOrderStatus(OrderStatus.CANCEL.getCode());
                 order.setCancelOrderTime(now);
+                expiredMessages.add(message);
             }
             orders.add(order);
 
@@ -214,13 +231,14 @@ public class BatchCreateService {
         batchInsertTicketUserRecords(ticketUserRecords);
         batchInsertOrderPrograms(orderPrograms);
         batchInsertSyncEntries(syncEntries);
-        return new GroupOutcome(createdNumbers, duplicateNumbers, events);
+        return new GroupOutcome(createdNumbers, duplicateNumbers, events, expiredMessages);
     }
 
     private GroupOutcome persistSingleFallback(List<OrderCreateMq> group) {
         List<Long> created = new ArrayList<>();
         List<Long> duplicates = new ArrayList<>();
         List<InventoryProjectionEvent> events = new ArrayList<>();
+        List<OrderCreateMq> expiredMessages = new ArrayList<>();
         for (OrderCreateMq message : group) {
             try {
                 GroupOutcome single = transactionTemplate.execute(status -> persistGroup(List.of(message)));
@@ -228,6 +246,7 @@ public class BatchCreateService {
                     created.addAll(single.createdNumbers());
                     duplicates.addAll(single.duplicateNumbers());
                     events.addAll(single.events());
+                    expiredMessages.addAll(single.expiredMessages());
                 }
             } catch (RuntimeException e) {
                 if (isDuplicateKey(e)) {
@@ -237,7 +256,7 @@ public class BatchCreateService {
                 throw e;
             }
         }
-        return new GroupOutcome(created, duplicates, events);
+        return new GroupOutcome(created, duplicates, events, expiredMessages);
     }
 
     private InventoryProjectionEvent buildLockEvent(OrderCreateMq message,
@@ -362,15 +381,21 @@ public class BatchCreateService {
         }
     }
 
-    /** 累加已落库水位，供排队室 AIMD 计算在途量。 */
-    private void recordPersisted(int count) {
-        if (count <= 0) {
+    /** 按节目累加已落库水位，供排队室 AIMD 计算在途量。 */
+    private void recordPersisted(Map<Long, Long> persistedByProgram) {
+        if (persistedByProgram == null || persistedByProgram.isEmpty()) {
             return;
         }
-        try {
-            redisCache.increment(RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ), count);
-        } catch (Exception e) {
-            log.debug("累加已落库水位失败 count : {}", count, e);
+        for (Map.Entry<Long, Long> entry : persistedByProgram.entrySet()) {
+            if (entry.getValue() == null || entry.getValue() <= 0) {
+                continue;
+            }
+            try {
+                redisCache.increment(RedisKeyBuild.createRedisKey(
+                        RedisKeyManage.ORDER_PERSISTED_SEQ, entry.getKey()), entry.getValue());
+            } catch (Exception e) {
+                log.debug("累加已落库水位失败 programId : {} count : {}", entry.getKey(), entry.getValue(), e);
+            }
         }
     }
 
@@ -385,9 +410,45 @@ public class BatchCreateService {
         return false;
     }
 
+    /**
+     * 过期落库订单回补：落库即 CANCEL 的订单没有走正常取消链路，
+     * 需在事务提交后补做 Redis 座位/余票回滚（并触发暗池撮合）与限购计数回退，否则座位与额度永久泄漏。
+     */
+    private void rollbackExpiredOrders(List<OrderCreateMq> expiredMessages) {
+        if (expiredMessages == null || expiredMessages.isEmpty()) {
+            return;
+        }
+        for (OrderCreateMq message : expiredMessages) {
+            try {
+                List<OrderTicketUserCreateDto> dtoList = message.getOrderTicketUserCreateDtoList() == null
+                        ? List.of() : message.getOrderTicketUserCreateDtoList();
+                Map<Long, List<Long>> seatMap = new LinkedHashMap<>();
+                List<SeatIdAndTicketUserIdDomain> seatUserPairs = new ArrayList<>();
+                for (OrderTicketUserCreateDto dto : dtoList) {
+                    if (dto.getTicketCategoryId() == null || dto.getSeatId() == null) {
+                        continue;
+                    }
+                    seatMap.computeIfAbsent(dto.getTicketCategoryId(), key -> new ArrayList<>()).add(dto.getSeatId());
+                    seatUserPairs.add(new SeatIdAndTicketUserIdDomain(dto.getSeatId(), dto.getTicketUserId()));
+                }
+                if (seatMap.isEmpty()) {
+                    continue;
+                }
+                programCacheReverseService.convergeProgramCache(message.getProgramId(), message.getOrderNumber(),
+                        seatMap, OrderStatus.CANCEL, message.getIdentifierId(), message.getUserId(), seatUserPairs);
+                int seatCount = seatMap.values().stream().mapToInt(List::size).sum();
+                programCacheReverseService.safeRollbackAccountOrderCount(
+                        message.getUserId(), message.getProgramId(), seatCount);
+            } catch (Exception e) {
+                log.error("过期落库订单回补 Redis/限购失败，需人工核对 orderNumber : {}", message.getOrderNumber(), e);
+            }
+        }
+    }
+
     private record GroupOutcome(List<Long> createdNumbers,
                                 List<Long> duplicateNumbers,
-                                List<InventoryProjectionEvent> events) {
+                                List<InventoryProjectionEvent> events,
+                                List<OrderCreateMq> expiredMessages) {
     }
 
     private record SyncEntry(Long orderNumber, Date nextTime, String payload) {

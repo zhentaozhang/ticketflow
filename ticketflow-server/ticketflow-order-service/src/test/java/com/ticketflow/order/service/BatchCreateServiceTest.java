@@ -33,7 +33,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -53,6 +55,7 @@ class BatchCreateServiceTest {
     private ProgramSyncMapper syncMapper;
     private RedisCache redisCache;
     private KafkaTemplate<String, String> kafkaTemplate;
+    private com.ticketflow.order.service.order.ProgramCacheReverseService programCacheReverseService;
     private BatchCreateService service;
 
     @BeforeEach
@@ -65,6 +68,7 @@ class BatchCreateServiceTest {
         syncMapper = mock(ProgramSyncMapper.class);
         redisCache = mock(RedisCache.class);
         kafkaTemplate = mock(KafkaTemplate.class);
+        programCacheReverseService = mock(com.ticketflow.order.service.order.ProgramCacheReverseService.class);
         when(kafkaTemplate.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(null));
         when(syncMapper.markDoneBatch(any())).thenReturn(0);
@@ -88,7 +92,7 @@ class BatchCreateServiceTest {
 
         service = new BatchCreateService(uidGenerator, orderMapper, ticketUserMapper,
                 ticketUserRecordMapper, orderProgramMapper, syncMapper, redisCache,
-                transactionTemplate, sqlSessionFactory, kafkaTemplate);
+                transactionTemplate, sqlSessionFactory, kafkaTemplate, programCacheReverseService);
     }
 
     private OrderCreateMq buildMessage(long orderNumber) {
@@ -112,6 +116,19 @@ class BatchCreateServiceTest {
         dto.setCreateOrderTime(new Date());
         mq.setOrderTicketUserCreateDtoList(List.of(dto));
         return mq;
+    }
+
+    @Test
+    void 过期落库订单应回补Redis座位与限购计数() {
+        OrderCreateMq mq = buildMessage(1001);
+        mq.setCreateOrderTime(new Date(System.currentTimeMillis() - 10 * 60_000L));
+        when(orderMapper.selectExistingOrderNumbers(any())).thenReturn(List.of());
+
+        service.createBatch(List.of(mq));
+
+        verify(programCacheReverseService).convergeProgramCache(eq(10L), eq(1001L),
+                anyMap(), eq(com.ticketflow.enums.OrderStatus.CANCEL), eq(30L), eq(20L), anyList());
+        verify(programCacheReverseService).safeRollbackAccountOrderCount(20L, 10L, 1);
     }
 
     @Test

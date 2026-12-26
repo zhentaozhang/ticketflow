@@ -507,4 +507,26 @@ public final class Metrics {
     public static final String PROGRAM = "program";
     /** 未进入 top-N 的节目统一归到这个标签值 */
     public static final String PROGRAM_OTHER = "other";
+
+    /* ==================== 候补 / 暗池 / 虚拟排队室 ==================== */
+
+    /** 候补单生命周期计数（Counter），tags：{@link #RESULT} */
+    public static final String WAITLIST_TOTAL = "ticketflow_waitlist_total";
+    /** 暗池撮合/回流/回滚计数（Counter），tags：{@link #RESULT} */
+    public static final String DARKPOOL_TOTAL = "ticketflow_darkpool_total";
+    /** 虚拟排队室取号/轮询/直通/拒绝计数（Counter），tags：{@link #RESULT} */
+    public static final String WAITING_ROOM_TOTAL = "ticketflow_waiting_room_total";
+
+    public static final String RESULT_CREATED = "created";
+    public static final String RESULT_FULFILLED = "fulfilled";
+    public static final String RESULT_UNFULFILLED = "unfulfilled";
+    public static final String RESULT_MATCHED = "matched";
+    public static final String RESULT_FLUSHED = "flushed";
+    public static final String RESULT_FLUSH_FAILED = "flush_failed";
+    public static final String RESULT_ROLLBACK = "rollback";
+    public static final String RESULT_ENTER = "enter";
+    public static final String RESULT_POLL = "poll";
+    public static final String RESULT_DIRECT_PASS = "direct_pass";
+    public static final String RESULT_CONSUME_REJECTED = "consume_rejected";
+    public static final String RESULT_PASS_REJECTED = "pass_rejected";
 }

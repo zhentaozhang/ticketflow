@@ -79,7 +79,8 @@ class GatewayChannelDataServiceResiliencyTest {
         assertEquals("stale-secret", channelDataService.getChannelDataByCode("0001").getTokenSecret());
 
         // 模拟 L1 过期、Redis 已过期，且下游 user-service 超过等待上限
-        ReflectionTestUtils.setField(channelDataService, "l1FreshMinutes", 0L);
+        // 用 -1 保证 stale 判定稳定为 true（0 在同一毫秒内可能仍判为新鲜，导致用例偶发失败）
+        ReflectionTestUtils.setField(channelDataService, "l1FreshMinutes", -1L);
         ReflectionTestUtils.setField(channelDataService, "loadTimeoutMillis", 50L);
         when(redisCache.get(any(), eq(GetChannelDataVo.class))).thenReturn(null);
         when(userClient.getSecretByCode(any(GetChannelDataByCodeDto.class))).thenAnswer(invocation -> {
@@ -91,6 +92,20 @@ class GatewayChannelDataServiceResiliencyTest {
 
         assertEquals("stale-secret", fallback.getTokenSecret());
         verify(userClient).getSecretByCode(any(GetChannelDataByCodeDto.class));
+    }
+
+    @Test
+    void redisFailureShouldFallbackToL1StaleValue() {
+        GetChannelDataVo vo = channel("0001", "stale-secret");
+        when(redisCache.get(any(), eq(GetChannelDataVo.class))).thenReturn(vo);
+        assertEquals("stale-secret", channelDataService.getChannelDataByCode("0001").getTokenSecret());
+
+        ReflectionTestUtils.setField(channelDataService, "l1FreshMinutes", -1L);
+        when(redisCache.get(any(), eq(GetChannelDataVo.class)))
+                .thenThrow(new RuntimeException("redis down"));
+
+        GetChannelDataVo fallback = channelDataService.getChannelDataByCode("0001");
+        assertEquals("stale-secret", fallback.getTokenSecret());
     }
 
     @Test

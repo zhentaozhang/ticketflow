@@ -4,7 +4,11 @@ import com.alibaba.fastjson.JSON;
 import com.ticketflow.constant.RedisKeyManage;
 import com.ticketflow.redis.RedisCache;
 import com.ticketflow.redis.RedisKeyBuild;
+import com.ticketflow.observability.BusinessMetrics;
+import com.ticketflow.observability.Metrics;
 import com.ticketflow.security.AdmissionPassSigner;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.ticketflow.program.vo.WaitingRoomVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +28,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class WaitingRoomService {
 
+    /** 直通通行证（低负载/关闭排队室时签发）的序号约定 */
+    private static final long STRAIGHT_THROUGH_SEQ = 0L;
     private static final String ACTION_ENTER = "enter";
     private static final String ACTION_POLL = "poll";
     private static final String ACTION_CONSUME = "consume";
@@ -34,6 +40,9 @@ public class WaitingRoomService {
 
     private final RedisCache redisCache;
     private final AdmissionPassSigner admissionPassSigner;
+
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     @Value("${ticketflow.waiting-room.enabled:false}")
     private boolean waitingRoomEnabled = false;
@@ -52,6 +61,8 @@ public class WaitingRoomService {
 
     public WaitingRoomVo enter(Long programId, String userId) {
         if (!waitingRoomEnabled) {
+            BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_DIRECT_PASS);
             WaitingRoomVo vo = new WaitingRoomVo();
             vo.setProgramId(programId);
             vo.setSeq(0L);
@@ -59,18 +70,30 @@ public class WaitingRoomService {
             vo.setAdmitted(Boolean.TRUE);
             vo.setAheadCount(0L);
             vo.setEstimatedSeconds(0L);
-            vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, 0L));
+            vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, STRAIGHT_THROUGH_SEQ));
             return vo;
         }
         if (isDirectPassAllowed(programId)) {
+            BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_DIRECT_PASS);
             WaitingRoomVo vo = baseVo(programId, 0L, 0L, Boolean.TRUE);
-            vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, 0L));
+            vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, STRAIGHT_THROUGH_SEQ));
             return vo;
         }
-        return execute(programId, userId, ACTION_ENTER, null);
+        BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_ENTER);
+        WaitingRoomVo vo = execute(programId, userId, ACTION_ENTER, null);
+        // 已排到水位线（例如上次 enter 后水位推进）时与 poll 一样补签通行证，否则前端拿到 admitted=true
+        // 但没有 pass，下单会被网关 AdmissionPassFilter 拦截
+        if (Boolean.TRUE.equals(vo.getAdmitted()) && Objects.isNull(vo.getAdmissionPass())) {
+            vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, vo.getSeq()));
+        }
+        return vo;
     }
 
     public WaitingRoomVo poll(Long programId, String userId) {
+        BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                Metrics.RESULT, Metrics.RESULT_POLL);
         WaitingRoomVo vo = execute(programId, userId, ACTION_POLL, null);
         if (Boolean.TRUE.equals(vo.getAdmitted()) && Objects.isNull(vo.getAdmissionPass())) {
             vo.setAdmissionPass(admissionPassSigner.issue(userId, programId, vo.getSeq()));
@@ -79,13 +102,24 @@ public class WaitingRoomService {
     }
 
     public boolean consumePass(Long programId, String userId, String token) {
-        // 验签通过后仍由 Lua 校验序号未被消费，防止通行证重放
         var claims = admissionPassSigner.verify(token, userId, programId);
         if (claims.isEmpty()) {
+            BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_CONSUME_REJECTED);
             return false;
         }
+        // 直通通行证（seqNo=0，低负载/关闭排队室时签发）没有发号记录，不做一次性消费；
+        // 正常通行证（seqNo>0）仍由 Lua 校验 used_bm，防止重放
+        if (claims.get().seqNo() <= STRAIGHT_THROUGH_SEQ) {
+            return true;
+        }
         WaitingRoomVo vo = execute(programId, userId, ACTION_CONSUME, claims.get().seqNo());
-        return Objects.equals(vo.getSeq(), claims.get().seqNo());
+        boolean consumed = Objects.equals(vo.getSeq(), claims.get().seqNo());
+        if (!consumed) {
+            BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
+                    Metrics.RESULT, Metrics.RESULT_CONSUME_REJECTED);
+        }
+        return consumed;
     }
 
     private WaitingRoomVo execute(Long programId, String userId, String action, Long seqNo) {
@@ -133,8 +167,10 @@ public class WaitingRoomService {
     }
 
     private boolean isDirectPassAllowed(Long programId) {
+        // 在途量按节目维度统计（accepted - persisted），与 WaitingRoomPaceScheduler 的 AIMD 口径一致
         List<String> keys = List.of(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, "in_flight").getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_ACCEPTED_SEQ, programId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.ORDER_PERSISTED_SEQ, programId).getRelKey(),
                 RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_SEQ, programId).getRelKey(),
                 RedisKeyBuild.createRedisKey(RedisKeyManage.WAITING_ROOM_CURSOR, programId).getRelKey());
         String gate = redisCache.executeScript(ENTER_GATE_SCRIPT, keys);

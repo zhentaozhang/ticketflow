@@ -67,6 +67,12 @@ public interface ProgramClient {
     @PostMapping("/program/interior/waitlist/darkpool/release")
     ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(DarkPoolReleaseDto dto);
 
+    /**
+     * 暗池撮合后建单失败/候补已失效时，回滚预生成订单号对座位归属的占用
+     */
+    @PostMapping("/program/interior/waitlist/darkpool/rollback")
+    ApiResponse<Integer> rollbackDarkPoolMatch(DarkPoolRollbackDto dto);
+
 
 
 }

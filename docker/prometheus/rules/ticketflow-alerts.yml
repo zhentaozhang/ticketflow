@@ -468,3 +468,33 @@ groups:
         annotations:
           summary: "孤儿锁座扫描 30 分钟没有任何轮次结果"
           description: "孤儿锁座扫描停摆时失联订单的锁座会一直锁死"
+
+      # ---- P1：候补兑现失败/未兑现（暗池座位归属已占用但无正式订单） ----
+      - alert: WaitlistFulfillFailed
+        expr: increase(ticketflow_waitlist_total{result=~"unfulfilled|failed"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "候补兑现失败/未兑现 {{ $value }} 笔"
+          description: "暗池撮合命中但候补已取消/过期/数据异常，座位归属已回滚；持续出现时检查候补状态与暗池撮合日志"
+
+      # ---- P1：暗池延迟回流失败（座位滞留暗池） ----
+      - alert: DarkPoolFlushFailed
+        expr: increase(ticketflow_darkpool_total{result="flush_failed"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: P1
+        annotations:
+          summary: "暗池延迟回流失败 {{ $value }} 次"
+          description: "暗池座位未回流公海，检查 program-service 日志与 Redis 连接；失败已重新入队等待下轮重试"
+
+      # ---- P2：排队室通行证拒绝激增 ----
+      - alert: WaitingRoomPassRejected
+        expr: increase(ticketflow_waiting_room_total{result=~"pass_rejected|consume_rejected"}[10m]) > 20
+        for: 5m
+        labels:
+          severity: P2
+        annotations:
+          summary: "排队室通行证被拒 {{ $value }} 次"
+          description: "检查前端通行证存储、时钟偏差与排队室密钥配置"

@@ -150,4 +150,10 @@ public class DistributedLockConstants {
      * 做两次回滚判断——虽然回滚是 owner 幂等的，但会白白放大 Redis 与 DB 压力。
      */
     public static final String PROGRAM_RECORD_ORPHAN_SCAN_LOCK = "d_program_record_orphan_scan_lock";
+
+    /** 虚拟排队室 AIMD 调速任务（多实例互斥，避免重复推进放行水位） */
+    public static final String WAITING_ROOM_PACE_LOCK = "d_waiting_room_pace_lock";
+
+    /** 候补过期任务（多实例互斥） */
+    public static final String WAITLIST_EXPIRE_TASK_LOCK = "d_waitlist_expire_task_lock";
 }

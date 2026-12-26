@@ -69,6 +69,28 @@ class AdmissionPassFilterTest {
     }
 
     @Test
+    void passForAnotherProgramShouldBeRejected() {
+        AdmissionPassFilter filter = filter(true);
+        String token = signer.issue("100", 200L, 1L);
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
+                .post("/ticketflow/program/program/order/create/v2?programId=201")
+                .header(Constant.USER_ID, "100")
+                .header(AdmissionPassSigner.HEADER, token)
+                .build());
+        AtomicReference<ServerWebExchange> passed = new AtomicReference<>();
+
+        filter.filter(exchange, ex -> {
+            passed.set(ex);
+            return Mono.empty();
+        }).block();
+
+        assertNull(passed.get());
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertNotNull(body);
+        assertEquals(true, body.contains(String.valueOf(BaseCode.WAITING_ROOM_REQUIRED.getCode())));
+    }
+
+    @Test
     void disabledOrOtherPathShouldPassThrough() {
         AdmissionPassFilter disabled = filter(false);
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest

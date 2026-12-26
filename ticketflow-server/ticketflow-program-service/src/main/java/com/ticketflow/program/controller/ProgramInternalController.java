@@ -8,6 +8,7 @@ import com.ticketflow.contract.dto.SeatSellStatusDto;
 import com.ticketflow.program.service.program.ProgramService;
 import com.ticketflow.program.service.darkpool.DarkPoolService;
 import com.ticketflow.contract.dto.DarkPoolReleaseDto;
+import com.ticketflow.contract.dto.DarkPoolRollbackDto;
 import com.ticketflow.contract.domain.WaitlistMatchResult;
 import com.ticketflow.contract.vo.SeatSellStatusVo;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,6 +53,12 @@ public class ProgramInternalController {
     @PostMapping(value = "/waitlist/darkpool/release")
     public ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(@RequestBody DarkPoolReleaseDto dto) {
         return ApiResponse.ok(darkPoolService.releaseAndMatch(dto));
+    }
+
+    @Operation(summary = "回滚暗池撮合占用的座位归属（建单失败/候补失效）")
+    @PostMapping(value = "/waitlist/darkpool/rollback")
+    public ApiResponse<Integer> rollbackDarkPoolMatch(@RequestBody DarkPoolRollbackDto dto) {
+        return ApiResponse.ok(darkPoolService.rollbackMatched(dto));
     }
 
 
