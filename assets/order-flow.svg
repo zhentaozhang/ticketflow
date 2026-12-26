@@ -1,0 +1,386 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 2648" width="1440" height="2648" role="img" aria-labelledby="title desc" font-family="'PingFang SC', 'Hiragino Sans GB', 'Inter', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif">
+  <title id="title">TicketFlow V2 下单流程图</title>
+  <desc id="desc">从网关请求到节目服务 Lua 原子扣减、Kafka 异步建单、订单分片落库、库存投影及后续状态收敛的完整下单流程。</desc>
+
+  <defs>
+    <!-- Canvas radial background -->
+    <radialGradient id="bg-glow" cx="50%" cy="6%" r="72%">
+      <stop offset="0%" stop-color="#13223d"/>
+      <stop offset="45%" stop-color="#0b1324"/>
+      <stop offset="100%" stop-color="#080d19"/>
+    </radialGradient>
+
+    <!-- Subtle dot grid -->
+    <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#334155" opacity="0.32"/>
+    </pattern>
+
+    <!-- Soft drop shadow -->
+    <filter id="card-shadow" x="-6%" y="-8%" width="112%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#020617" flood-opacity="0.42"/>
+    </filter>
+
+    <!-- Arrow markers (color matched!) -->
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 L2.8,5 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 L2.8,5 z" fill="#f87171"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 L2.8,5 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 L2.8,5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1,1.5 L9,5 L1,8.5 L2.8,5 z" fill="#fb923c"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="1" y="1" width="1438" height="2646" rx="22" fill="url(#bg-glow)" stroke="#1e293b" stroke-width="2"/>
+  <rect x="2" y="2" width="1436" height="2644" rx="21" fill="url(#dot-grid)"/>
+
+  <!-- ==================== HEADER ==================== -->
+  <text x="720" y="54" text-anchor="middle" fill="#f8fafc" font-size="26" font-weight="700" letter-spacing="0.4">TicketFlow V2 下单流程图</text>
+  <text x="720" y="80" text-anchor="middle" fill="#94a3b8" font-size="13.5">同步受理（Gateway / Program） → Redis + Lua 原子扣减 → Kafka 异步建单 → 库存投影收敛</text>
+
+  <!-- Compact Color Legend -->
+  <g transform="translate(362, 98)">
+    <rect x="0" y="0" width="716" height="30" rx="9" fill="#0d1628" stroke="#1e293b"/>
+    <circle cx="22" cy="15" r="4.5" fill="#38bdf8"/>
+    <text x="34" y="19" fill="#cbd5e1" font-size="12">Gateway 网关</text>
+    <circle cx="136" cy="15" r="4.5" fill="#34d399"/>
+    <text x="148" y="19" fill="#cbd5e1" font-size="12">Program 节目</text>
+    <circle cx="250" cy="15" r="4.5" fill="#fbbf24"/>
+    <text x="262" y="19" fill="#cbd5e1" font-size="12">Redis Lua / 兜底</text>
+    <circle cx="382" cy="15" r="4.5" fill="#fb923c"/>
+    <text x="394" y="19" fill="#cbd5e1" font-size="12">Kafka 消息</text>
+    <circle cx="482" cy="15" r="4.5" fill="#a78bfa"/>
+    <text x="494" y="19" fill="#cbd5e1" font-size="12">Order 订单</text>
+    <circle cx="584" cy="15" r="4.5" fill="#f87171"/>
+    <text x="596" y="19" fill="#cbd5e1" font-size="12">拒绝 / 异常回滚</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- PHASE 1: 同步受理与校验 (y=144..1160)                                   -->
+  <!-- ====================================================================== -->
+  <rect x="36" y="144" width="1368" height="1016" rx="16" fill="#0b1526" fill-opacity="0.72" stroke="#1e2d47" stroke-width="1.2"/>
+  <rect x="56" y="158" width="4" height="18" rx="2" fill="#38bdf8"/>
+  <text x="70" y="172" fill="#7dd3fc" font-size="13" font-weight="600">阶段一 · 同步受理与前置校验（Gateway :6085 → Program :6086）</text>
+
+  <!-- Step 01: Request Entry (y=190..278, h=88) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="190" width="624" height="88" rx="12" fill="#111d33" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect x="424" y="202" width="26" height="18" rx="5" fill="#0ea5e9" fill-opacity="0.22"/>
+    <text x="437" y="215" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">01</text>
+    <text x="458" y="215" fill="#38bdf8" font-size="11.5" font-weight="600">请求入口</text>
+    <text x="720" y="241" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">POST /ticketflow/program/program/order/create/v2</text>
+    <text x="720" y="263" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Header: token  ·  Body: programId / 座位与票档 / ticketUserIdList / requestId</text>
+  </g>
+  <line x1="720" y1="278" x2="720" y2="298" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 02: Gateway Filters (y=302..410, h=108) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="302" width="624" height="108" rx="12" fill="#0f253a" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect x="424" y="314" width="26" height="18" rx="5" fill="#0ea5e9" fill-opacity="0.22"/>
+    <text x="437" y="327" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">02</text>
+    <text x="458" y="327" fill="#38bdf8" font-size="11.5" font-weight="600">网关 Gateway :6085</text>
+    <text x="720" y="352" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">入口过滤链</text>
+    <text x="720" y="374" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Redis 全局 / 路由令牌桶 + 单机 Semaphore 限流 · 渠道与登录态校验（token）</text>
+    <text x="720" y="395" text-anchor="middle" fill="#94a3b8" font-size="12.5">剥离客户端伪造 userId → 注入可信 userId / internalToken · 路由 StripPrefix=2</text>
+  </g>
+  <!-- Step 02 Right Branch: Gateway Reject -->
+  <line x1="1032" y1="356" x2="1075" y2="356" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrow-red)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="1080" y="308" width="300" height="96" rx="12" fill="#231218" stroke="#ef4444" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="1230" y="334" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">网关拒绝 · 短路返回</text>
+    <text x="1230" y="358" text-anchor="middle" fill="#fecaca" font-size="13">限流 / 渠道 / 登录态校验失败</text>
+    <text x="1230" y="381" text-anchor="middle" fill="#f87171" font-size="12" font-family="'SF Mono', Menlo, monospace">100501 / 100402 / 120401</text>
+  </g>
+  <line x1="720" y1="410" x2="720" y2="430" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 03: Waiting Room (y=434..542, h=108) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="434" width="624" height="108" rx="12" fill="#0f253a" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect x="424" y="446" width="26" height="18" rx="5" fill="#0ea5e9" fill-opacity="0.22"/>
+    <text x="437" y="459" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">03</text>
+    <text x="458" y="459" fill="#38bdf8" font-size="11.5" font-weight="600">准入校验（可选）</text>
+    <text x="720" y="484" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">虚拟排队室准入通行证</text>
+    <text x="720" y="506" text-anchor="middle" fill="#cbd5e1" font-size="12.5">开启排队室：Gateway 校验 X-Admission-Pass（HMAC，失败 → 300510）</text>
+    <text x="720" y="527" text-anchor="middle" fill="#94a3b8" font-size="12.5">Program OrderController 消费通行证（一证一单，waitingRoomJoinAndPoll.lua）；关闭：跳过</text>
+  </g>
+  <line x1="720" y1="542" x2="720" y2="562" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 04: Program Accept (y=566..654, h=88) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="566" width="624" height="88" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="578" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="591" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">04</text>
+    <text x="458" y="591" fill="#34d399" font-size="11.5" font-weight="600">节目 Program :6086</text>
+    <text x="720" y="616" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">OrderV2Strategy 受理</text>
+    <text x="720" y="638" text-anchor="middle" fill="#cbd5e1" font-size="12.5">绑定网关注入的 userId（RequestIdentity） · ProgramQpsMeter 记录节目请求量</text>
+  </g>
+  <line x1="720" y1="654" x2="720" y2="674" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 05: Idempotency (y=678..786, h=108) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="678" width="624" height="108" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="690" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="703" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">05</text>
+    <text x="458" y="703" fill="#34d399" font-size="11.5" font-weight="600">幂等闸</text>
+    <text x="720" y="728" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">OrderIdempotencyService</text>
+    <text x="720" y="750" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Redis d_mai_order_request_{userId}_{requestId} SETNX=PENDING · 成功写入订单号</text>
+    <text x="720" y="771" text-anchor="middle" fill="#94a3b8" font-size="12.5">重复请求直接返回同一 orderNumber；执行失败释放幂等键；PENDING 期间拒绝并发重复</text>
+  </g>
+  <!-- Step 05 Left Branch: Idempotency Hit -->
+  <line x1="408" y1="732" x2="365" y2="732" stroke="#60a5fa" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="60" y="684" width="300" height="96" rx="12" fill="#101d34" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="210" y="710" text-anchor="middle" fill="#93c5fd" font-size="12" font-weight="600">幂等命中 · 直接返回</text>
+    <text x="210" y="734" text-anchor="middle" fill="#e2e8f0" font-size="13">已成功：直接返回原 orderNumber</text>
+    <text x="210" y="757" text-anchor="middle" fill="#93c5fd" font-size="12">处理中 PENDING：返回 100501</text>
+  </g>
+  <line x1="720" y1="786" x2="720" y2="806" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 06: Validation (y=810..900, h=90) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="810" width="624" height="90" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="822" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="835" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">06</text>
+    <text x="458" y="835" fill="#34d399" font-size="11.5" font-weight="600">校验链</text>
+    <text x="720" y="860" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">@RepeatLimit + CompositeContainer 组合校验</text>
+    <text x="720" y="883" text-anchor="middle" fill="#cbd5e1" font-size="12.5">userId+programId 本地 / 分布式锁防并发；校验节目详情、演出时间、购票人归属、座位票数与限购</text>
+  </g>
+  <!-- Step 06 Right Branch: Validation Fail -->
+  <line x1="1032" y1="855" x2="1075" y2="855" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrow-red)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="1080" y="810" width="300" height="90" rx="12" fill="#231218" stroke="#ef4444" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="1230" y="835" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">校验失败</text>
+    <text x="1230" y="858" text-anchor="middle" fill="#fecaca" font-size="13">返回 BaseCode 业务错误码</text>
+    <text x="1230" y="880" text-anchor="middle" fill="#f87171" font-size="12">不进入扣减 · 不产生缓存变更</text>
+  </g>
+  <line x1="720" y1="900" x2="720" y2="920" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 07: Cache Ready (y=924..1032, h=108) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="924" width="624" height="108" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="936" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="949" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">07</text>
+    <text x="458" y="949" fill="#34d399" font-size="11.5" font-weight="600">缓存预热</text>
+    <text x="720" y="974" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">ensureProgramCacheReady（锁外）</text>
+    <text x="720" y="996" text-anchor="middle" fill="#cbd5e1" font-size="12.5">加载 ProgramShowTime / TicketCategory 余票缓存；SeatBitsetService.ensureInitialized</text>
+    <text x="720" y="1017" text-anchor="middle" fill="#94a3b8" font-size="12.5">初始化 Redis avail / sold 位图、seat_topo 与 dense_index（缺失 fail-closed 300602）</text>
+  </g>
+  <line x1="720" y1="1032" x2="720" y2="1052" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 08: Prepare Lua (y=1056..1136, h=80? Let's make h=88: y=1056..1144? Wait, Phase 1 ends at 1152 -> let's adjust Phase 1 height cleanly!) -->
+  <!-- Actually h=84 fits 1 detail line nicely (top=1056, tag=1080, title=1104, detail=1126, bottom=1140 -> 14px padding; let's do 88px: 1056..1144 and Phase 1 ends at 1164!) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1056" width="624" height="88" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="1068" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="1081" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">08</text>
+    <text x="458" y="1081" fill="#34d399" font-size="11.5" font-weight="600">扣减准备</text>
+    <text x="720" y="1106" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">prepareProgramCacheForCreate</text>
+    <text x="720" y="1129" text-anchor="middle" fill="#cbd5e1" font-size="12.5">校验座位去重 / 购票人数量 · 生成 orderNumber（雪花 + 用户基因）· 组装位图、余票、限购与流水 key</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- PHASE 2: 原子扣减与可靠投递 (y=1172..1738)                               -->
+  <!-- ====================================================================== -->
+  <rect x="36" y="1172" width="1368" height="566" rx="16" fill="#17140d" fill-opacity="0.65" stroke="#3b2f16" stroke-width="1.2"/>
+  <rect x="56" y="1184" width="4" height="18" rx="2" fill="#fbbf24"/>
+  <text x="70" y="1198" fill="#fde68a" font-size="13" font-weight="600">阶段二 · Redis + Lua 原子扣减与 Kafka 可靠投递</text>
+
+  <!-- Connector Phase 1 -> Phase 2 -->
+  <line x1="720" y1="1144" x2="720" y2="1206" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)"/>
+
+  <!-- Step 09: Lua Atomic Execution (y=1210..1336, h=126) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1210" width="624" height="126" rx="12" fill="#261f10" stroke="#fbbf24" stroke-width="1.8"/>
+    <rect x="424" y="1222" width="26" height="18" rx="5" fill="#f59e0b" fill-opacity="0.25"/>
+    <text x="437" y="1235" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">09</text>
+    <text x="458" y="1235" fill="#fbbf24" font-size="11.5" font-weight="600">Redis · Lua 原子执行</text>
+    <text x="720" y="1260" text-anchor="middle" fill="#fef3c7" font-size="16" font-weight="700" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">programDataCreateOrderResolution.lua</text>
+    <text x="720" y="1282" text-anchor="middle" fill="#e2e8f0" font-size="12.5">校验：余票 hash 扣减、单账号限购计数、GETBIT avail=1 且 sold=0（指定座位 / 自动配座）</text>
+    <text x="720" y="1302" text-anchor="middle" fill="#e2e8f0" font-size="12.5">扣减：余票 -N · 限购 +N · SETBIT avail=0 · HSET owner(座位→orderNumber) · 写流水 hash</text>
+    <text x="720" y="1322" text-anchor="middle" fill="#fbbf24" font-size="12">刷新座位版本号；任一校验失败原子返回业务错误码，不产生任何扣减</text>
+  </g>
+  <!-- Step 09 Left Branch: Lua Fail -->
+  <line x1="408" y1="1273" x2="365" y2="1273" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrow-red)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="60" y="1215" width="300" height="116" rx="12" fill="#231218" stroke="#ef4444" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="210" y="1240" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">Lua 校验失败</text>
+    <text x="210" y="1264" text-anchor="middle" fill="#fecaca" font-size="13">余票不足 / 限购 / 座位已锁或已售</text>
+    <text x="210" y="1286" text-anchor="middle" fill="#fecaca" font-size="13">自动配座无连续空位 / 缓存未就绪</text>
+    <text x="210" y="1310" text-anchor="middle" fill="#f87171" font-size="12">原子返回业务码，无任何扣减</text>
+  </g>
+  <line x1="720" y1="1336" x2="720" y2="1356" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 10: Build MQ + Record Task (y=1360..1448, h=88) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1360" width="624" height="88" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="1372" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="1385" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">10</text>
+    <text x="458" y="1385" fill="#34d399" font-size="11.5" font-weight="600">建单消息</text>
+    <text x="720" y="1410" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">buildCreateOrderParam + 登记待对账</text>
+    <text x="720" y="1433" text-anchor="middle" fill="#cbd5e1" font-size="12.5">构建失败回滚 Lua 扣减：rollbackAfterPostDeductFailure</text>
+  </g>
+  <line x1="720" y1="1448" x2="720" y2="1468" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 11: Kafka Send (y=1472..1598, h=126) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1472" width="624" height="126" rx="12" fill="#271910" stroke="#fb923c" stroke-width="1.7"/>
+    <rect x="424" y="1484" width="26" height="18" rx="5" fill="#f97316" fill-opacity="0.25"/>
+    <text x="437" y="1497" text-anchor="middle" fill="#fed7aa" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">11</text>
+    <text x="458" y="1497" fill="#fb923c" font-size="11.5" font-weight="600">可靠投递</text>
+    <text x="720" y="1522" text-anchor="middle" fill="#fef3c7" font-size="16" font-weight="700">OrderMqService 发送 create_order</text>
+    <text x="720" y="1544" text-anchor="middle" fill="#e2e8f0" font-size="12.5">发送 Kafka（ticketflow-create_order），同步等待 ack（默认 500ms）</text>
+    <text x="720" y="1564" text-anchor="middle" fill="#e2e8f0" font-size="12.5">成功：返回 orderNumber · 失败：回滚位图 / 余票 / 限购，补偿异常写 DISCARD_ORDER 待对账</text>
+    <text x="720" y="1584" text-anchor="middle" fill="#fb923c" font-size="12">ack 超时：降级为已受理，写 PENDING 队列并标记节目对账脏位，返回 orderNumber</text>
+  </g>
+  <!-- Step 11 Right Branch: Kafka Fail -->
+  <line x1="1032" y1="1535" x2="1075" y2="1535" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrow-red)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="1080" y="1477" width="300" height="116" rx="12" fill="#231218" stroke="#ef4444" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="1230" y="1502" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">Kafka 投递异常</text>
+    <text x="1230" y="1526" text-anchor="middle" fill="#fecaca" font-size="13">发送失败：回滚位图 / 余票 / 限购</text>
+    <text x="1230" y="1548" text-anchor="middle" fill="#fecaca" font-size="12">回滚失败写 DISCARD_ORDER 待对账</text>
+    <text x="1230" y="1572" text-anchor="middle" fill="#fb923c" font-size="12">超时：写 PENDING，返回已受理</text>
+  </g>
+  <line x1="720" y1="1598" x2="720" y2="1618" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 12: Sync Response + Delay Cancel (y=1622..1714, h=92) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1622" width="624" height="92" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="1634" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="1647" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">12</text>
+    <text x="458" y="1647" fill="#34d399" font-size="11.5" font-weight="600">同步响应</text>
+    <text x="720" y="1672" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">投递延迟取消消息 → 返回 ApiResponse(orderNumber)</text>
+    <text x="720" y="1696" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Redisson 延迟队列（默认 2 分钟，可配置）→ 到期触发关单；HTTP 仅表示受理成功</text>
+  </g>
+
+  <!-- ==================== SYNC / ASYNC BOUNDARY ==================== -->
+  <line x1="60" y1="1764" x2="532" y2="1764" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="6 5" opacity="0.65"/>
+  <line x1="908" y1="1764" x2="1380" y2="1764" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="6 5" opacity="0.65"/>
+  <line x1="720" y1="1714" x2="720" y2="1748" stroke="#fb923c" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="536" y="1748" width="368" height="32" rx="16" fill="#21150c" stroke="#fb923c" stroke-width="1.4"/>
+  <text x="720" y="1769" text-anchor="middle" fill="#fed7aa" font-size="12.5" font-weight="600">Kafka 异步解耦边界 · HTTP 已返回受理成功</text>
+
+  <!-- ====================================================================== -->
+  <!-- PHASE 3: 异步微批落库与库存投影 (y=1794..2384)                           -->
+  <!-- ====================================================================== -->
+  <rect x="36" y="1794" width="1368" height="590" rx="16" fill="#121024" fill-opacity="0.7" stroke="#2e2452" stroke-width="1.2"/>
+  <rect x="56" y="1808" width="4" height="18" rx="2" fill="#a78bfa"/>
+  <text x="70" y="1822" fill="#ddd6fe" font-size="13" font-weight="600">阶段三 · 异步微批建单与库存投影（Order :8081 → Program :6086）</text>
+
+  <!-- Arrow from boundary pill into Step 13 -->
+  <line x1="720" y1="1780" x2="720" y2="1834" stroke="#fb923c" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrow-orange)"/>
+
+  <!-- Step 13: CreateOrderConsumer (y=1838..1946, h=108) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1838" width="624" height="108" rx="12" fill="#18152e" stroke="#a78bfa" stroke-width="1.5"/>
+    <rect x="424" y="1850" width="26" height="18" rx="5" fill="#8b5cf6" fill-opacity="0.25"/>
+    <text x="437" y="1863" text-anchor="middle" fill="#ddd6fe" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">13</text>
+    <text x="458" y="1863" fill="#a78bfa" font-size="11.5" font-weight="600">订单 Order :8081 · Kafka</text>
+    <text x="720" y="1888" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">CreateOrderConsumer 批量消费</text>
+    <text x="720" y="1910" text-anchor="middle" fill="#cbd5e1" font-size="12.5">ticketflow-create_order · 批量监听 + batch ack（处理成功才提交 offset）</text>
+    <text x="720" y="1931" text-anchor="middle" fill="#94a3b8" font-size="12.5">非法消息跳过并计数 · 延迟超阈值仅告警继续落库 · 背压许可控制消费节奏</text>
+  </g>
+  <line x1="720" y1="1946" x2="720" y2="1966" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 14: BatchCreateService (y=1970..2096, h=126) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="1970" width="624" height="126" rx="12" fill="#18152e" stroke="#a78bfa" stroke-width="1.5"/>
+    <rect x="424" y="1982" width="26" height="18" rx="5" fill="#8b5cf6" fill-opacity="0.25"/>
+    <text x="437" y="1995" text-anchor="middle" fill="#ddd6fe" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">14</text>
+    <text x="458" y="1995" fill="#a78bfa" font-size="11.5" font-weight="600">分片落库</text>
+    <text x="720" y="2020" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">BatchCreateService 微批建单</text>
+    <text x="720" y="2042" text-anchor="middle" fill="#cbd5e1" font-size="12.5">批内按 orderNumber 去重 → 基因路由到 2 库 × 8 表 → 每库本地事务批量写入</text>
+    <text x="720" y="2062" text-anchor="middle" fill="#cbd5e1" font-size="12.5">写订单主表 / 购票人 / 流水 / d_order_program 及 outbox（d_order_program_sync）</text>
+    <text x="720" y="2082" text-anchor="middle" fill="#94a3b8" font-size="12.5">唯一键冲突退化为逐单幂等；超出取消窗口的积压单以 CANCEL 落库并投递释放事件</text>
+  </g>
+  <line x1="720" y1="2096" x2="720" y2="2116" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 15: Projection Publish (y=2120..2232, h=112) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="2120" width="624" height="112" rx="12" fill="#18152e" stroke="#a78bfa" stroke-width="1.5"/>
+    <rect x="424" y="2132" width="26" height="18" rx="5" fill="#8b5cf6" fill-opacity="0.25"/>
+    <text x="437" y="2145" text-anchor="middle" fill="#ddd6fe" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">15</text>
+    <text x="458" y="2145" fill="#a78bfa" font-size="11.5" font-weight="600">投影发布</text>
+    <text x="720" y="2170" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">发送库存投影事件 + 标记同步完成</text>
+    <text x="720" y="2193" text-anchor="middle" fill="#cbd5e1" font-size="12.5">Kafka ticketflow-program_inventory_projection（最大等 ack 1s）→ 成功 markDoneBatch</text>
+    <text x="720" y="2214" text-anchor="middle" fill="#94a3b8" font-size="12.5">失败保留 outbox 待 ProgramSyncTask 每分钟补发 / 死信；写 ORDER_MQ 标记（TTL）后提交 offset</text>
+  </g>
+  <!-- Step 15 Left Branch: Outbox Fallback -->
+  <line x1="408" y1="2176" x2="365" y2="2176" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="60" y="2120" width="300" height="112" rx="12" fill="#1c180e" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="210" y="2145" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="600">outbox 兜底补发</text>
+    <text x="210" y="2169" text-anchor="middle" fill="#e2e8f0" font-size="12.5">发送失败保留 d_order_program_sync</text>
+    <text x="210" y="2191" text-anchor="middle" fill="#cbd5e1" font-size="12">ProgramSyncTask 每分钟补发</text>
+    <text x="210" y="2213" text-anchor="middle" fill="#fde68a" font-size="12">重试耗尽转死信状态（3）</text>
+  </g>
+  <line x1="720" y1="2232" x2="720" y2="2252" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Step 16: Inventory Projector (y=2256..2368, h=112) -->
+  <g filter="url(#card-shadow)">
+    <rect x="408" y="2256" width="624" height="112" rx="12" fill="#0e2925" stroke="#34d399" stroke-width="1.5"/>
+    <rect x="424" y="2268" width="26" height="18" rx="5" fill="#10b981" fill-opacity="0.22"/>
+    <text x="437" y="2281" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="'SF Mono', Menlo, monospace">16</text>
+    <text x="458" y="2281" fill="#34d399" font-size="11.5" font-weight="600">库存投影 Program :6086</text>
+    <text x="720" y="2306" text-anchor="middle" fill="#f8fafc" font-size="14.5" font-weight="700" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">InventoryProjectionConsumer → InventoryBatchProjector</text>
+    <text x="720" y="2329" text-anchor="middle" fill="#cbd5e1" font-size="12.5">按 programId 分组、单事务投影 d_seat / d_order_lock_record / d_ticket_category</text>
+    <text x="720" y="2350" text-anchor="middle" fill="#94a3b8" font-size="12.5">乱序墓碑状态机幂等：LOCK→锁定(2/11) · RELEASED→释放(1/12) · SOLD→已售(3/13)</text>
+  </g>
+  <!-- Step 16 Right Branch: Projection Convergence -->
+  <line x1="1032" y1="2312" x2="1075" y2="2312" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+  <g filter="url(#card-shadow)">
+    <rect x="1080" y="2256" width="300" height="112" rx="12" fill="#1c180e" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.3"/>
+    <text x="1230" y="2281" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="600">投影收敛与对账</text>
+    <text x="1230" y="2305" text-anchor="middle" fill="#e2e8f0" font-size="12.5">投影异常：outbox 重试 + 对账补偿</text>
+    <text x="1230" y="2327" text-anchor="middle" fill="#cbd5e1" font-size="12">OrderReconciliationService 游标补偿</text>
+    <text x="1230" y="2349" text-anchor="middle" fill="#fde68a" font-size="12">RecordOrphanScanner 回收孤儿锁座</text>
+  </g>
+
+  <!-- Arrow to Phase 4 -->
+  <line x1="720" y1="2368" x2="720" y2="2408" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- ====================================================================== -->
+  <!-- PHASE 4: 订单后续状态流转与兜底收敛 (y=2412..2618)                       -->
+  <!-- ====================================================================== -->
+  <rect x="36" y="2412" width="1368" height="206" rx="16" fill="#0d1628" stroke="#263550" stroke-width="1.4"/>
+  <rect x="56" y="2428" width="4" height="18" rx="2" fill="#38bdf8"/>
+  <text x="70" y="2442" fill="#e2e8f0" font-size="14" font-weight="700">阶段四 · 订单后续状态流转与兜底收敛</text>
+
+  <!-- Card 1 (x=60..484, w=424, center=272) -->
+  <g filter="url(#card-shadow)">
+    <rect x="60" y="2460" width="424" height="138" rx="12" fill="#111d33" stroke="#334155" stroke-width="1.2"/>
+    <text x="80" y="2484" fill="#38bdf8" font-size="11.5" font-weight="600">后续状态变更</text>
+    <text x="272" y="2510" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">支付 / 取消 / 退款</text>
+    <text x="272" y="2535" text-anchor="middle" fill="#cbd5e1" font-size="12">OrderProgramDataResolution.lua 回写位图 / owner / 余票</text>
+    <text x="272" y="2557" text-anchor="middle" fill="#cbd5e1" font-size="12">取消 / 退款释放座位，进入暗池与候补队列</text>
+    <text x="272" y="2579" text-anchor="middle" fill="#94a3b8" font-size="12">outbox 投影同步 Program MySQL</text>
+  </g>
+
+  <!-- Card 2 (x=508..932, w=424, center=720) -->
+  <g filter="url(#card-shadow)">
+    <rect x="508" y="2460" width="424" height="138" rx="12" fill="#111d33" stroke="#334155" stroke-width="1.2"/>
+    <text x="528" y="2484" fill="#34d399" font-size="11.5" font-weight="600">调度与补偿</text>
+    <text x="720" y="2510" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">定时任务与收敛</text>
+    <text x="720" y="2535" text-anchor="middle" fill="#cbd5e1" font-size="12">Redisson 延迟取消 + UnpaidOrderCancelTask 兜底</text>
+    <text x="720" y="2557" text-anchor="middle" fill="#cbd5e1" font-size="12">ProgramSyncTask 重发 outbox · ReconciliationTask 游标对账</text>
+    <text x="720" y="2579" text-anchor="middle" fill="#94a3b8" font-size="12">RecordOrphanScanner 回收孤儿锁座 · PENDING / DISCARD 收敛</text>
+  </g>
+
+  <!-- Card 3 (x=956..1380, w=424, center=1168) -->
+  <g filter="url(#card-shadow)">
+    <rect x="956" y="2460" width="424" height="138" rx="12" fill="#111d33" stroke="#334155" stroke-width="1.2"/>
+    <text x="976" y="2484" fill="#a78bfa" font-size="11.5" font-weight="600">一致性保障</text>
+    <text x="1168" y="2510" text-anchor="middle" fill="#f8fafc" font-size="15.5" font-weight="700">校验与可观测性</text>
+    <text x="1168" y="2535" text-anchor="middle" fill="#cbd5e1" font-size="12">tfctl invariants：位图↔DB、余票、锁座归属、资金闭环、候补队列</text>
+    <text x="1168" y="2557" text-anchor="middle" fill="#cbd5e1" font-size="12">Prometheus 指标 / Grafana 看板 / Jaeger 链路 / 告警规则</text>
+    <text x="1168" y="2579" text-anchor="middle" fill="#94a3b8" font-size="12">Kafka 消费 lag 与 outbox 待补发监控</text>
+  </g>
+</svg>
