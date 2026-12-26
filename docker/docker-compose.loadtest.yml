@@ -12,6 +12,8 @@
 # 还原：只用 docker/docker-compose.yml 重新 up 即可。
 # =============================================================================
 services:
+  # 当前分支加了 outbox/锁座记录等表，150k 单时 2g 容器上限会贴顶；
+  # 仅压测档放宽到 2.5g（宿主机 8G 内存仍有余量），避免 reset 删除大表时被 cgroup OOM kill。
   mysql:
     command:
       - --innodb-flush-log-at-trx-commit=2
@@ -19,14 +21,38 @@ services:
       # 压测不需要 PITR / 从库：关掉 binlog 直接少一条写放大路径（每单 8~9 条 SQL）。
       # doublewrite 保持开启——它防的是断电撕裂页，关掉会让"零超卖"的核对结果失去意义。
       - --skip-log-bin
+    deploy:
+      resources:
+        limits:
+          memory: 2560m
 
   # 压测档放大「未支付自动取消」窗口：默认每单 2 分钟后就生成一条取消任务，
   # 250 rps 时取消流水线与建单抢同一批 DB 连接（池超时全部来自取消消费者），
   # 测到的是「建单 + 取消」混合能力，而不是建单能力。生产保持 2 分钟不覆盖。
   # 两个服务必须同值，否则延迟队列与兜底扫表的窗口会错位。
+  # 压测档显式关闭虚拟排队室，保证下单吞吐测的是建单链路而不是排队放行；
+  # 需要压排队室时单独起一套脚本并打开该开关，不能用当前 capacity/landing 脚本混测。
+  gateway:
+    environment:
+      TICKETFLOW_WAITING_ROOM_ENABLED: "false"
+
   program:
     environment:
       TICKETFLOW_ORDER_CANCEL_DELAY_MINUTES: "30"
+      TICKETFLOW_WAITING_ROOM_ENABLED: "false"
+      # 当前分支批量建单/库存投影在 180k+ 单时 512m 堆会 OOM；压测档提到 1g，
+      # 仅影响压测环境，不在生产默认覆盖。
+      JAVA_OPTS: "-Xms512m -Xmx1024m -XX:MaxMetaspaceSize=300m"
+    deploy:
+      resources:
+        limits:
+          memory: 2g
   order:
     environment:
       TICKETFLOW_ORDER_CANCEL_DELAY_MINUTES: "30"
+      # 300 rps 10m 实测 150k~180k 单时 512m 堆 OOM，压测档提到 1g（容器 2g）。
+      JAVA_OPTS: "-Xms512m -Xmx1024m -XX:MaxMetaspaceSize=300m"
+    deploy:
+      resources:
+        limits:
+          memory: 2g

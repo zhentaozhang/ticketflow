@@ -35,6 +35,8 @@ KAFKA_BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "127.0.0.1:9092")
 # @KafkaListener 的 idIsGroup 默认 true，消费组名就是 listener id，不是 group-id 配置
 ORDER_GROUP = os.environ.get("ORDER_GROUP", "createOrderKafkaListener")
 CREATE_TOPIC = os.environ.get("CREATE_TOPIC", "ticketflow-create_order")
+PROJECTION_GROUP = os.environ.get("PROJECTION_GROUP", "programInventoryProjectionListener")
+PROJECTION_TOPIC = os.environ.get("PROJECTION_TOPIC", "ticketflow-program_inventory_projection")
 
 
 def prom_query(expr, base=PROM_URL):
@@ -88,7 +90,7 @@ def cmd_diag(args):
         print("\n提示：Prometheus 无 spring-boot 目标数据，先确认服务已启动且被采集。")
 
 
-def cmd_lag(args):
+def _group_lag(group, topic):
     # 容器是 bitnami/kafka，CLI 在 /opt/bitnami/kafka/bin 且不在 docker exec 的 PATH 里：
     # 先试裸命令，失败再试绝对路径。
     last_exc = None
@@ -97,7 +99,7 @@ def cmd_lag(args):
         cmd = [
             "docker", "exec", KAFKA_CONTAINER, exe,
             "--bootstrap-server", KAFKA_BOOTSTRAP,
-            "--describe", "--group", ORDER_GROUP,
+            "--describe", "--group", group,
         ]
         try:
             out = subprocess.check_output(cmd, text=True, timeout=25, stderr=subprocess.STDOUT)
@@ -109,11 +111,7 @@ def cmd_lag(args):
             last_exc = exc
             continue
     if out is None:
-        exc = last_exc
-        print(f"无法获取 Kafka lag: {exc}")
-        print(f"无法获取 Kafka lag: {exc}")
-        print(f"提示：确认容器 {KAFKA_CONTAINER} 在运行，或设置 KAFKA_CONTAINER/ORDER_GROUP。")
-        return
+        return 0, 0, last_exc
 
     # 列顺序：GROUP TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG CONSUMER-ID HOST CLIENT-ID
     # 先按表头里的 LAG 列定位；找不到表头时回退到第 6 列（0-based 5）。
@@ -127,16 +125,30 @@ def cmd_lag(args):
         if "LAG" in parts:
             lag_idx = parts.index("LAG")
             continue
-        if len(parts) > lag_idx and len(parts) >= 2 and parts[1] == CREATE_TOPIC:
+        if len(parts) > lag_idx and len(parts) >= 2 and parts[1] == topic:
             try:
                 lag = int(parts[lag_idx])
             except ValueError:
                 continue
             total += max(lag, 0)
             rows += 1
-    print(f"group={ORDER_GROUP} topic={CREATE_TOPIC} partitions={rows} total_lag={total}")
-    if rows == 0:
-        print("（未找到该 topic 的消费记录，可能服务未启动或 group 名不同）")
+    return rows, total, None
+
+
+def cmd_lag(args):
+    total_lag = 0
+    last_exc = None
+    for group, topic in ((ORDER_GROUP, CREATE_TOPIC), (PROJECTION_GROUP, PROJECTION_TOPIC)):
+        rows, lag, exc = _group_lag(group, topic)
+        last_exc = exc
+        total_lag += lag
+        print(f"group={group} topic={topic} partitions={rows} lag={lag}")
+        if rows == 0:
+            print("（未找到该 topic 的消费记录，可能服务未启动或 group 名不同）")
+    if last_exc is not None:
+        print(f"无法获取 Kafka lag: {last_exc}")
+        print(f"提示：确认容器 {KAFKA_CONTAINER} 在运行，或设置 KAFKA_CONTAINER/ORDER_GROUP/PROJECTION_GROUP。")
+    print(f"total_lag={total_lag}")
 
 
 def cmd_deps(args):
@@ -253,20 +265,23 @@ def cmd_invariants(args):
         print("[OK] Invariant2 票档余票守恒 discrepancy=0")
 
     # Invariant 3: 锁座归属无孤儿（DB LOCK 座位归属订单存在）
+    # 批量取一次有效未支付订单号集合，避免逐个订单号查 MySQL（15 万单会跑成 O(N) 次查询）。
     lock_rows = _mysql_query(
         _union_tables("ticketflow_program", 2, "d_seat",
                       "lock_order_number, COUNT(*)",
                       f"WHERE program_id = {pid} AND sell_status = 2 GROUP BY lock_order_number"))
+    valid_orders = set()
+    if lock_rows:
+        order_rows = _mysql_query(
+            _union_tables("ticketflow_order", 8, "d_order", "order_number",
+                          f"WHERE program_id = {pid} AND order_status = 1 AND status = 1"))
+        valid_orders = {row[0] for row in order_rows if row}
     orphan = 0
     for row in lock_rows:
         if len(row) < 2 or row[0] in ("NULL", ""):
             orphan += int(row[1])
             continue
-        order_no = row[0]
-        exists = _mysql_query(
-            _union_tables("ticketflow_order", 8, "d_order", "1",
-                          f"WHERE order_number = {order_no} AND order_status = 1 AND status = 1"))
-        if not exists:
+        if row[0] not in valid_orders:
             orphan += int(row[1])
     if orphan:
         print(f"[FAIL] Invariant3 锁座归属无孤儿 discrepancy={orphan}")

@@ -62,6 +62,8 @@ x-app-env: &app-env
   # 票面 HMAC 密钥：order-service 在 pro profile 下拒绝默认值/短密钥；
   # 这里给本地开发一个 >=32 位的默认值，生产必须覆盖。
   TICKETFLOW_TICKET_HMAC_SECRET: "${TICKETFLOW_TICKET_HMAC_SECRET:-ticketflow-dev-ticket-hmac-secret-2026}"
+  # 排队室通行证签名密钥：网关验签与节目服务签发必须一致；pro profile 拒绝默认值/短密钥。
+  WAITING_ROOM_PASS_SECRET: "${WAITING_ROOM_PASS_SECRET:-ticketflow-dev-waiting-room-pass-2026}"
   # 内部接口令牌：保护 user-service 的 /channel/data/getSecretByCode 等内部接口，
   # 网关与各下游服务必须一致；未配置时下游 InternalTokenFilter 拒绝所有内部调用
   INTERNAL_TOKEN: "${INTERNAL_TOKEN:-ticketflow-dev-internal-token}"

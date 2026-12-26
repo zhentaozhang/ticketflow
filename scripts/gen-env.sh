@@ -60,6 +60,8 @@ INTERNAL_TOKEN=$(rand_hex 32)
 SESSION_SIGN_SECRET=$(rand_hex 32)
 # order-service 在 pro profile 下拒绝默认/短票面签名密钥，必须生成 >=32 位随机值
 TICKETFLOW_TICKET_HMAC_SECRET=$(rand_hex 32)
+# 网关验签 / 节目服务签发虚拟排队室准入通行证共用；pro profile 同样拒绝默认/短密钥
+WAITING_ROOM_PASS_SECRET=$(rand_hex 32)
 
 # ---- Nacos 认证（默认关闭；开启前必须已有可用账号，否则注册中心直接不可用）----
 # 实测 nacos-server:v2.4.0 的 standalone(内嵌 derby) 不预置 nacos/nacos，

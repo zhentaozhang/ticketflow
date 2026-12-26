@@ -203,7 +203,7 @@ export function readOnce(token, iteration) {
     { headers: { ...JSON_HEADERS, token }, tags: { name: 'program_detail' } },
   );
   check(detail, { 'detail 200': (r) => r.status === 200 });
-  // 座位图按票档取，避免一次拉 22 万座位
+  // 座位图按票档取，避免一次拉 28 万座位
   http.post(
     `${BASE}/ticketflow/program/seat/relate/info`,
     JSON.stringify({ programId: PROGRAM_ID, ticketCategoryId: CATEGORY_ID }),

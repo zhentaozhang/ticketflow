@@ -5,8 +5,8 @@
 #   scripts/loadtest/landing.sh <rate> <duration>
 #
 # 为什么需要它：HTTP 200 只代表「受理」，订单真正落库是异步的。
-# 压测发现 250rps 持续时受理 11.7 万、落库仅 2.6 万（22.4%）——
-# 差别全在消费端的丢弃闸（默认 20s）里。这个脚本直接量「落地率」。
+# 当前链路有两条异步消费：create_order 建单 + program 库存投影，
+# 压测结束必须等两边 lag 都收敛到 0，再统计 DB 落库增量。这个脚本直接量「落地率」。
 #
 # 输出：受理数(k6) / 落库增量(MySQL) / 落地率 / Kafka lag
 # =============================================================================
@@ -15,7 +15,7 @@ cd "$(dirname "$0")/../.."
 
 RATE="${1:?用法: landing.sh <rate> <duration>}"
 DUR="${2:-90s}"
-SETTLE="${SETTLE:-20}"                 # 跑完等多少秒让队列收敛
+SETTLE="${SETTLE:-60}"                 # 跑完最多等多少秒让队列收敛（lag 到 0 提前结束）
 OUT_DIR="${OUT_DIR:-loadtest/results/landing}"
 ENV_FILE="${ENV_FILE:-docker/.env}"
 
@@ -46,6 +46,17 @@ lag() {
   python3 tools/tfctl/tfctl.py lag 2>/dev/null | grep -oE "total_lag=[0-9]+" | cut -d= -f2 || echo 0
 }
 
+# outbox 兜底补发尚未完成的条数：BatchCreateService 发送投影超时会留在 d_order_program_sync(1)，
+# ProgramSyncTask 每分钟补发；必须一起收敛后再核对 invariants，否则会误报位图/DB 差几条。
+sync_pending() {
+  docker exec -i ticketflow-mysql mysql -uroot -p"$MYSQL_PWD_" -N -e "
+    SELECT (SELECT COUNT(*) FROM ticketflow_order_0.d_order_program_sync_0 WHERE sync_status IN (1,3))
+         + (SELECT COUNT(*) FROM ticketflow_order_0.d_order_program_sync_1 WHERE sync_status IN (1,3))
+         + (SELECT COUNT(*) FROM ticketflow_order_1.d_order_program_sync_0 WHERE sync_status IN (1,3))
+         + (SELECT COUNT(*) FROM ticketflow_order_1.d_order_program_sync_1 WHERE sync_status IN (1,3));" 2>/dev/null \
+    | tr -d '[:space:]' || echo 0
+}
+
 before=$(count_orders)
 echo ">> 起始落库: $before ; 目标 ${RATE} rps / ${DUR}"
 
@@ -71,10 +82,19 @@ d=json.load(open(sys.argv[1]))
 print(d.get("metrics",{}).get("biz_success",{}).get("passes",0))' "$SUMMARY")
 
 lag_mid=$(lag)
-echo ">> 受理 ${accepted}，等待 ${SETTLE}s 收敛..."
-sleep "$SETTLE"
+pending_mid=$(sync_pending)
+echo ">> 受理 ${accepted}，等待最多 ${SETTLE}s 让队列收敛（当前总 lag=${lag_mid}，outbox 待补发=${pending_mid}）..."
+elapsed=0
+while [ "$elapsed" -lt "$SETTLE" ]; do
+  current=$(lag)
+  pending=$(sync_pending)
+  [ "${current:-0}" -eq 0 ] && [ "${pending:-0}" -eq 0 ] && break
+  sleep 5
+  elapsed=$((elapsed + 5))
+done
 after=$(count_orders)
 lag_end=$(lag)
+pending_end=$(sync_pending)
 landed=$(( after - before ))
 
 echo ""
@@ -86,4 +106,4 @@ else
   ratio="-"
 fi
 echo "| $RATE | $accepted | $landed | $ratio | $lag_mid |"
-echo ">> lag 收敛后: $lag_end"
+echo ">> lag 收敛后: $lag_end ; outbox 待补发: $pending_mid -> $pending_end"

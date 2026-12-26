@@ -78,11 +78,25 @@ SELECT '票档库存' AS metric, c.id, c.remain_number, c.total_number,
 -- 5) 卡单：节目同步未完成 / 流水未处理
 -- ---------------------------------------------------------------------------
 SELECT '同步未完成' AS metric, COUNT(*) AS value FROM (
-    SELECT id FROM ticketflow_order_0.d_order_program_sync_0 WHERE sync_status <> 1
-    UNION ALL SELECT id FROM ticketflow_order_1.d_order_program_sync_1 WHERE sync_status <> 1
+    SELECT id FROM ticketflow_order_0.d_order_program_sync_0 WHERE sync_status IN (1, 3)
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_program_sync_1 WHERE sync_status IN (1, 3)
 ) t;
 
 SELECT '流水未对账' AS metric, COUNT(*) AS value FROM (
     SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_0 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_1 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_2 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_3 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_4 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_5 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_6 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_0.d_order_ticket_user_record_7 WHERE program_id = 100000 AND reconciliation_status = 1
     UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_0 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_1 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_2 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_3 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_4 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_5 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_6 WHERE program_id = 100000 AND reconciliation_status = 1
+    UNION ALL SELECT id FROM ticketflow_order_1.d_order_ticket_user_record_7 WHERE program_id = 100000 AND reconciliation_status = 1
 ) t;

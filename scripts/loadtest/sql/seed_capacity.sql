@@ -16,7 +16,7 @@ SET SESSION cte_max_recursion_depth = 300000;
 
 USE ticketflow_program_0;
 
--- 1) 票档库存提到 30 万（座位 22 万 + 余量），避免库存先于座位成为上限
+-- 1) 票档库存提到 30 万（座位 28 万 + 余量），避免库存先于座位成为上限
 UPDATE d_ticket_category_0
    SET total_number = 300000, remain_number = 300000
  WHERE id = 100002 AND program_id = 100000;
@@ -65,4 +65,5 @@ SELECT 1000230000 + n,
        NOW(),
        NOW(),
        1
-FROM seq;
+FROM seq
+ON DUPLICATE KEY UPDATE sell_status = 1;
