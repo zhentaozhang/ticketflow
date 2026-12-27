@@ -10,6 +10,7 @@ import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { CHANNEL_CODE } from '@/config/flags'
 import { isSuccessCode } from '@/utils/response'
 import { isSessionInvalidCode } from '@/utils/sessionError'
+import { getAdmissionPass } from '@/utils/admissionPass'
 
 export { isSessionInvalidCode }
 
@@ -85,7 +86,7 @@ instance.interceptors.request.use(
     if (token) {
       config.headers.set('token', token)
     }
-    const admissionPass = sessionStorage.getItem('ticketflow:admissionPass')
+    const admissionPass = getAdmissionPass()
     if (admissionPass) {
       config.headers.set('X-Admission-Pass', admissionPass)
     }

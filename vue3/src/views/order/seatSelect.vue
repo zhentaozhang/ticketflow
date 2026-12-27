@@ -101,12 +101,13 @@ const maxSeats = computed(() =>
   toPositiveInt(detailList.value.perOrderLimitPurchaseCount, DEFAULT_MAX_SEATS),
 )
 
+/**
+ * 位图视图的票档：优先已选座位所属票档，未选座时取节目第一个票档。
+ */
 const bitmapCategoryId = computed(() =>
   selectedSeats.value.length
     ? selectedSeats.value[0].ticketCategoryId
-    : sortedPriceList.value.length
-      ? sortedPriceList.value[0].id
-      : '',
+    : detailList.value.ticketCategoryVoList?.[0]?.id ?? '',
 )
 
 const {

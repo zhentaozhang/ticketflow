@@ -13,7 +13,7 @@
 
       <!-- 表单主体卡片 -->
       <div class="order-card-shell">
-        <!-- 服务说明徽标：与详情页共用同一组件，文案与判定不再两处漂移 -->
+        <!-- 服务说明徽标：与详情页共用同一组件，文案与判定只有一处 -->
         <div class="service-strip">
           <ServiceBadges :detail-list="detailList" variant="card" :show-explain="false" />
         </div>
@@ -122,6 +122,7 @@ import type { ProgramDetailVo, TicketUserVo } from '@/types/api'
 import type { Seat } from '@/types/seat'
 import { isSuccessResponse } from '@/utils/response'
 import { codeEquals } from '@/utils/code'
+import { clearAdmissionPass } from '@/utils/admissionPass'
 
 const { userId } = useAuth()
 const router = useRouter()
@@ -282,6 +283,8 @@ const startPolling = (orderNumber: string, startTime: number) => {
       loadingClose()
       // 只有确认建单成功后才轮换幂等键，避免轮询超时前重发造成重复下单
       submitRequestId = createRequestId()
+      // 通行证已由服务端消费，清理本地残留，避免下次下单携带已失效通行证
+      clearAdmissionPass()
       pendingOrderNumber.value = ''
       dialogVisible.value = false
       toast.success('异步出票成功，正在跳转支付...')
@@ -305,7 +308,7 @@ const stopPolling = () => {
 function buildOrderParams(): Record<string, unknown> {
   const orderCreateParams: Record<string, unknown> = {
     programId: detailList.value.id,
-    // 下单用户身份由网关按登录态注入，前端不再传 userId，避免越权替他人下单
+    // 下单用户身份由网关按登录态注入，前端不传 userId，避免越权替他人下单
     ticketUserIdList: ticketUserIdArr.value,
     // 幂等键：一次「下单意图」一个，重试复用同一个。
     // 服务端据此返回同一个订单号——否则双击/超时重发就是两张真实订单（两张票、两次扣款）。
@@ -327,9 +330,8 @@ function buildOrderParams(): Record<string, unknown> {
   return orderCreateParams
 }
 
-// 不再提供"同步快捷出票"降级入口：V1 是整节目粗锁 + 同步建单，
-// 高负载时把请求导向该链路会形成过载正反馈（benchmark 中 V1 在 120 QPS 成功率仅 12.1%）。
-// 重试统一走 V2 异步链路，由服务端幂等机制保证不重复建单。
+// 只走 V2 异步链路重试：V1 是整节目粗锁 + 同步建单，高负载时会形成过载正反馈
+// （benchmark 中 V1 在 120 QPS 成功率仅 12.1%）；V2 由服务端幂等机制保证不重复建单。
 function retryAsyncOrder() {
   dialogVisible.value = false
   submitOrder()
