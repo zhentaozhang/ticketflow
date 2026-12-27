@@ -70,6 +70,14 @@ public class OrderQueryService {
     @Autowired(required = false)
     private MeterRegistry meterRegistry;
 
+    /**
+     * 当前用户的订单分页列表：按创建时间倒序，默认每页 20、上限 50，并补齐每单购票人数量。
+     * <p>
+     * 用户身份以网关注入为准；页码按分桶记指标（深分页观测），查询条件命中 userId 分片键。
+     *
+     * @param orderListDto 分页与用户参数
+     * @return 订单列表（无数据返回空列表）
+     */
     public List<OrderListVo> selectList(OrderListDto orderListDto) {
         Long queryUserId = resolveCurrentUserId(orderListDto.getUserId());
         int page = Objects.isNull(orderListDto.getPage()) || orderListDto.getPage() < 1
@@ -148,6 +156,7 @@ public class OrderQueryService {
      *   <li>用户服务返回的购票人里找不到对应记录时直接跳过，聚合结果允许缺人，不因此报错。</li>
      * </ul>
      * 读路径中包含一次 Feign 调用，方法本身不开事务，避免远程耗时占住数据库连接。
+     * @throws TicketFlowFrameException 订单不存在或非本人（{@code ORDER_NOT_EXIST}）、购票人明细缺失（{@code TICKET_USER_ORDER_NOT_EXIST}）、用户服务返回异常或用户不存在
      */
     public OrderGetVo get(OrderGetDto orderGetDto) {
         Order order = orderMapper.selectOne(Wrappers.lambdaQuery(Order.class)
@@ -220,6 +229,12 @@ public class OrderQueryService {
         return orderGetVo;
     }
 
+    /**
+     * 当前用户在指定节目下的订单数量（用于限购判断）；userId 缺省时回退到请求体，均无则抛参数错误。
+     *
+     * @param dto 用户与节目参数
+     * @return 订单数量
+     */
     public AccountOrderCountVo accountOrderCount(AccountOrderCountDto dto) {
         AccountOrderCountVo vo = new AccountOrderCountVo();
         vo.setCount(orderMapper.accountOrderCount(resolveCurrentUserId(dto.getUserId()), dto.getProgramId()));
@@ -230,6 +245,7 @@ public class OrderQueryService {
      * 越权校验：仅在当前线程有 userId（网关/Feign 已注入）时比对；内部无身份调用放行。
      * <p>
      * 不一致时抛 {@code ORDER_NOT_EXIST} 而不是“无权限”：避免调用方用错误码反推订单是否存在。
+     * @throws TicketFlowFrameException 当前登录用户与订单归属不一致（{@code ORDER_NOT_EXIST}）
      */
     public void assertOrderOwnership(Order order) {
         String currentUserId = BaseParameterHolder.getParameter(Constant.USER_ID);

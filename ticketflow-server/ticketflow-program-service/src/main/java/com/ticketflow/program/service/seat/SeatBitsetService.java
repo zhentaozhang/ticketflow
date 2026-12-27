@@ -41,6 +41,15 @@ public class SeatBitsetService {
         initializeBitmaps(programId, ticketCategoryId, topology, availKey, soldKey, topoKey);
     }
 
+    /**
+     * 读取座位位图快照：可售/已售位图（Base64）、座位总数、拓扑描述符与座位图版本号。
+     * <p>
+     * 可售位图缺失时按拓扑重建并回写 Redis；已售位图缺失时用拓扑初始状态补齐。
+     *
+     * @param programId        节目 id
+     * @param ticketCategoryId 票档 id
+     * @return 位图快照
+     */
     public SeatBitmapVo getBitmap(Long programId, Long ticketCategoryId) {
         SeatLayoutTopology topology = localCacheSeatTopology.getOrLoad(programId, ticketCategoryId);
         RedisKeyBuild availKey = RedisKeyBuild.createRedisKey(

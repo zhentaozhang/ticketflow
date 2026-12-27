@@ -19,6 +19,7 @@ if bucketCount < 1 then
     return -1
 end
 
+-- 第一阶段：逐桶按时间差补令牌并判定，只计算不写回；任一桶不足立即返回 0，不消耗任何桶的令牌
 local buckets = {}
 local maxTtl = 1
 for i = 1, bucketCount do
@@ -55,6 +56,7 @@ for i = 1, bucketCount do
     end
 end
 
+-- 第二阶段：所有桶都满足才统一写回剩余令牌与时间戳，并刷新整个 Hash 的 TTL（容量/速率*2，至少 1 秒）
 for i = 1, bucketCount do
     local bucket = buckets[i]
     redis.call('HSET', KEYS[1], bucket.tokensField, bucket.tokens, bucket.tsField, nowMs)

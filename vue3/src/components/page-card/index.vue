@@ -29,7 +29,7 @@ interface Props {
   title: string
   /** 标题下的说明文案，也可用 #description 插槽 */
   description?: string
-  /** 内容自己带内边距时设为 true（body 不再加 padding） */
+  /** 内容自己带内边距时设为 true（body 不额外加 padding） */
   flush?: boolean
 }
 

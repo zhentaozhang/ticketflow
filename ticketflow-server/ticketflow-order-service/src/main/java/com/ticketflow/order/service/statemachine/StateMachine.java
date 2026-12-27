@@ -27,6 +27,13 @@ public class StateMachine {
             OrderStatus.REFUND.getCode(), Set.of()
     );
 
+    /**
+     * 判断订单状态迁移是否合法（只读判断，不抛异常）。
+     *
+     * @param from 当前状态码，null 视为不合法
+     * @param to   目标状态码，null 视为不合法
+     * @return true 表示允许迁移
+     */
     public boolean canTransit(Integer from, Integer to) {
         if (from == null || to == null) {
             return false;
@@ -34,6 +41,13 @@ public class StateMachine {
         return ALLOWED_TRANSITIONS.getOrDefault(from, Set.of()).contains(to);
     }
 
+    /**
+     * 断言状态迁移合法，非法时抛 {@code OPERATE_ORDER_STATUS_NOT_PERMIT}。
+     *
+     * @param from 当前状态码
+     * @param to   目标状态码
+     * @throws TicketFlowFrameException 迁移不被允许
+     */
     public void assertTransit(Integer from, Integer to) {
         if (!canTransit(from, to)) {
             throw new TicketFlowFrameException(BaseCode.OPERATE_ORDER_STATUS_NOT_PERMIT.getCode(),
@@ -54,6 +68,7 @@ public class StateMachine {
 
     /**
      * 一次性判定订单当前状态是否可用于某条业务分支。
+     * @throws TicketFlowFrameException 当前状态与期望不符（{@code OPERATE_ORDER_STATUS_NOT_PERMIT}）
      */
     public void assertCurrent(Integer current, OrderStatus expected) {
         if (!Objects.equals(current, expected.getCode())) {

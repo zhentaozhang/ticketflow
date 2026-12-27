@@ -63,6 +63,9 @@ public class AreaService {
             .expireAfterWrite(CACHE_EXPIRE_HOURS, TimeUnit.HOURS)
             .build();
 
+    /**
+     * 城市选择列表：直辖市 + 归属地/省会城市，Caffeine 缓存 1 小时，返回副本。
+     */
     public List<AreaVo> selectCityData() {
         List<AreaVo> cached = areaListCache.get("CITY", key -> {
             final LambdaQueryWrapper<Area> lambdaQueryWrapper = Wrappers.lambdaQuery(Area.class)
@@ -76,6 +79,12 @@ public class AreaService {
         return copyList(cached);
     }
 
+    /**
+     * 按 id 批量查询地区：按入参顺序返回，缺失的 id 跳过，缓存 1 小时。
+     *
+     * @param areaSelectDto 地区 id 列表
+     * @return 命中的地区列表（可能为空）
+     */
     public List<AreaVo> selectByIdList(AreaSelectDto areaSelectDto) {
         List<Long> ids = areaSelectDto.getIdList();
         if (ids == null || ids.isEmpty()) {
@@ -101,6 +110,12 @@ public class AreaService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * 按 id 查询单个地区（走本地缓存）。
+     *
+     * @param areaGetDto 地区 id
+     * @return 地区信息，不存在返回 null
+     */
     public AreaVo getById(AreaGetDto areaGetDto) {
         // 热点路径：info 级日志 + 每请求一次 JSON 序列化是纯开销，排障时也不需要它
         if (log.isDebugEnabled()) {
@@ -109,6 +124,9 @@ public class AreaService {
         return getAreaVoById(areaGetDto.getId());
     }
 
+    /**
+     * 当前城市（配置 {@code ticketflow.area.current-id}，默认 2）。
+     */
     public AreaVo current() {
         return getAreaVoById(currentAreaId);
     }

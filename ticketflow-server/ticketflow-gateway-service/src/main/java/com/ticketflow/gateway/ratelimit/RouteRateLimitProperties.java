@@ -28,6 +28,9 @@ public class RouteRateLimitProperties {
      */
     private List<RouteLimit> limits = new ArrayList<>();
 
+    /**
+     * 单条路由限流规则。
+     */
     @Data
     public static class RouteLimit {
 

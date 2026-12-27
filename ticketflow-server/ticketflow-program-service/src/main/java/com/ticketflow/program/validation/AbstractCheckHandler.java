@@ -6,7 +6,7 @@ import com.ticketflow.composite.AbstractComposite;
 
 /**
  * 节目订单创建参数验证基类（Composite 校验链中的节点）。
- * 继承 AbstractComposite<ProgramOrderCreateDto>，固定 type = PROGRAM_ORDER_CREATE_CHECK。
+ * 继承 {@code AbstractComposite<ProgramOrderCreateDto>}，固定 type = PROGRAM_ORDER_CREATE_CHECK。
  * 子类实现 execute() 完成单项校验（参数/用户/频率等），
  * 由 CompositeContainer 按 tier/order 排序后顺序执行。
  *

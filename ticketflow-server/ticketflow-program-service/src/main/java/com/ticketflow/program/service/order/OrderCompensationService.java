@@ -59,6 +59,17 @@ public class OrderCompensationService {
     private final ShowTimeService showTimeService;
     private final MeterRegistry meterRegistry;
 
+    /**
+     * Lua 扣减成功后构建订单参数失败时的补偿：回滚 Redis 座位/余票（按取消语义）并回退单账号限购计数。
+     * <p>
+     * 回滚本身失败时写入 DISCARD_ORDER 留痕并标记节目待对账，由对账任务重试；补偿异常不向上抛出，
+     * 避免掩盖原始失败原因。
+     *
+     * @param programOrderCreateDto 下单参数
+     * @param purchaseSeatList      已锁定的座位列表
+     * @param orderNumber           订单号
+     * @param cause                 原始异常
+     */
     public void rollbackAfterPostDeductFailure(ProgramOrderCreateDto programOrderCreateDto,
                                                 List<SeatVo> purchaseSeatList,
                                                 Long orderNumber,
@@ -121,6 +132,15 @@ public class OrderCompensationService {
         }
     }
 
+    /**
+     * 回退单账号限购计数：Lua 安全递减（下限 0，保留原 TTL 或补 30 分钟）。
+     * <p>
+     * 参数非法直接返回；异常只记日志，不阻断补偿主流程。
+     *
+     * @param userId    用户 id
+     * @param programId 节目 id
+     * @param count     回退数量，必须大于 0
+     */
     public void rollbackAccountLimit(Long userId, Long programId, int count) {
         if (userId == null || programId == null || count <= 0) {
             return;
@@ -171,6 +191,12 @@ public class OrderCompensationService {
         }
     }
 
+    /**
+     * 把丢弃订单写入该节目的 {@code DISCARD_ORDER} 列表（保留 7 天），并标记节目待对账。
+     *
+     * @param orderCreateMq 丢弃的建单消息
+     * @param rollbackEx    触发丢弃的回滚异常
+     */
     public void writeDiscardOrder(OrderCreateMq orderCreateMq, Exception rollbackEx) {
         RedisKeyBuild discardKey = RedisKeyBuild.createRedisKey(
                 RedisKeyManage.DISCARD_ORDER, orderCreateMq.getProgramId());
@@ -182,6 +208,11 @@ public class OrderCompensationService {
         markProgramReconciliationDirty(orderCreateMq.getProgramId());
     }
 
+    /**
+     * 在 {@code PROGRAM_RECONCILIATION_DIRTY} 中登记节目待对账标记（保留 7 天），供对账任务扫描。
+     *
+     * @param programId 节目 id，null 时忽略
+     */
     public void markProgramReconciliationDirty(Long programId) {
         if (programId == null) {
             return;
@@ -196,6 +227,19 @@ public class OrderCompensationService {
         }
     }
 
+    /**
+     * 回滚 Redis 座位归属与余票（按取消语义）。
+     * <p>
+     * 仅允许 {@code orderStatus=CANCEL}；按票档分组后经 dense 索引把 {@code owner_cat} 归属本单的座位
+     * 迁回可售位图并恢复余票（Lua 原子执行）。无有效密集下标或未迁移任何座位时记 skipped 指标；
+     * 脚本缺失/异常抛 {@code CACHE_NOT_READY}，保留待对账。
+     *
+     * @param programId  节目 id
+     * @param orderNumber 订单号
+     * @param seatVoList 待回滚座位
+     * @param orderStatus 目标语义，只接受 CANCEL
+     * @throws TicketFlowFrameException 状态非取消语义或回滚脚本不可用
+     */
     public void rollbackProgramCache(Long programId, Long orderNumber, List<SeatVo> seatVoList,
                                      OrderStatus orderStatus) {
         // 只允许按取消语义回滚，防止误用支付状态释放座位

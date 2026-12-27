@@ -27,6 +27,10 @@ public class ChannelDataController {
 
     private final UserChannelDataService channelDataService;
 
+    /**
+     * 内部接口（服务间调用）：按渠道 code 查询含 RSA/AES 私钥与 tokenSecret 的完整配置；
+     * 网关已封禁外部访问，下游由 InternalTokenFilter 校验内部令牌。
+     */
     @Operation(summary = "通过code查询渠道私密配置（仅内部调用）")
     @PostMapping(value = "/getSecretByCode")
     public ApiResponse<GetChannelDataVo> getSecretByCode(@Valid @RequestBody GetChannelDataByCodeDto getChannelDataByCodeDto) {

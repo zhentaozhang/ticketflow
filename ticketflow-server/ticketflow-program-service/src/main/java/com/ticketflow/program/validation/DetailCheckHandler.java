@@ -31,6 +31,7 @@ public class DetailCheckHandler extends AbstractCheckHandler {
      * 校验节目详情：非选座节目不允许传 seatDtoList，购买数量不超过单笔限购。
      *
      * @param programOrderCreateDto 订单创建参数
+     * @throws TicketFlowFrameException 节目不存在（{@code PROGRAM_NOT_EXIST}）、不允许选座（{@code PROGRAM_NOT_ALLOW_CHOOSE_SEAT}）、超单笔/单账号限购（{@code PER_ORDER_PURCHASE_COUNT_OVER_LIMIT} / {@code PER_ACCOUNT_PURCHASE_COUNT_OVER_LIMIT}）
      */
     @Override
     protected void execute(final ProgramOrderCreateDto programOrderCreateDto) {

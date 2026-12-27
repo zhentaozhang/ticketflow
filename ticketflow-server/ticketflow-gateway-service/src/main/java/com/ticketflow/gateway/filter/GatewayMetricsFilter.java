@@ -55,6 +55,9 @@ public class GatewayMetricsFilter implements WebFilter {
         meterRegistry.gauge(INFLIGHT_GAUGE, inflightRequests);
     }
 
+    /**
+     * 记录在途请求数与请求耗时（method/status 有限标签），供 HPA 与 SLO 使用。
+     */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         inflightRequests.incrementAndGet();

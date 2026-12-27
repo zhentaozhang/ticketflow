@@ -23,6 +23,13 @@ public class DelayProduceQueue extends DelayBaseQueue{
         this.delayedQueue = redissonClient.getDelayedQueue(blockingQueue);
     }
     
+    /**
+     * 将消息（包裹链路上下文信封）写入延迟队列，到期后由 Redisson 转入关联的阻塞队列。
+     *
+     * @param content   消息内容
+     * @param delayTime 延迟时间
+     * @param timeUnit  时间单位
+     */
     public void offer(String content, long delayTime, TimeUnit timeUnit) {
         String wrappedContent = TraceContextUtil.wrap(content);
         delayedQueue.offer(wrappedContent, delayTime, timeUnit);

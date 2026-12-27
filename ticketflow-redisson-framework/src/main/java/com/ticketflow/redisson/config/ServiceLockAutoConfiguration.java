@@ -38,6 +38,11 @@ public class ServiceLockAutoConfiguration {
     /**
      * 锁切面。MeterRegistry 用 ObjectProvider 注入：锁框架被所有服务共用，
      * 而个别服务/测试上下文可能没有 actuator，缺了它不能让整个容器起不来。
+     *
+     * @param lockInfoHandleFactory   锁信息处理器工厂
+     * @param serviceLockFactory      锁工厂
+     * @param meterRegistryProvider   指标注册表提供者（可选）
+     * @return 锁切面
      */
     @Bean
     public ServiceLockAspect serviceLockAspect(LockInfoHandleFactory lockInfoHandleFactory,

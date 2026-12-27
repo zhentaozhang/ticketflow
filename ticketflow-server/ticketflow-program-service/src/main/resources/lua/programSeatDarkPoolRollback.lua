@@ -9,6 +9,7 @@ local owner_key = KEYS[2]
 local released = cjson.decode(ARGV[1])
 local order_number = ARGV[2]
 local count = 0
+-- 只回滚 owner 仍等于该预生成订单号的座位，避免误释放已被新订单占用的座位
 for _, idx in ipairs(released) do
     local owner = redis.call('HGET', owner_key, tostring(idx))
     if owner and owner == order_number then

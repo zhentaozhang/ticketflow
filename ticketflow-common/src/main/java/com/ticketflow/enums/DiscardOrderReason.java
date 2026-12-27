@@ -6,12 +6,18 @@ package com.ticketflow.enums;
  */
 public enum DiscardOrderReason {
     /**
-     * 废弃订单类型
+     * Kafka 建单消息消费延迟超过阈值，用户已放弃等待，消息被丢弃并回滚扣减。
      */
     CONSUMER_DELAY(1,"mq消费消息延时"),
 
+    /**
+     * 建单前远程修改节目余票/座位失败。
+     */
     MODIFY_PROGRAM_REMAIN_NUMBER_SEAT_FAIL(2,"修改节目服务的余票和座位失败"),
 
+    /**
+     * 本地建单落库失败。
+     */
     CREATE_ORDER_FAIL(3,"创建订单失败"),
 
     /**

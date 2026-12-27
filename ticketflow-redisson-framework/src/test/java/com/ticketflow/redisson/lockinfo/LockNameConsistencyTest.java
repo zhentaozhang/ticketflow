@@ -15,6 +15,9 @@ import static com.ticketflow.constant.Constant.PREFIX_DISTINCTION_NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 
+/**
+ * 锁名一致性契约测试：注解解析与锁信息处理器生成的锁名前缀必须一致。
+ */
 @ExtendWith(MockitoExtension.class)
 class LockNameConsistencyTest {
 

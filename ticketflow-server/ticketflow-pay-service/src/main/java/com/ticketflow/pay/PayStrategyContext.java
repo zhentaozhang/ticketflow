@@ -21,6 +21,13 @@ public class PayStrategyContext {
         }
     }
 
+    /**
+     * 按支付渠道获取对应策略处理器。
+     *
+     * @param channel 支付渠道编码
+     * @return 支付策略处理器
+     * @throws TicketFlowFrameException 渠道未注册策略（{@code PAY_STRATEGY_NOT_EXIST}）
+     */
     public PayStrategyHandler get(String channel) {
         return Optional.ofNullable(payStrategyHandlerMap.get(channel)).orElseThrow(
                 () -> new TicketFlowFrameException(BaseCode.PAY_STRATEGY_NOT_EXIST));

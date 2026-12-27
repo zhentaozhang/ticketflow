@@ -23,6 +23,9 @@ public final class BaseThreadPool {
     private record ContextSnapshot(Map<String, String> mdcContext, Map<String, String> holdContext) {
     }
 
+    /**
+     * 获取当前线程 MDC 上下文的副本（无上下文返回 null）。
+     */
     public static Map<String, String> getContextForTask() {
         return MDC.getCopyOfContextMap();
     }
@@ -40,6 +43,14 @@ public final class BaseThreadPool {
         return current == null ? null : new HashMap<>(current);
     }
 
+    /**
+     * 包装 Runnable：执行时注入父线程上下文，执行后恢复工作线程原有上下文。
+     *
+     * @param runnable          原任务，null 返回 null
+     * @param parentMdcContext  父线程 MDC 快照（可为 null）
+     * @param parentHoldContext 父线程 BaseParameterHolder 快照（可为 null）
+     * @return 带上下文透传的任务
+     */
     public static Runnable wrapTask(final Runnable runnable, final Map<String, String> parentMdcContext, final Map<String, String> parentHoldContext) {
         if (runnable == null) {
             return null;
@@ -50,6 +61,15 @@ public final class BaseThreadPool {
         }, parentMdcContext, parentHoldContext);
     }
 
+    /**
+     * 包装 Callable：执行时注入父线程上下文，执行后恢复工作线程原有上下文。
+     *
+     * @param task              原任务，null 返回 null
+     * @param parentMdcContext  父线程 MDC 快照（可为 null）
+     * @param parentHoldContext 父线程 BaseParameterHolder 快照（可为 null）
+     * @param <T>               返回值类型
+     * @return 带上下文透传的任务
+     */
     public static <T> Callable<T> wrapTask(Callable<T> task, final Map<String, String> parentMdcContext, final Map<String, String> parentHoldContext) {
         if (task == null) {
             return null;

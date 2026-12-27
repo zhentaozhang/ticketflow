@@ -13,6 +13,7 @@ local program_id = ARGV[2]
 local order_number = ARGV[3]
 local groups = cjson.decode(ARGV[4])
 
+-- 无订单号直接返回 0：避免误释放无主座位
 if not order_number or order_number == '' or order_number == 'null' then
     return 0
 end
@@ -26,6 +27,8 @@ local function apply_expire_if_absent(key)
     end
 end
 
+-- 只释放 owner_cat 归属本单的座位：avail=1、sold=0、清 owner；
+-- 按票档累计实际释放数回补余票并递增版本号，避免把已被新订单锁定的座位误释放。
 for _, group in ipairs(groups) do
     local released = 0
     for _, idx in ipairs(group.indices or {}) do

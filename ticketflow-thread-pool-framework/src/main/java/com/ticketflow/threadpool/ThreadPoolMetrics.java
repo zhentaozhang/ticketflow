@@ -18,6 +18,13 @@ public final class ThreadPoolMetrics {
     private ThreadPoolMetrics() {
     }
 
+    /**
+     * 为线程池注册 core/max/pool 大小、活跃线程数、队列长度与已完成任务数指标。
+     *
+     * @param pool     线程池，null 时跳过
+     * @param name     池名（指标 tag pool）
+     * @param registry 指标注册表，null 时跳过
+     */
     public static void register(ThreadPoolExecutor pool, String name, MeterRegistry registry) {
         if (registry == null || pool == null) {
             return;

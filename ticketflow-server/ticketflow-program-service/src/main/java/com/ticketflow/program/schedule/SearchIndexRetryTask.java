@@ -64,6 +64,9 @@ public class SearchIndexRetryTask {
                 this::retryPendingIndexes);
     }
 
+    /**
+     * 扫描待补偿的节目 id 并重新写入索引：成功的从重试集合移除，失败或非法条目保留到下一轮。
+     */
     public void retryPendingIndexes() {
         RedisKeyBuild retryKey = RedisKeyBuild.createRedisKey(RedisKeyManage.ES_INDEX_RETRY);
         List<String> pendingIds = new ArrayList<>(BATCH_SIZE);

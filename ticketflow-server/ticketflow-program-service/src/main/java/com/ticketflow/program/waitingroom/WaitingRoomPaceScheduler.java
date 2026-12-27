@@ -53,6 +53,11 @@ public class WaitingRoomPaceScheduler {
     @Value("${ticketflow.waiting-room.initial-grant-per-sec:200}")
     private long initialGrantPerSec = 200L;
 
+    /**
+     * 每秒一次的调速轮次：抢到分布式锁的实例才推进水位，按在途积压执行 AIMD 调整。
+     * <p>
+     * 抢锁失败直接返回，避免多实例重复累加同一 cursor 把放行速度放大数倍。
+     */
     @Scheduled(fixedDelay = 1000L)
     public void pace() {
         RLock lock = serviceLockTool.getLock(LockType.Reentrant,

@@ -96,6 +96,9 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
                 replenishRate, burstCapacity, bucketKey, routeBuckets.size());
     }
 
+    /**
+     * 分布式限流判定：跳过 {@code /actuator}；超限抛业务码 513，Redis 异常时 fail-open 放行。
+     */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
@@ -257,6 +260,9 @@ public final class DistributedRateLimitFilter implements GlobalFilter, Ordered {
     }
 
     @Override
+    /**
+     * 过滤器顺序：-3，先于身份校验，避免被限流的请求仍执行渠道查询与 token 校验。
+     */
     public int getOrder() {
         // RequestValidationFilter 是 -2；本过滤器需要先于它判定，避免被限流的请求
         // 仍然执行 RSA 验签 / 渠道查询 / Token 校验等昂贵逻辑。

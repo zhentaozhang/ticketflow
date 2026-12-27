@@ -99,6 +99,9 @@ public class PaymentReconciliationTask {
     private final ScheduledRoundRunner runner = ScheduledRoundRunner.create(
             "payment-reconcile-task", Metrics.PAYMENT_RECONCILE_TOTAL, this::metricRegistry);
 
+    /**
+     * 停机时关闭支付对账专用线程并等待在途轮次结束。
+     */
     @PreDestroy
     public void shutdown() {
         runner.shutdown();

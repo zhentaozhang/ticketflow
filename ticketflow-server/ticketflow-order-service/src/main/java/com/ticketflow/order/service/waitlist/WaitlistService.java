@@ -97,6 +97,19 @@ public class WaitlistService {
     @Value("${ticketflow.waitlist.max-expire-minutes:1440}")
     private long maxExpireMinutes = 1440L;
 
+    /**
+     * 创建候补订单：校验节目/票档、数量上限（默认 10）、金额与票档价一致（{@code PRICE_ERROR}）
+     * 以及观演人数与票数一致且归属当前用户。
+     * <p>
+     * 预生成正式订单号随候补入队，暗池撮合时直接复用；候补落库状态 1（待兑现），
+     * 默认 30 分钟过期（上限由 {@code ticketflow.waitlist.max-expire-minutes} 控制），
+     * 并以微秒时间戳为 score 写入节目/票档维度的 Redis ZSet。
+     *
+     * @param userId 当前用户 id
+     * @param dto    候补参数
+     * @return 候补号 waitlistNo
+     * @throws TicketFlowFrameException 参数缺失或票数超限（{@code ARGUMENT_EMPTY}）、总价与票档价不符（{@code PRICE_ERROR}）或观演人校验失败
+     */
     public Long create(Long userId, WaitlistCreateDto dto) {
         if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null) {
             throw new TicketFlowFrameException(BaseCode.ARGUMENT_EMPTY);
@@ -157,6 +170,16 @@ public class WaitlistService {
         return waitlistNo;
     }
 
+    /**
+     * 取消候补：校验归属（不存在或非本人抛 {@code ORDER_NOT_EXIST}），仅待兑现（状态 1）可取消。
+     * <p>
+     * CAS 置状态为 4 成功后从 ZSet 出队；候补已兑现/已过期或并发被改写时返回 false。
+     *
+     * @param userId 当前用户 id
+     * @param dto    取消参数（waitlistNo）
+     * @return true 表示本次完成了取消；false 表示状态已非待兑现
+     * @throws TicketFlowFrameException 参数缺失（{@code ARGUMENT_EMPTY}）或候补不存在/非本人（{@code ORDER_NOT_EXIST}）
+     */
     public boolean cancel(Long userId, WaitlistCancelDto dto) {
         if (dto == null || dto.getWaitlistNo() == null) {
             throw new TicketFlowFrameException(BaseCode.ARGUMENT_EMPTY);
@@ -186,12 +209,25 @@ public class WaitlistService {
         return true;
     }
 
+    /**
+     * 当前用户的候补列表，按创建时间倒序。
+     *
+     * @param userId 当前用户 id
+     * @return 候补订单列表
+     */
     public List<WaitlistOrder> list(Long userId) {
         return waitlistOrderMapper.selectList(Wrappers.lambdaQuery(WaitlistOrder.class)
                 .eq(WaitlistOrder::getUserId, userId)
                 .orderByDesc(WaitlistOrder::getCreateTime));
     }
 
+    /**
+     * 过期收敛：每轮最多扫描 100 条到期候补，CAS 置状态 3（已过期）成功后从 ZSet 出队。
+     * <p>
+     * 只有 CAS 成功才出队，避免把并发兑现的记录误移出队列。
+     *
+     * @return 本轮实际置为过期的条数
+     */
     public int expireDueOrders() {
         List<WaitlistOrder> expired = waitlistOrderMapper.selectExpired(new Date(), 100);
         int count = 0;
@@ -210,6 +246,13 @@ public class WaitlistService {
         return count;
     }
 
+    /**
+     * 候补队列 ZSet 的 Redis key（{@code WAITLIST_ZSET} + programId + ticketCategoryId）。
+     *
+     * @param programId        节目 id
+     * @param ticketCategoryId 票档 id
+     * @return 队列 key
+     */
     public RedisKeyBuild zsetKey(Long programId, Long ticketCategoryId) {
         return RedisKeyBuild.createRedisKey(RedisKeyManage.WAITLIST_ZSET, programId, ticketCategoryId);
     }

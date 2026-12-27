@@ -144,6 +144,7 @@ public class SeatService {
 
     /**
      * 获取座位关联信息（演出时间 + 票档 + 票价区间座位 Map）。
+     * @throws TicketFlowFrameException 节目不允许选座（{@code PROGRAM_NOT_ALLOW_CHOOSE_SEAT}）
      */
     public SeatRelateInfoVo relateInfo(ProgramVo programVo, SeatListDto seatListDto) {
         SeatRelateInfoVo seatRelateInfoVo = new SeatRelateInfoVo();

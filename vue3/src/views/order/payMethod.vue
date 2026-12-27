@@ -89,7 +89,7 @@ import TfTicketStub from '@/components/ui/TfTicketStub.vue'
 import { isSuccessResponse } from '@/utils/response'
 import { getOrderStatus, isPayableStatus } from '@/utils/orderStatus'
 
-/** 支付后状态确认：3 秒一次，最多查 10 分钟（超过就认为用户已离开，不再打扰） */
+/** 支付后状态确认：3 秒一次，最多查 10 分钟（超过视为用户已离开，停止轮询） */
 const PAY_CHECK_INTERVAL_MS = 3000
 const PAY_CHECK_MAX_MS = 10 * 60 * 1000
 /** 支付成功对应的订单状态，与后端 OrderStatus.PAY 一致 */

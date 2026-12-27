@@ -20,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * 网关 Token 服务测试：解析出 userId、subject 无 userId 返回 null、非法 token 拒绝。
+ */
 @ExtendWith(MockitoExtension.class)
 class TokenServiceTest {
 

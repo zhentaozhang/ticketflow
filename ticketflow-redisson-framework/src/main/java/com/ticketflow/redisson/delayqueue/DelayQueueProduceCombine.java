@@ -32,6 +32,13 @@ public class DelayQueueProduceCombine {
         }
     }
     
+    /**
+     * 轮询选择一个分区并写入延迟消息。
+     *
+     * @param content   消息内容
+     * @param delayTime 延迟时间
+     * @param timeUnit  时间单位
+     */
     public void offer(String content,long delayTime, TimeUnit timeUnit){
         int index = isolationRegionSelector.getIndex();
         // 拿取分片

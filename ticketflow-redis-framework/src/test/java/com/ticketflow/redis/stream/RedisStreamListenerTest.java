@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+/**
+ * Redis Stream 监听器测试：带链路信封与旧格式裸载荷的消息均能正确消费与清理。
+ */
 class RedisStreamListenerTest {
 
     @BeforeEach

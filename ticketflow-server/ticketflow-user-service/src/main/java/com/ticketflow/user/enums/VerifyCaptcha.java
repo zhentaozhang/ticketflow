@@ -8,8 +8,10 @@ package com.ticketflow.user.enums;
  */
 public enum VerifyCaptcha {
 
+    /** 不需要验证码校验。 */
     NO("no"),
 
+    /** 需要验证码校验。 */
     YES("yes");
 
     private final String value;

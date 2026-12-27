@@ -16,6 +16,7 @@ public final class ShardingGeneUtils {
      *
      * @param count 分片数量
      * @param name  配置项名称（用于错误信息）
+     * @throws IllegalArgumentException 分片数不是 2 的幂
      */
     public static void checkPowerOfTwo(int count, String name) {
         if (count <= 0 || (count & (count - 1)) != 0) {

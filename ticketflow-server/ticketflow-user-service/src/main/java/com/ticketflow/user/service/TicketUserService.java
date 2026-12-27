@@ -50,6 +50,14 @@ public class TicketUserService {
         return RequestIdentity.resolveUserId(fallbackUserId, BaseCode.TICKET_USER_NO_AUTH);
     }
 
+    /**
+     * 查询当前用户的常用观演人列表（Redis 缓存 7 天，miss 时回源 DB 并回填）。
+     * <p>
+     * 用户身份以网关注入为准，不信任请求体里的 userId。
+     *
+     * @param ticketUserListDto 用户参数（可空）
+     * @return 观演人列表
+     */
     public List<TicketUserVo> list(TicketUserListDto ticketUserListDto) {
         // 购票人列表含姓名、证件号等个人信息，必须以网关注入的身份为准：
         // 直接信任请求体里的 userId 等于「改一个数字就能看别人的常用联系人」。
@@ -68,6 +76,13 @@ public class TicketUserService {
         );
     }
     
+    /**
+     * 新增常用观演人：归属当前用户，同一证件类型 + 证件号已存在时抛 {@code TICKET_USER_EXIST}，
+     * 成功后删除该用户的观演人列表缓存。
+     *
+     * @param ticketUserDto 观演人信息
+     * @throws TicketFlowFrameException 用户不存在或观演人已存在
+     */
     @Transactional(rollbackFor = Exception.class)
     public void add(TicketUserDto ticketUserDto) {
         // 归属同样以网关注入的身份为准，避免把购票人挂到别人账号下（写入越权）
@@ -91,6 +106,13 @@ public class TicketUserService {
         ticketUserMapper.insert(addTicketUser);
         delTicketUserVoListCache(String.valueOf(ticketUserDto.getUserId()));
     }
+    /**
+     * 删除常用观演人：不存在抛 {@code TICKET_USER_EMPTY}；有网关身份时校验归属，
+     * 成功后删除该用户的观演人列表缓存。
+     *
+     * @param ticketUserIdDto 观演人 id
+     * @throws TicketFlowFrameException 观演人不存在或不属于当前用户
+     */
     @Transactional(rollbackFor = Exception.class)
     public void delete(TicketUserIdDto ticketUserIdDto) {
         TicketUser ticketUser = ticketUserMapper.selectById(ticketUserIdDto.getId());
@@ -110,6 +132,11 @@ public class TicketUserService {
         delTicketUserVoListCache(String.valueOf(ticketUser.getUserId()));
     }
     
+    /**
+     * 删除指定用户的观演人列表缓存（{@code TICKET_USER_LIST}）。
+     *
+     * @param userId 用户 id 字符串
+     */
     public void delTicketUserVoListCache(String userId){
         redisCache.del(RedisKeyBuild.createRedisKey(RedisKeyManage.TICKET_USER_LIST, userId));
     }

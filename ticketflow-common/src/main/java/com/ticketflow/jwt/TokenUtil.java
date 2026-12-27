@@ -37,6 +37,7 @@ public final class TokenUtil {
      * {@code ttlMillis < 0} 时不写 {@code exp}（永不过期），否则按秒写入过期时间。
      *
      * @return 三段式 token（header.payload.signature）
+     * @throws IllegalArgumentException {@code tokenSecret} 为空
      */
     public static String createToken(String id, String info, long ttlMillis, String tokenSecret) {
         if (tokenSecret == null || tokenSecret.isEmpty()) {

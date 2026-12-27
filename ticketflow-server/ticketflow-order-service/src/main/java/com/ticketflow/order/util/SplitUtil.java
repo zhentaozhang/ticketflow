@@ -8,6 +8,12 @@ import static com.ticketflow.constant.Constant.GLIDE_LINE;
  */
 public class SplitUtil {
     
+    /**
+     * 按下划线切分字符串。
+     *
+     * @param str 待切分字符串
+     * @return 切分结果数组
+     */
     public static String[] toSplit(String str) {
         return str.split(GLIDE_LINE);
     }

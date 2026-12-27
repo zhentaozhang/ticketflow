@@ -176,6 +176,11 @@ public class SearchIndexService {
         return map;
     }
 
+    /**
+     * 当前环境的 ES 索引名（环境前缀 + 索引名常量）。
+     *
+     * @return ES 索引名
+     */
     public String indexName() {
         return SpringUtil.getPrefixDistinctionName() + "-" + ProgramDocumentParamName.INDEX_NAME;
     }

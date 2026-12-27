@@ -23,6 +23,7 @@ public class BloomFilterCheckHandler extends AbstractComposite<ProgramGetDto> {
      * 校验 programId 是否在 BloomFilter 中存在，不存在则快速失败。
      *
      * @param param 节目查询参数
+     * @throws TicketFlowFrameException 节目不存在（{@code PROGRAM_NOT_EXIST}）
      */
     @Override
     protected void execute(final ProgramGetDto param) {

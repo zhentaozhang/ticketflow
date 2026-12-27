@@ -13,6 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+/**
+ * Redisson 可重入锁测试：等待锁被中断时恢复线程中断标记。
+ */
 @ExtendWith(MockitoExtension.class)
 class RedissonReentrantLockerTest {
 

@@ -132,6 +132,10 @@ public class DelayConsumerQueue extends DelayBaseQueue{
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
     
+    /**
+     * 启动监听循环（幂等）：单线程 take 到期消息并提交到执行池，
+     * 消费失败按递增退避重投延迟队列，超过 maxRetry 转入死信队列。
+     */
     public synchronized void listenStart(){
         // runFlag 保证每个 topic 只启动一个 take 循环；重复调用直接返回，避免同一队列被两个线程抢消息。
         if (!runFlag.get()) {
@@ -251,17 +255,22 @@ public class DelayConsumerQueue extends DelayBaseQueue{
         }
     }
 
-    /** 队列主题（含分区后缀），用于运维定位死信 key。 */
+    /**
+     * 队列主题（含分区后缀），用于运维定位死信 key。
+     *
+     * @return 主题名
+     */
     public String getRelTopic() {
         return relTopic;
     }
 
     /**
      * 读取死信队列中的消息（供运维巡检与人工重放使用）。
-     *
+     * <p>
      * 死信不能只写不读：运维看不到内容也无法重放，只能登录 Redis 手工处理。
      *
-     * @param limit 最多读取条数，<=0 时返回空列表
+     * @param limit 最多读取条数，&lt;=0 时返回空列表
+     * @return 死信消息列表
      */
     public List<String> getDeadLetterMessages(int limit) {
         if (limit <= 0) {
@@ -270,6 +279,11 @@ public class DelayConsumerQueue extends DelayBaseQueue{
         return deadLetterQueue.range(0, limit - 1);
     }
     
+    /**
+     * 关闭指定执行池（异常只记日志，不抛出）。
+     *
+     * @param executorService 待关闭的执行池，可为 null
+     */
     public void destroy(ExecutorService executorService) {
         try {
             if (Objects.nonNull(executorService)) {

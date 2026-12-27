@@ -42,6 +42,7 @@ public class CaptchaVerifier {
      *
      * @param captchaId          服务端下发的凭据 id
      * @param captchaVerification 滑块二次校验票据
+     * @throws TicketFlowFrameException 验证码凭据不存在（{@code VERIFY_CAPTCHA_ID_NOT_EXIST}）、需要验证但票据为空（{@code VERIFY_CAPTCHA_EMPTY}）或滑块校验失败（映射为统一业务码）
      */
     public void verify(String captchaId, String captchaVerification) {
         String verifyCaptcha = StringUtil.isEmpty(captchaId)

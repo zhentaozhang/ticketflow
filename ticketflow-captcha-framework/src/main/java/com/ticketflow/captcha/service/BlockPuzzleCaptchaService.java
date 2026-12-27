@@ -30,6 +30,11 @@ import static com.ticketflow.captcha.constant.CaptchaConstant.TWO;
 @Component("blockPuzzle")
 public class BlockPuzzleCaptchaService extends AbstractCaptchaService {
 
+    /**
+     * 生成滑块验证码：随机选底图与滑块模板、抠图并加水印，返回底图与滑块图的 Base64。
+     * <p>
+     * 底图/模板未初始化或切图失败时返回对应错误码，不抛异常。
+     */
     @Override
     public ResponseModel get(CaptchaVO captchaVO) {
         BufferedImage originalImage = ImageUtils.getOriginal();
@@ -59,6 +64,10 @@ public class BlockPuzzleCaptchaService extends AbstractCaptchaService {
         return ResponseModel.successData(captcha);
     }
 
+    /**
+     * 校验滑块坐标：一次性消费验证码缓存，解密用户坐标后与答案比对
+     * （x 允许 {@code slipOffset} 容差、y 必须完全一致），通过后签发一次性验证凭据并缓存 3 分钟。
+     */
     @Override
     public ResponseModel check(CaptchaVO captchaVO) {
         // 不要写 String.format(checkKey(token))：checkKey 内部已按模板填过 token，
@@ -259,18 +268,30 @@ public class BlockPuzzleCaptchaService extends AbstractCaptchaService {
 
     }
 
+    /**
+     * 模板边缘判定：当前像素不透明（rgb≥0）且右侧像素透明（rightRgb&lt;0）。
+     */
     public static boolean case1(int rgb, int rightRgb) {
         return rgb >= 0 && rightRgb < 0;
     }
 
+    /**
+     * 模板边缘判定：当前像素透明且右侧像素不透明（case1 的反向）。
+     */
     public static boolean case2(int rgb, int rightRgb) {
         return rgb < 0 && rightRgb >= 0;
     }
 
+    /**
+     * 模板边缘判定：当前像素不透明且下方像素透明。
+     */
     public static boolean case3(int rgb, int downRgb) {
         return rgb >= 0 && downRgb < 0;
     }
 
+    /**
+     * 模板边缘判定：当前像素透明且下方像素不透明（case3 的反向）。
+     */
     public static boolean case4(int rgb, int downRgb) {
         return rgb < 0 && downRgb >= 0;
     }

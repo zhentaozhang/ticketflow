@@ -75,6 +75,7 @@ public class TicketCategoryService {
      * @param expireTime 缓存过期时间
      * @param timeUnit 时间单位
      * @return 票档 Vo 列表
+     * @throws TicketFlowFrameException 缓存重建等锁超时（{@code CACHE_LOAD_LOCK_TIMEOUT}）
      */
     public List<TicketCategoryVo> selectTicketCategoryListByProgramId(Long programId,Long expireTime,TimeUnit timeUnit){
         return singleFlight.execute("TICKET_CATEGORY_LIST:" + programId, () -> {
@@ -123,14 +124,15 @@ public class TicketCategoryService {
     /**
      * 查询某个票价档位的余量分布。
      *
-     * @ServiceLock(Read) 允许多个线程同时读，写时互斥。
+     * 读锁（{@code @ServiceLock(Read)}）允许多个线程同时读，写时互斥。
      * 内部双层校验（读锁外一次、手动 ReentrantLock 内二次）：
-     *   1) @ServiceLock 读锁保护 Redis 查询
+     *   1) {@code @ServiceLock} 读锁保护 Redis 查询
      *   2) 如果 Redis 未命中，手动加 ReentrantLock 防缓存击穿，
      *      二次检查 Redis 后查 DB 回填
      *
      * Redis 存储结构：Hash，field = ticketCategoryId, value = remainNumber
      * key = PROGRAM_TICKET_REMAIN_NUMBER_HASH_RESOLUTION:{programId}:{ticketCategoryId}
+     * @throws TicketFlowFrameException 缓存重建等锁超时（{@code CACHE_LOAD_LOCK_TIMEOUT}）
      */
     public Map<String, Long> getRedisRemainNumber(Long programId,Long ticketCategoryId){
         return singleFlight.execute("REMAIN_NUMBER:" + programId + ":" + ticketCategoryId, () -> {

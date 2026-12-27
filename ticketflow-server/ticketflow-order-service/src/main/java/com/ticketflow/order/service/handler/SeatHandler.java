@@ -25,6 +25,11 @@ public class SeatHandler {
 
     private final RedisCache redisCache;
 
+    /**
+     * 删除节目/票档维度的座位缓存：可售/已售位图、拓扑、密集下标、锁座归属与暗池位图。
+     * <p>
+     * 带写锁（SEAT_LOCK + programId + ticketCategoryId），供后台重置节目数据时调用。
+     */
     @ServiceLock(lockType= LockType.Write,name = SEAT_LOCK,keys = {"#programId","#ticketCategoryId"})
     public void delRedisSeatData(Long programId,Long ticketCategoryId){
         List<RedisKeyBuild> keyList = new ArrayList<>();

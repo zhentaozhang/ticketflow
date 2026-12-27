@@ -22,6 +22,7 @@
 --- 取消(2)：owner_cat == orderNumber → sold=0, avail=1, 清 owner；
 --- 退款(4)：sold_bm==1 且 owner 为空或本单 → sold=0, avail=1, 清 owner。
 --- 余票只按真正迁移的座位数回补（取消/退款）。
+--- 返回：1 = 已处理；0 = 订单号缺失（未执行任何变更）。
 
 local operate_status = tonumber(KEYS[1])
 local program_id = KEYS[2]
@@ -66,6 +67,8 @@ end
 
 local source_is_sold = operate_status == 4
 local source_sell_status = source_is_sold and 3 or 2
+-- 退款(4) 以「sold 位=1 且 owner 为空或本单」判定归属；取消(2) 以 owner 归属本单判定；
+-- 支付(3) 同样要求 owner 归属本单。实际迁移的座位数按票档累计，用于回补余票与写流水。
 local released_count_by_category = {}
 local seat_records_by_category = {}
 local moved_category_keys = {}
@@ -128,6 +131,7 @@ for _, add_seat_data in ipairs(add_seat_data_json_array) do
     end
 end
 
+-- 先记录变更前余票，再按实际迁移座位数回补（仅取消/退款）；支付不增加余票
 local remain_before_by_category = {}
 for _, increase_data in ipairs(ticket_category_list) do
     local category_key = tostring(increase_data.ticketCategoryId)
@@ -164,10 +168,12 @@ for _, ticket_category in ipairs(ticket_category_list) do
     }
 end
 
+-- 只有发生座位迁移的票档才递增版本号（all 与票档维度）
 for _, ticket_category_id in pairs(moved_category_keys) do
     bump_seat_version(ticket_category_id)
 end
 
+-- 写节目操作流水（含票档余票前后值与座位明细），默认保留 7 天
 local time = redis.call('time')
 local current_time_millis = (time[1] * 1000) + math.floor(time[2] / 1000)
 local program_record_hash_key = string.format(record_hash_key, program_id)

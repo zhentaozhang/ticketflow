@@ -116,6 +116,10 @@ local segments = parse_segments(descriptor)
 local matched = {}
 local matched_members = {}
 
+-- 4. 窗口内逐条尝试撮合：member 格式为
+--    waitlistNo:userId:count:requireContiguous:preGeneratedOrderNumber；
+--    连座需求在物理连续段内找连续 count 位，否则任意取 count 位；命中即从暗池移除并把
+--    owner 写成预生成订单号（原子过户），匹配成功的 member 统一从 ZSet 出队
 for _, member in ipairs(candidates) do
     local parts = {}
     for p in string.gmatch(member, '([^:]+)') do table.insert(parts, p) end

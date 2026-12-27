@@ -70,6 +70,7 @@ public class OrderMqService {
      * 只读本地缓存（{@code getProgramAndShowLocalOnly}）：此处已在锁外、库存已扣减，
      * 不允许再回源拖长临界路径；缓存缺失直接抛异常，由调用方回滚已扣减的 Redis 资源。
      * 订单金额按座位价格汇总，座位描述在这里统一格式化为"N排N列"。
+     * @throws TicketFlowFrameException 座位列表为空（{@code SEAT_NOT_EXIST}）
      */
     public OrderCreateMq buildCreateOrderParam(Long programId, Long userId, int ticketUserCount,
                                                 List<SeatVo> purchaseSeatList,
@@ -116,6 +117,16 @@ public class OrderMqService {
         return orderCreateDto;
     }
 
+    /**
+     * 投递建单消息到 Kafka 并等待发送结果（受 {@code kafkaSendAwaitMs} 限制）。
+     * <p>
+     * 发送成功返回订单号；明确失败且座位仍归属本单时即时回滚 Redis 座位/限购并抛异常；
+     * 等待超时/中断时降级为已受理，写入 PENDING 交由对账任务裁决。
+     *
+     * @param orderCreateMq    建单消息
+     * @param purchaseSeatList 已锁定座位（用于失败回滚）
+     * @return 订单号字符串
+     */
     public String createOrderByMq(OrderCreateMq orderCreateMq, List<PurchaseSeat> purchaseSeatList) {
         final String orderNumber = String.valueOf(orderCreateMq.getOrderNumber());
         try {
@@ -202,6 +213,11 @@ public class OrderMqService {
         return orderNumber;
     }
 
+    /**
+     * 将发送超时的订单写入该节目的 PENDING 列表（保留 7 天）并标记节目待对账。
+     *
+     * @param orderCreateMq 建单消息
+     */
     public void writePendingOrder(OrderCreateMq orderCreateMq) {
         try {
             RedisKeyBuild pendingKey = RedisKeyBuild.createRedisKey(

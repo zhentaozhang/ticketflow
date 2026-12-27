@@ -6,6 +6,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 请求计数器测试：阈值内放行，超限后同窗口持续拒绝、窗口过期后重置。
+ */
 class RequestCounterTest {
 
     @Test

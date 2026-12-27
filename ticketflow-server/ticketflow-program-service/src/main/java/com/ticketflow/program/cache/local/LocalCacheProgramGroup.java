@@ -20,10 +20,22 @@ public class LocalCacheProgramGroup {
                 value -> DateUtils.countBetweenSecond(DateUtils.now(), value.getRecentShowTime()));
     }
 
+    /**
+     * 读取缓存的节目分组，未命中时用 loader 加载并写入。
+     *
+     * @param key 缓存键（programId）
+     * @param loader 回源加载函数
+     * @return ProgramGroupVo
+     */
     public ProgramGroupVo getCache(String key, Function<String, ProgramGroupVo> loader) {
         return localCache.get(key, loader);
     }
 
+    /**
+     * 失效指定节目的分组缓存。
+     *
+     * @param key 缓存键（programId）
+     */
     public void del(String key) {
         localCache.del(key);
     }

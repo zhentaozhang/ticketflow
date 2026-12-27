@@ -21,6 +21,13 @@ public class LockInfoHandleFactory {
         this.lockInfoHandles = Map.copyOf(lockInfoHandles);
     }
 
+    /**
+     * 按类型名获取锁信息处理器。
+     *
+     * @param lockInfoType 处理器类型（LockInfoHandleType 常量值）
+     * @return 对应的锁信息处理器
+     * @throws IllegalArgumentException 该类型未注册处理器
+     */
     public LockInfoHandle getLockInfoHandle(String lockInfoType) {
         LockInfoHandle handle = lockInfoHandles.get(lockInfoType);
         if (handle == null) {

@@ -12,6 +12,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 
+/**
+ * 注册用户存在性校验处理器测试：委托 UserService.doExist，并确认挂在注册校验链上。
+ */
 @ExtendWith(MockitoExtension.class)
 class UserExistCheckHandlerTest {
 

@@ -67,6 +67,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 支付服务测试：账单创建/重复调起幂等、通知验签与账单状态直通、支付失败不落库。
+ */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class PayServiceTest {

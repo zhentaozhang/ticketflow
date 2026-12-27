@@ -41,6 +41,13 @@ public class LoginErrorCountOperate implements StartupTask {
         }
     }
 
+    /**
+     * 原子累加登录失败次数（首次写入时设置过期时间）。
+     *
+     * @param key           失败计数 key
+     * @param expireSeconds 过期时间（秒）
+     * @return 累加后的计数
+     */
     public Long loginErrorCount(RedisKeyBuild key, long expireSeconds) {
         Object result = redisCache.executeScript(redisScript, List.of(key.getRelKey()), String.valueOf(expireSeconds));
         return result == null ? 0L : Long.parseLong(String.valueOf(result));

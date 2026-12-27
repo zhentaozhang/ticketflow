@@ -26,6 +26,13 @@ public class LocalCacheSeatTopology {
             .maximumSize(MAX_SIZE)
             .build();
 
+    /**
+     * 读取缓存的座位拓扑，未命中时从数据库加载座位并构建。
+     *
+     * @param programId 节目 id
+     * @param ticketCategoryId 票档 id
+     * @return SeatLayoutTopology
+     */
     public SeatLayoutTopology getOrLoad(Long programId, Long ticketCategoryId) {
         return cache.get(key(programId, ticketCategoryId), ignored -> {
             List<Seat> seats = seatMapper.selectList(Wrappers.lambdaQuery(Seat.class)
@@ -35,6 +42,12 @@ public class LocalCacheSeatTopology {
         });
     }
 
+    /**
+     * 失效指定节目/票档的座位拓扑缓存。
+     *
+     * @param programId 节目 id
+     * @param ticketCategoryId 票档 id
+     */
     public void evict(Long programId, Long ticketCategoryId) {
         cache.invalidate(key(programId, ticketCategoryId));
     }

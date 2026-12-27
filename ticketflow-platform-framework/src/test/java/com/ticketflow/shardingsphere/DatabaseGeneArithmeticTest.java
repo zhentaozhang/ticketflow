@@ -18,6 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 分库基因算法测试：非 2 次幂校验、单键路由、订单号与 userId 同基因不报错、IN 查询路由到所有匹配库并去重。
+ */
 class DatabaseGeneArithmeticTest {
 
     private static final String LOGIC_TABLE = "d_order";

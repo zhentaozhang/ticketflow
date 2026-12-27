@@ -38,6 +38,10 @@ public class DelayQueueAutoConfig {
     /**
      * 绑定业务服务注册的死信监听器。
      * 框架模块不依赖 micrometer，指标/告警由业务服务实现 DeadLetterListener 注入。
+     *
+     * @param delayQueueBasePart   延迟队列基础配置
+     * @param deadLetterListeners  业务服务注册的死信监听器
+     * @return 死信监听器绑定器
      */
     @Bean
     public DeadLetterListenerBinder deadLetterListenerBinder(DelayQueueBasePart delayQueueBasePart,

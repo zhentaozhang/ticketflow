@@ -47,6 +47,18 @@ public class IdempotentExecutor {
         }
     }
 
+    /**
+     * 带返回值的幂等执行：抢到幂等键才执行 action；重复请求返回 null。
+     * <p>
+     * 执行抛异常时删除幂等键，允许同一业务键重试。
+     *
+     * @param scene       场景名（幂等键前缀）
+     * @param businessKey 业务键
+     * @param ttlSeconds  幂等窗口（秒），最小 1
+     * @param action      实际动作
+     * @param <T>         返回值类型
+     * @return 执行结果；重复请求返回 null
+     */
     public <T> T callOnce(String scene, String businessKey, long ttlSeconds, Supplier<T> action) {
         RedisKeyBuild key = RedisKeyBuild.createRedisKey(RedisKeyManage.IDEMPOTENT_KEY, scene, businessKey);
         Boolean acquired = redisCache.setIfAbsent(key, "1", Math.max(1, ttlSeconds), TimeUnit.SECONDS);

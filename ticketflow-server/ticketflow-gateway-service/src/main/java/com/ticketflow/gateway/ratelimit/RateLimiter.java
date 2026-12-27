@@ -32,6 +32,10 @@ public class RateLimiter {
         this.meterRegistry = meterRegistry;
     }
     
+    /**
+     * 非阻塞获取许可；耗尽时立即抛 {@code OPERATION_IS_TOO_FREQUENT} 并计数。
+     * @throws TicketFlowFrameException 许可耗尽（{@code OPERATION_IS_TOO_FREQUENT_PLEASE_TRY_AGAIN_LATER}）
+     */
     public void acquire() {
         if (!semaphore.tryAcquire()) {
             if (meterRegistry != null) {
@@ -40,7 +44,10 @@ public class RateLimiter {
             throw new TicketFlowFrameException(BaseCode.OPERATION_IS_TOO_FREQUENT_PLEASE_TRY_AGAIN_LATER);
         }
     }
-    
+
+    /**
+     * 释放许可，与 {@link #acquire()} 配对调用（含链路异常场景）。
+     */
     public void release() {
         semaphore.release();
     }

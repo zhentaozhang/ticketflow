@@ -15,14 +15,23 @@ public class BatchCreateResult {
 
     private List<Long> duplicateOrderNumbers = new ArrayList<>();
 
+    /**
+     * 记录一笔新建成功的订单号。
+     */
     public void addCreated(Long orderNumber) {
         createdOrderNumbers.add(orderNumber);
     }
 
+    /**
+     * 记录一笔因已存在而幂等跳过的订单号。
+     */
     public void addDuplicate(Long orderNumber) {
         duplicateOrderNumbers.add(orderNumber);
     }
 
+    /**
+     * 本轮新建成功的订单数量。
+     */
     public int createdCount() {
         return createdOrderNumbers.size();
     }

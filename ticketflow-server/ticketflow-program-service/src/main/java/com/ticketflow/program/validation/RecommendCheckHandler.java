@@ -20,6 +20,7 @@ public class RecommendCheckHandler extends AbstractComposite<ProgramRecommendLis
      * 校验推荐查询参数：areaId / parentProgramCategoryId / programId 至少提供一个。
      *
      * @param param 推荐列表查询参数
+     * @throws TicketFlowFrameException 三个条件均为空（{@code PARAMETERS_CANNOT_BE_EMPTY}）
      */
     @Override
     protected void execute(final ProgramRecommendListDto param) {

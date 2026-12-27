@@ -16,6 +16,15 @@ import java.util.Map;
 @Service
 public class AutoMatchSeatService {
 
+    /**
+     * 在按排分组的座位中寻找列号连续的一段（长度 {@code seatCount}）。
+     * <p>
+     * 排内列表必须已按 colCode 升序；找到第一段连续座位即返回其副本，找不到返回空列表。
+     *
+     * @param rowSeatMap 排标识 → 该排座位列表
+     * @param seatCount  需要的连座数量
+     * @return 匹配到的座位（新列表）；无匹配返回空列表
+     */
     public List<SeatVo> matchAdjacentSeatsInRowMap(Map<String, List<SeatVo>> rowSeatMap, int seatCount) {
         if (CollectionUtil.isEmpty(rowSeatMap)) {
             return new ArrayList<>();

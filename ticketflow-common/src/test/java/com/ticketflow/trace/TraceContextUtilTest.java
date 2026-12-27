@@ -15,6 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 链路上下文工具测试：MDC 上下文透传与恢复、traceparent 提取/生成、旧格式消息兼容解包与魔法串不误拆。
+ */
 class TraceContextUtilTest {
 
     @BeforeEach

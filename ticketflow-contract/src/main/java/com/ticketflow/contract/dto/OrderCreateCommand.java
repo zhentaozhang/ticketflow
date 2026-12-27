@@ -18,6 +18,7 @@ import java.util.List;
 @Data
 public class OrderCreateCommand {
 
+    @Schema(description = "流水标识id（节目服务生成，关联锁座/流水记录）")
     private Long identifierId;
 
     @Schema(description = "订单编号")

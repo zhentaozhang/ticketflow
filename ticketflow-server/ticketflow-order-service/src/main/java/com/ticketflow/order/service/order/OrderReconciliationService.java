@@ -449,8 +449,8 @@ public class OrderReconciliationService {
      * 
      * Redis记录结构：
      * ProgramRecord
-     *   └── ticketCategoryRecordList (List<TicketCategoryRecord>)
-     *         └── seatRecordList (List<SeatRecord>)
+     *   └── ticketCategoryRecordList ({@code List<TicketCategoryRecord>})
+     *         └── seatRecordList ({@code List<SeatRecord>})
      *               └── seatId
      * 
      * @param redisRecordMap Redis中的节目记录

@@ -55,10 +55,23 @@ public class WaitingRoomService {
     @Value("${ticketflow.waiting-room.pass-ttl-ms:60000}")
     private long passTtlMillis = 60_000L;
 
+    /**
+     * 排队室是否开启（配置 {@code ticketflow.waiting-room.enabled}，默认 false）。
+     */
     public boolean isEnabled() {
         return waitingRoomEnabled;
     }
 
+    /**
+     * 排队室取号入口：关闭或低负载时直通放行，否则发号排队。
+     * <p>
+     * 直通条件：在途未落库订单数低于阈值且当前无人排队；直通与已放行结果都会签发
+     * 无状态准入通行证，前端下单时随 {@code X-Admission-Pass} 携带。
+     *
+     * @param programId 节目 id
+     * @param userId    用户 id
+     * @return 排队序号、当前放行水位、是否已放行与通行证
+     */
     public WaitingRoomVo enter(Long programId, String userId) {
         if (!waitingRoomEnabled) {
             BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
@@ -91,6 +104,13 @@ public class WaitingRoomService {
         return vo;
     }
 
+    /**
+     * 轮询放行结果：读取当前水位线判断是否已放行，已放行则补签通行证。
+     *
+     * @param programId 节目 id
+     * @param userId    用户 id
+     * @return 最新排队信息与通行证（已放行时）
+     */
     public WaitingRoomVo poll(Long programId, String userId) {
         BusinessMetrics.increment(meterRegistry, Metrics.WAITING_ROOM_TOTAL,
                 Metrics.RESULT, Metrics.RESULT_POLL);
@@ -101,6 +121,17 @@ public class WaitingRoomService {
         return vo;
     }
 
+    /**
+     * 下单时消费准入通行证（一证一单）。
+     * <p>
+     * 验签失败或序号不匹配返回 false；直通通行证（seqNo=0，低负载/关闭排队室时签发）
+     * 没有发号记录，不做一次性消费直接放行；正常通行证由 Lua 校验 {@code used_bm} 防止重放。
+     *
+     * @param programId 节目 id
+     * @param userId    用户 id
+     * @param token     通行证字符串
+     * @return true 表示通行证有效且本次消费成功（或直通无需消费）
+     */
     public boolean consumePass(Long programId, String userId, String token) {
         var claims = admissionPassSigner.verify(token, userId, programId);
         if (claims.isEmpty()) {
@@ -207,10 +238,18 @@ public class WaitingRoomService {
         return script;
     }
 
+    /**
+     * 通行证有效期（毫秒），默认 60 秒；过期需重新取号/轮询。
+     */
     public long passTtlMillis() {
         return passTtlMillis;
     }
 
+    /**
+     * 覆盖通行证有效期（测试与配置覆盖用）。
+     *
+     * @param passTtlMillis 有效期毫秒数
+     */
     public void setPassTtlMillis(long passTtlMillis) {
         this.passTtlMillis = passTtlMillis;
     }

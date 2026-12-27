@@ -30,6 +30,12 @@ public class RedisStreamPushHandler {
      */
     private static final long STREAM_MAX_LENGTH = 10000L;
 
+    /**
+     * 向 stream 写入一条消息（包裹链路上下文信封）并按 {@code STREAM_MAX_LENGTH} 精确裁剪。
+     *
+     * @param msg 原始消息体
+     * @return 写入的消息 ID
+     */
     public RecordId push(String msg) {
         String wrappedMsg = TraceContextUtil.wrap(msg);
         ObjectRecord<String, String> record = StreamRecords.newRecord()

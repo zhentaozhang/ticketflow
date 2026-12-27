@@ -64,6 +64,10 @@ public interface ProgramClient {
     @PostMapping(value = "/program/interior/seat/status")
     ApiResponse<List<SeatSellStatusVo>> selectSeatSellStatus(SeatSellStatusDto seatSellStatusDto);
 
+    /**
+     * 释放座位进入暗池并立即尝试撮合候补（订单取消/退款释放座位时调用）。
+     * 返回命中的候补与预生成订单号，由订单服务完成兑现建单；未命中则座位留在暗池等待回流。
+     */
     @PostMapping("/program/interior/waitlist/darkpool/release")
     ApiResponse<List<WaitlistMatchResult>> releaseToDarkPool(DarkPoolReleaseDto dto);
 

@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * Feign 请求拦截器测试：无请求上下文时跳过、转发渠道 code、非 Servlet 上下文吞异常、始终携带内部令牌。
+ */
 class FeignRequestInterceptorTest {
 
     @AfterEach

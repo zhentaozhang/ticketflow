@@ -54,6 +54,11 @@ public class OrderRecordService {
         }
     }
 
+    /**
+     * 立即落库一条节目对账记录任务（同步插入，不走内存队列）。
+     *
+     * @param programId 节目 id
+     */
     public void create(Long programId) {
         programRecordTaskMapper.insert(build(programId));
     }

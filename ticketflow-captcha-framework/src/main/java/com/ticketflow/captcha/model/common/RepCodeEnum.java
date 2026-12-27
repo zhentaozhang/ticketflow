@@ -20,11 +20,16 @@ public enum RepCodeEnum {
     SUCCESS("0000", "成功"),
     ERROR("0001", "操作失败"),
 
+    /** 参数为空（desc 为带占位符的模板，由 parseError 填充字段名）。 */
     NULL_ERROR("0011", "{0}不能为空"),
 
+    /** 验证码不存在或已使用/过期。 */
     API_CAPTCHA_INVALID("6110", "验证码已失效，请重新获取"),
+    /** 滑块坐标与答案不匹配。 */
     API_CAPTCHA_COORDINATE_ERROR("6111", "验证失败"),
+    /** 生成验证码失败（切图结果为空等）。 */
     API_CAPTCHA_ERROR("6112", "获取验证码失败,请联系管理员"),
+    /** 底图或滑块模板未初始化。 */
     API_CAPTCHA_BASEMAP_NULL("6113", "底图未初始化成功，请检查路径"),
     ;
     private String code;

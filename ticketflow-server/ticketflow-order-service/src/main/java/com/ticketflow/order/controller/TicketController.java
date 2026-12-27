@@ -28,6 +28,9 @@ public class TicketController {
 
     private final TicketService ticketService;
 
+    /**
+     * 查询当前用户订单下的电子票（强制校验订单归属，防止仅凭订单号读取有效入场二维码）。
+     */
     @Operation(summary = "查询订单票据")
     @PostMapping("/list")
     public ApiResponse<List<TicketVo>> list(@RequestBody @Valid TicketListRequest request) {
@@ -35,6 +38,10 @@ public class TicketController {
                 RequestIdentity.requireUserId()));
     }
 
+    /**
+     * 闸机核销：验签 → 查票 → 状态 CAS；已核销的重复扫码按幂等成功返回。
+     * 核销操作人只认网关注入身份，忽略请求体中的 {@code verifyBy}。
+     */
     @Operation(summary = "核销票据")
     @PostMapping("/verify")
     public ApiResponse<TicketVo> verify(@RequestBody @Valid TicketVerifyDto ticketVerifyDto) {

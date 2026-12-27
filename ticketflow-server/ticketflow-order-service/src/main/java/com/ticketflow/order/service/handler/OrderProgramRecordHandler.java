@@ -71,6 +71,7 @@ public class OrderProgramRecordHandler {
     /**
      * 向 redis 中添加补偿的记录，从未完成记录中转移到完整的记录。
      * 重试机制：最大 5 次，失败时 sleep(1s) 后重试（每次重试独立事务）。
+     * @throws TicketFlowFrameException 重试次数用尽（{@code MAX_RETRY_COUNT}）
      */
     public void add(int retryCount, Long programId,
                     Map<String, ProgramRecord> completeRedisCordMap,
@@ -137,6 +138,15 @@ public class OrderProgramRecordHandler {
         }
     }
     
+    /**
+     * 从节目流水 map 中提取「记录标识_用户id」键集合。
+     * <p>
+     * 仅接受 {@code 记录类型_记录标识_用户id} 三段且后两段为正整数的键；
+     * 非法键跳过并记指标，不中断整轮对账。
+     *
+     * @param keyList 输出集合
+     * @param map     节目流水 map（key 为流水 field）
+     */
     public void addKeyList(Set<String> keyList,Map<String,?> map){
         if (CollectionUtil.isEmpty(map)) {
             return;
@@ -175,6 +185,17 @@ public class OrderProgramRecordHandler {
         BusinessMetrics.increment(meterRegistry, Metrics.RECONCILE_INVALID_KEY_TOTAL);
     }
     
+    /**
+     * 按节目/流水标识/用户维度条件更新订单与购票人流水的对账状态（仅从「未对账」迁移）。
+     * <p>
+     * 先按条件更新订单，影响行数即「本次是否有待对账订单」的判据；无命中返回 0。
+     *
+     * @param programId            节目 id
+     * @param identifierId         流水标识
+     * @param userId               用户 id
+     * @param reconciliationStatus 目标对账状态
+     * @return 本次更新的订单数
+     */
     @Transactional(rollbackFor = Exception.class)
     public int updateDbOrderTicketUserRecordStatus(Long programId, Long identifierId, Long userId, ReconciliationStatus reconciliationStatus) {
         Order updateOrder = new Order();

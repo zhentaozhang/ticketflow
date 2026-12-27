@@ -34,8 +34,10 @@ public class StringUtil {
 
 	/**
 	 * 将流转换为字符串（使用 JDK 9+ readAllBytes 高效缓冲读取）
-	 * @param is 输入流
+	 *
+	 * @param is 输入流，为 null 时返回 null
 	 * @return 字符串
+	 * @throws RuntimeException 读取流失败（包装 IOException）
 	 */
 	public static String inputStreamConvertString(InputStream is) {
 		if (is == null) {

@@ -26,6 +26,7 @@ public class OrderCreateCheckHandler extends AbstractCheckHandler {
      * 校验订单创建参数：购票人去重、选座字段完整性或票数合法性。
      *
      * @param programOrderCreateDto 订单创建参数
+     * @throws TicketFlowFrameException 购票人为空/重复、座位字段缺失、票档或票数非法（{@code TICKET_USER_*}、{@code SEAT_*}、{@code TICKET_*} 错误码）
      */
     @Override
     protected void execute(final ProgramOrderCreateDto programOrderCreateDto) {

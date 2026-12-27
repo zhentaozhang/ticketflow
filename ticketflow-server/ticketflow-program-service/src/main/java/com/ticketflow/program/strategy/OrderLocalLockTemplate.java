@@ -59,6 +59,7 @@ public class OrderLocalLockTemplate {
     /**
      * 通用本地锁模板：
      * 先获取所有需要的本地锁，再执行下单逻辑，最后统一释放。
+     * @throws TicketFlowFrameException 本地锁获取失败（{@code SERVICE_LOCK_FAIL}）
      */
     public <T> T executeWithLocalLock(String lockKeyPrefix, ProgramOrderCreateDto programOrderCreateDto,
                                   LockedAction<T> lockTask) {

@@ -35,10 +35,18 @@ public class SpringUtil implements ApplicationContextInitializer<ConfigurableApp
      */
     private static volatile String prefixDistinctionName = DEFAULT_PREFIX_DISTINCTION_NAME;
 
+    /**
+     * 当前环境前缀（{@code prefix.distinction.name}，未配置时为默认值），
+     * 用于 Redis key、Kafka topic、Feign 服务名的命名空间隔离。
+     */
     public static String getPrefixDistinctionName() {
         return prefixDistinctionName;
     }
 
+    /**
+     * 容器初始化回调：保存上下文并一次性读入环境前缀；仅由 Spring 容器调用，
+     * 测试替换上下文也走本方法。
+     */
     @Override
     public void initialize(final ConfigurableApplicationContext applicationContext) {
         // 静态字段的写入集中在静态方法里：initialize 只是容器的回调入口，

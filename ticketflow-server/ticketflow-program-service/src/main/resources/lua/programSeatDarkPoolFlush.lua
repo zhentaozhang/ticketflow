@@ -8,6 +8,7 @@ local dark_key = KEYS[1]
 local avail_key = KEYS[2]
 local owner_key = KEYS[3]
 
+-- 遍历暗池位图，把 bit=1 的座位迁回可售位图并清 owner（全量回流，供兜底任务使用）
 local raw = redis.call('GET', dark_key)
 local indices = {}
 if raw and #raw > 0 then

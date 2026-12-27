@@ -60,6 +60,17 @@ public class InventoryService {
     private final OrderLockRecordMapper orderLockRecordMapper;
     private final RedisCache redisCache;
 
+    /**
+     * 锁座并扣减票档余票（订单服务建单前同步预扣，本地事务内完成）。
+     * <p>
+     * 按订单锁座记录幂等：LOCKED 直接返回成功、RELEASED 重新执行锁座、SOLD 抛状态冲突。
+     * 要求座位全部存在且均为未售，CAS 更新座位为锁定并写入锁座订单号，扣减对应票档余票；
+     * 提交后写入 Redis 锁座凭据。
+     *
+     * @param reduceRemainNumberDto 订单号、节目、座位与票档数量
+     * @return true 表示锁座与扣减成功
+     * @throws TicketFlowFrameException 座位不存在/数量不符/非未售，或锁座状态冲突
+     */
     @Transactional(rollbackFor = Exception.class)
     public Boolean operateSeatLockAndTicketCategoryRemainNumber(ReduceRemainNumberDto reduceRemainNumberDto) {
         List<TicketCategoryCountDto> ticketCategoryCountDtoList =
@@ -143,6 +154,17 @@ public class InventoryService {
         return true;
     }
 
+    /**
+     * 支付 / 取消 / 退款后回写节目侧座位状态与余票（本地事务内完成）。
+     * <p>
+     * 只支持 V2（{@code orderVersion=V2}）；目标状态只接受 SOLD / NO_SOLD。
+     * 幂等分支排在归属校验之前：锁座记录已是终态或座位已是目标状态时直接返回成功；
+     * 其余情况校验座位归属本单后迁移座位状态、增减余票并更新锁座记录状态。
+     *
+     * @param programOperateDataDto 节目、订单、目标售卖状态与座位列表
+     * @return true 表示已收敛到目标状态
+     * @throws TicketFlowFrameException 参数非法、订单版本不支持、归属不匹配或状态冲突
+     */
     @RepeatLimit(name = PAY_OR_CANCEL_PROGRAM_ORDER,
             keys = {"#programOperateDataDto.programId", "#programOperateDataDto.orderNumber",
                     "#programOperateDataDto.sellStatus", "#programOperateDataDto.seatIdList"},
@@ -288,6 +310,12 @@ public class InventoryService {
         return true;
     }
 
+    /**
+     * 查询指定座位当前的售卖状态（订单服务对账用）；入参为空或座位不存在时返回空列表。
+     *
+     * @param seatSellStatusDto 节目 id 与座位 id 列表
+     * @return 座位 id 与售卖状态
+     */
     public List<SeatSellStatusVo> selectSeatSellStatus(SeatSellStatusDto seatSellStatusDto) {
         List<Long> seatIdList = seatSellStatusDto.getSeatIdList();
         if (CollectionUtil.isEmpty(seatIdList)) {

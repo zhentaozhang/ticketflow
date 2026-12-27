@@ -29,6 +29,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 退款账单核对测试：渠道退款成功时退款中账单迁移为已退款。
+ */
 @ExtendWith(MockitoExtension.class)
 class RefundBillReconcilerTest {
 

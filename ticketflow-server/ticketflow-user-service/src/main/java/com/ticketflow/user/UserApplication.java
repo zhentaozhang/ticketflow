@@ -16,6 +16,11 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @SpringBootApplication
 public class UserApplication {
 
+    /**
+     * 用户服务启动入口。
+     *
+     * @param args 启动参数
+     */
     public static void main(String[] args) {
         System.setProperty("nacos.logging.default.config.enabled","false");
         SpringApplication.run(UserApplication.class, args);

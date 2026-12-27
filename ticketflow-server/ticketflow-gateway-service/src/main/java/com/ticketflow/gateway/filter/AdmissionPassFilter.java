@@ -40,6 +40,10 @@ public class AdmissionPassFilter implements GlobalFilter, Ordered {
         this.admissionPassSigner = admissionPassSigner;
     }
 
+    /**
+     * 排队室开启时校验下单请求的 {@code X-Admission-Pass}：无有效通行证直接返回
+     * {@code WAITING_ROOM_REQUIRED}，不进入下游。
+     */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         if (!waitingRoomEnabled || !isOrderCreate(exchange.getRequest().getPath().value())) {
@@ -92,6 +96,9 @@ public class AdmissionPassFilter implements GlobalFilter, Ordered {
                 || downstream.startsWith("/program/order/create/v2/"));
     }
 
+    /**
+     * 过滤器顺序：-1，位于身份校验（-2）之后、路由转发之前。
+     */
     @Override
     public int getOrder() {
         return -1;

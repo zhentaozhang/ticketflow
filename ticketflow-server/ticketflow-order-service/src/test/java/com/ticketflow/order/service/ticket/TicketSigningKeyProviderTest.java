@@ -11,6 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 票面签名密钥测试：按 keyId 单密钥验签、生产环境拒绝默认/短密钥、activeKeyId 必须存在。
+ */
 class TicketSigningKeyProviderTest {
 
     private static final String LONG_SECRET = "0123456789abcdef0123456789abcdef";

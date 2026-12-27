@@ -62,10 +62,16 @@ public class UserCaptchaService {
         return checkNeedCaptchaDataVo;
     }
 
+    /**
+     * 生成滑块验证码（委托 {@code blockPuzzle} 实现）。
+     */
     public ResponseModel getCaptcha(CaptchaVO captchaVO) {
         return captchaService.get(captchaVO);
     }
 
+    /**
+     * 校验滑块验证码（一次性消费，通过后返回二次校验凭据）。
+     */
     public ResponseModel verifyCaptcha(final CaptchaVO captchaVO) {
         return captchaService.check(captchaVO);
     }

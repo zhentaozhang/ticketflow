@@ -25,6 +25,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 出票补发任务测试：成功出票记指标、单笔失败不中断整轮、未抢到锁跳过本轮。
+ */
 class TicketIssueReconcileTaskTest {
 
     private OrderMapper orderMapper;

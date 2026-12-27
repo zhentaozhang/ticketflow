@@ -17,6 +17,7 @@ import java.io.Serializable;
 @Data
 public class CaptchaVO implements Serializable {
 
+    /** 验证码 id（blockPuzzle 实现未使用，保留字段兼容请求体）。 */
     private String captchaId;
 
     /** 验证码类型（前端会传，服务端按配置选择实现，仅用于兼容请求体）。 */

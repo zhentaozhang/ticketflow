@@ -66,14 +66,23 @@ public final class HotKeyDetector {
         this.bucketSizeMs = Math.max(1, windowSizeMs / bucketCount);
     }
 
+    /**
+     * 滑动窗口时长（毫秒），构造后不可变。
+     */
     public long getWindowSizeMs() {
         return windowSizeMs;
     }
 
+    /**
+     * 时间桶数量，构造后不可变。
+     */
     public int getBucketCount() {
         return bucketCount;
     }
 
+    /**
+     * 判定为热 Key 的窗口内访问量阈值，构造后不可变。
+     */
     public long getHotThreshold() {
         return hotThreshold;
     }

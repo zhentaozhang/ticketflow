@@ -13,6 +13,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Slf4j
 public class ThreadPoolRejectHandler {
 
+    /**
+     * 业务线程池拒绝策略：记录队列积压、活跃线程数与池大小后抛出 {@link RejectedExecutionException}。
+     */
     public static class BusinessAbortPolicy implements RejectedExecutionHandler {
 
         public BusinessAbortPolicy() {

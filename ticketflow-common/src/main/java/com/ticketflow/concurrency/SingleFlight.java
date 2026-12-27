@@ -75,11 +75,12 @@ public class SingleFlight {
      * 带超时的合并并发执行。
      *
      * @param key     合并分组标识
-     * @param timeout 超时时间（<=0 表示无限等待）
+     * @param timeout 超时时间（&lt;=0 表示无限等待）
      * @param unit    时间单位
      * @param loader  数据加载回调
      * @param <T>     返回值类型
      * @return 加载结果
+     * @throws RuntimeException 等待超时、线程被中断或 loader 抛出非运行时异常时包装抛出
      */
     @SuppressWarnings("unchecked")
     public <T> T execute(String key, long timeout, TimeUnit unit, Callable<T> loader) {

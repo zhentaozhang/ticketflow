@@ -26,6 +26,9 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 支付宝策略测试：回调数据校验（金额、sellerId、appId、交易状态）的各拒绝分支。
+ */
 class AlipayStrategyHandlerTest {
 
     private AlipayStrategyHandler handler;

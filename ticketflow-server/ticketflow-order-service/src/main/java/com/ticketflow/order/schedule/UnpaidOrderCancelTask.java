@@ -116,6 +116,10 @@ public class UnpaidOrderCancelTask {
                 this::processTimeoutOrders);
     }
 
+    /**
+     * 扫描创建时间超过阈值仍为未支付的订单并逐笔处理：渠道已支付则收敛订单状态，
+     * 未支付则取消关单；单笔失败不阻断后续订单。
+     */
     public void processTimeoutOrders() {
         List<Order> timeoutOrders = orderMapper.selectList(Wrappers.lambdaQuery(Order.class)
                 .eq(Order::getOrderStatus, OrderStatus.NO_PAY.getCode())

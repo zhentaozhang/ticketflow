@@ -30,7 +30,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.concurrent.TimeUnit;
 
 /**
- *
+ * {@code @ServiceLock} 的 AOP 实现：解析锁 key → 抢锁 → 执行业务 → 释放锁并记录持锁时长。
+ * <p>
+ * 支持方法级与类级注解；类级切面遇到方法自身也有注解时放行，交由方法级切面处理。
+ * 等待锁超时走 {@link LockTimeoutStrategy}（默认快速失败）。
  */
 @Slf4j
 @Aspect
@@ -77,11 +80,29 @@ public class ServiceLockAspect {
     }
 
 
+    /**
+     * 方法级 {@code @ServiceLock} 切面：解析锁 key → 按类型抢锁（tryLock，等待超时走
+     * {@link LockTimeoutStrategy}，默认快速失败）→ 执行业务 → finally 解锁并记录持锁时长。
+     *
+     * @param joinPoint   连接点
+     * @param serviceLock 方法上的锁注解
+     * @return 业务方法返回值
+     * @throws Throwable 业务方法抛出的异常
+     */
     @Around("@annotation(serviceLock)")        // ① 拦截"方法上有注解"的调用
     public Object around(ProceedingJoinPoint joinPoint, ServiceLock serviceLock) throws Throwable {
         return lockAndProceed(joinPoint, serviceLock);
     }
 
+    /**
+     * 类级 {@code @ServiceLock} 切面：若方法自身也标注了 {@code @ServiceLock} 则直接放行，
+     * 交由 {@link #around} 处理，避免同一调用叠加两把锁。
+     *
+     * @param joinPoint   连接点
+     * @param serviceLock 类上的锁注解
+     * @return 业务方法返回值
+     * @throws Throwable 业务方法抛出的异常
+     */
     @Around("@within(serviceLock)")            // ② 拦截"类上有注解"的调用
     public Object aroundClass(ProceedingJoinPoint joinPoint, ServiceLock serviceLock) throws Throwable {
         if (AspectAnnotationUtils.isMethodAnnotated(joinPoint, ServiceLock.class)) { // 方法自己也有注解？

@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * 分片基因工具测试：2 次幂校验、分表位宽为 log2、表下标取低位、库下标闭式计算无浮点精度问题。
+ */
 class ShardingGeneUtilsTest {
 
     @Test

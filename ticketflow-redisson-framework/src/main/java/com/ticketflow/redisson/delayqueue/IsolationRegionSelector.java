@@ -24,6 +24,11 @@ public class IsolationRegionSelector {
 		return count;
 	}
 	
+	/**
+	 * 获取下一个分区下标（自增轮询，到阈值后归零）。
+	 *
+	 * @return 分区下标，范围 [0, thresholdValue)
+	 */
 	public synchronized int getIndex() {
 		int cur = count;
 		if (cur >= thresholdValue) {

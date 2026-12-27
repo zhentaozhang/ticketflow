@@ -12,6 +12,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * TraceId 过滤器测试：缺失时生成并写响应头、复用已有 X-Trace-Id、从 traceparent 提取、非法值覆盖为合规值。
+ */
 class TraceIdFilterTest {
 
     private final TraceIdFilter filter = new TraceIdFilter();

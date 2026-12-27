@@ -76,6 +76,7 @@ public class ShowTimeService {
      *
      * @param programId 节目 ID
      * @return 演出时间实体
+     * @throws TicketFlowFrameException 缓存重建等锁超时（{@code CACHE_LOAD_LOCK_TIMEOUT}）
      */
     public ProgramShowTime selectProgramShowTimeByProgramId(Long programId) {
         return singleFlight.execute("PROGRAM_SHOW_TIME:" + programId, () -> {

@@ -22,6 +22,11 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @SpringBootApplication
 public class OrderApplication {
 
+    /**
+     * 订单服务启动入口。
+     *
+     * @param args 启动参数
+     */
     public static void main(String[] args) {
         System.setProperty("nacos.logging.default.config.enabled","false");
         SpringApplication.run(OrderApplication.class, args);

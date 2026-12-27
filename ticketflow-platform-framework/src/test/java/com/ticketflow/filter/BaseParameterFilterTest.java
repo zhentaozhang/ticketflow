@@ -14,6 +14,9 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * 基础参数过滤器测试：请求头写入线程上下文并在链路结束后清理，空请求头场景同样清理。
+ */
 class BaseParameterFilterTest {
 
     @Test

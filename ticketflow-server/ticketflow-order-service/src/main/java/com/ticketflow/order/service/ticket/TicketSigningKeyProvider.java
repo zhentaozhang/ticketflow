@@ -86,10 +86,22 @@ public class TicketSigningKeyProvider {
         log.info("票面签名密钥加载完成 activeKeyId={}, keys={}", activeKeyId, signingKeys.keySet());
     }
 
+    /**
+     * 当前签发使用的密钥标识（{@code active-key-id}，未配置时取 signing-keys 第一个）。
+     */
     public String activeKeyId() {
         return activeKeyId;
     }
 
+    /**
+     * 用指定 keyId 对应的密钥对 {@code keyId|ticketNo|orderNumber} 做 HMAC-SHA256 签名。
+     *
+     * @param keyId       密钥标识
+     * @param ticketNo    票号
+     * @param orderNumber 订单号
+     * @return 十六进制签名字符串
+     * @throws IllegalStateException keyId 未配置
+     */
     public String sign(String keyId, Long ticketNo, Long orderNumber) {
         String secret = signingKeys.get(keyId);
         if (secret == null) {
@@ -99,6 +111,15 @@ public class TicketSigningKeyProvider {
         return hmac(secret, payload);
     }
 
+    /**
+     * 按票面携带的 keyId 只取对应密钥验签（常量时间比较）；keyId 未配置直接返回 false。
+     *
+     * @param keyId       票面携带的密钥标识
+     * @param ticketNo    票号
+     * @param orderNumber 订单号
+     * @param signature   待校验签名
+     * @return true 表示签名有效
+     */
     public boolean verify(String keyId, Long ticketNo, Long orderNumber, String signature) {
         String secret = signingKeys.get(keyId);
         if (secret == null) {

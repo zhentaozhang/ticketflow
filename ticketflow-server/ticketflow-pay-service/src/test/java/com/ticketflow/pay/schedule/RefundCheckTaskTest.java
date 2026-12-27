@@ -36,6 +36,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 退款确认任务测试：渠道确认成功且累计达标才翻转账单、处理中/失败/账单缺失跳过、超 24 小时上报 stale 告警。
+ */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class RefundCheckTaskTest {

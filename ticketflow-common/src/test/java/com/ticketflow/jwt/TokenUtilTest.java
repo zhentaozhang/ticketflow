@@ -10,6 +10,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * JWT 工具测试：签发后可解析出 subject，非法或过期 token 统一抛 TokenExpire。
+ */
 class TokenUtilTest {
 
     private static final String SECRET = "test-secret-key-0123456789";

@@ -83,6 +83,7 @@ public class OrderCacheService {
      * 不带座位则退回单一的 {@code ticketCategoryId}。任一 id 不在该场次的票档列表里都直接抛
      * {@code TICKET_CATEGORY_NOT_EXIST}：票档从属于节目，查不到说明下单参数与场次不匹配，
      * 不能悄悄忽略。列表转 Map 时依赖"同一节目下票档 id 唯一"，重复即数据配置错误，快速失败。
+     * @throws TicketFlowFrameException 票档不在该场次票档列表中（{@code TICKET_CATEGORY_NOT_EXIST}）
      */
     public List<TicketCategoryVo> getTicketCategoryList(ProgramOrderCreateDto dto, Date showTime) {
         List<TicketCategoryVo> result = new ArrayList<>();
@@ -109,6 +110,11 @@ public class OrderCacheService {
         return result;
     }
 
+    /**
+     * 确保下单所需缓存就绪：补齐涉及的票档缓存并预热节目用户/限购数据。
+     *
+     * @param dto 下单参数
+     */
     public void ensureProgramCacheReady(ProgramOrderCreateDto dto) {
         ProgramShowTime showTime = showTimeService.getShowTime(dto.getProgramId());
         for (Long categoryId : distinctCategoryIds(getTicketCategoryList(dto, showTime.getShowTime()))) {
@@ -117,6 +123,12 @@ public class OrderCacheService {
         programService.preloadUserData(dto.getProgramId());
     }
 
+    /**
+     * 为下单准备缓存并构造 Lua 入参（默认会做票档缓存就绪探测）。
+     *
+     * @param dto 下单参数
+     * @return 下单临时数据（流水标识与订单号）
+     */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto) {
         return prepareProgramCacheForCreate(dto, false);
     }
@@ -133,6 +145,7 @@ public class OrderCacheService {
      * 自动配座分支还会在座位冲突时重建索引并有限重试，见下方循环说明。
      *
      * @param cacheReadyVerified true 表示调用方已确保票档缓存就绪，跳过就绪探测
+     * @throws TicketFlowFrameException 座位重复/被占用、购票人异常或缓存未就绪（{@code SEAT_DUPLICATE}、{@code SEAT_OCCUPY}、{@code TICKET_USER_EMPTY}、{@code CACHE_NOT_READY} 等）
      */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto,
                                                                   boolean cacheReadyVerified) {

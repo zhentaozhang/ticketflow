@@ -83,6 +83,9 @@ public final class InternalAccessFilter implements WebFilter {
         this.internalToken = internalToken;
     }
 
+    /**
+     * 封禁内部路径直连（返回 404），并剥离客户端伪造的 internalToken 后注入服务端令牌。
+     */
     @Override
     public Mono<Void> filter(final ServerWebExchange exchange, final WebFilterChain chain) {
         String path = exchange.getRequest().getPath().value();

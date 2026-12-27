@@ -52,7 +52,7 @@ public interface RedisCache {
      * @param redisKeyBuild 缓存key
      * @param clazz         类型
      * @param <T>           指定泛型
-     * @return List<T>
+     * @return {@code List<T>}
      */
     <T> List<T> getValueIsList(RedisKeyBuild redisKeyBuild, Class<T> clazz);
 
@@ -65,7 +65,7 @@ public interface RedisCache {
      * @param supplier      缓存为空时，执行的逻辑
      * @param ttl           过期时间
      * @param timeUnit      时间单位
-     * @return List<T>
+     * @return {@code List<T>}
      */
     <T> List<T> getValueIsList(RedisKeyBuild redisKeyBuild, Class<T> clazz, Supplier<List<T>> supplier, long ttl, TimeUnit timeUnit);
 

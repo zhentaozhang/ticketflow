@@ -17,7 +17,7 @@ import java.util.List;
  * 自定义 Json 空值序列化修饰器。
  * <p>
  * 仅对字符串（{@code null -> ""}）与集合/数组（{@code null -> []}）做前端友好兜底；
- * 不再将 {@code Number}、{@code Boolean}、{@code Date} 的 {@code null} 篡改为 {@code ""} 或 {@code false}，
+ * {@code Number}、{@code Boolean}、{@code Date} 的 {@code null} 保持 {@code null}，
  * 保持 JSON 类型契约一致并确保 Feign 反序列化安全。
  */
 public class JsonCustomSerializer extends BeanSerializerModifier {

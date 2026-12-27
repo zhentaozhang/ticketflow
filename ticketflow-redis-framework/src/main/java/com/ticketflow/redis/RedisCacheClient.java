@@ -87,6 +87,10 @@ public class RedisCacheClient implements RedisCache {
     }
 
     // Cache-Aside 模式：先查缓存，miss 则执行 supplier 从 DB 加载 → 回填设置 TTL
+    /**
+     * Cache-Aside 读取：缓存未命中时执行 supplier 回源并回填 TTL；空结果写入短 TTL 空值标记防穿透，
+     * 同 key 并发回源由 SingleFlight 合并。
+     */
     public <T> T get(RedisKeyBuild redisKeyBuild, Class<T> clazz, Supplier<T> supplier, long ttl, TimeUnit timeUnit) {
         CacheUtil.checkNotBlank(redisKeyBuild);
         String key = redisKeyBuild.getRelKey();
@@ -669,6 +673,13 @@ public class RedisCacheClient implements RedisCache {
         });
     }
 
+    /**
+     * 按通配模式 SCAN key（游标遍历，不阻塞 Redis）。
+     *
+     * @param pattern 匹配模式（已含环境前缀的完整 key 模式）
+     * @param count   每次 SCAN 的建议条数
+     * @return 匹配到的 key 列表
+     */
     public List<String> scan(String pattern, long count) {
         List<String> matchedKeys = new ArrayList<>();
         redisTemplate.execute((RedisCallback<Void>) connection -> {
@@ -684,6 +695,14 @@ public class RedisCacheClient implements RedisCache {
     }
 
 
+    /**
+     * 将缓存原始值反序列化为目标类型：String 目标直接转换，其余按 FastJSON 反序列化。
+     *
+     * @param source 缓存原始值，可为 null
+     * @param clazz  目标类型
+     * @param <T>    目标类型泛型
+     * @return 反序列化结果；source 为 null 或类型不匹配时返回 null
+     */
     public <T> T getComplex(Object source, Class<T> clazz) {
         if (source == null) {
             return null;

@@ -24,6 +24,14 @@ public class DelayQueueContext {
         this.delayQueueBasePart = delayQueueBasePart;
     }
     
+    /**
+     * 发送延迟消息：按 topic 懒加载分区队列并写入其中一个分区。
+     *
+     * @param topic     主题名
+     * @param content   消息内容
+     * @param delayTime 延迟时间
+     * @param timeUnit  时间单位
+     */
     public void sendMessage(String topic,String content,long delayTime, TimeUnit timeUnit) {
         DelayQueueProduceCombine delayQueueProduceCombine = delayQueueProduceCombineMap.computeIfAbsent(
                 topic, k -> new DelayQueueProduceCombine(delayQueueBasePart,topic));

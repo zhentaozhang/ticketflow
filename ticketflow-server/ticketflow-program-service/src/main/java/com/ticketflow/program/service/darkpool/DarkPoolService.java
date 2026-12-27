@@ -49,6 +49,15 @@ public class DarkPoolService {
     @Autowired(required = false)
     private MeterRegistry meterRegistry;
 
+    /**
+     * 释放座位进入暗池并尝试撮合候补（订单取消/退款释放座位时调用）。
+     * <p>
+     * 将座位 id 转成 denseIdx 后执行撮合 Lua（最多探测队头 {@code MATCH_WINDOW=20} 条候补）：
+     * 命中的候补被移出队列、座位归属切到预生成订单号；入参非法或没有有效座位时返回空列表。
+     *
+     * @param dto 节目、票档与释放的座位 id 列表
+     * @return 撮合结果（含候补号、预生成订单号、座位 id 与 denseIdx）
+     */
     public List<WaitlistMatchResult> releaseAndMatch(DarkPoolReleaseDto dto) {
         if (dto == null || dto.getProgramId() == null || dto.getTicketCategoryId() == null
                 || dto.getSeatIds() == null || dto.getSeatIds().isEmpty()) {

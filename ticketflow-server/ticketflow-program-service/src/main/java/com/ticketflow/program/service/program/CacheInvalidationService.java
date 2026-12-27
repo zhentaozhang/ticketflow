@@ -54,10 +54,16 @@ public class CacheInvalidationService {
     private final LocalCacheTicketCategory localCacheTicketCategory;
     private final MeterRegistry meterRegistry;
 
+    /**
+     * 事务提交后失效节目元数据缓存（节目/分组/演出时间/票档的本地与共享缓存）。
+     */
     public void evictProgramMetadataAfterCommit(Long programId) {
         runAfterCommit(() -> evictProgramMetadata(programId));
     }
 
+    /**
+     * 事务提交后失效节目库存缓存（座位位图/余票/拓扑等）。
+     */
     public void evictProgramInventoryAfterCommit(Long programId) {
         runAfterCommit(() -> evictProgramInventory(programId));
     }
@@ -65,6 +71,7 @@ public class CacheInvalidationService {
     /**
      * 库存重置/座位编辑前置保护：仍有锁定或已售座位时禁止整段删除库存缓存。
      * 这些座位可能尚未通过 outbox 写回节目 DB，直接删缓存再重建会把已锁/已售座位复活。
+     * @throws TicketFlowFrameException 仍有锁定或已售座位（{@code OPERATE_ORDER_STATUS_NOT_PERMIT}）
      */
     public void assertNoLiveInventory(Long programId, Long ticketCategoryId) {
         Long liveSeats = seatMapper.selectCount(Wrappers.lambdaQuery(Seat.class)

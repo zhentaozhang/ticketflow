@@ -32,6 +32,15 @@ public class OrderController {
 
     @Autowired(required = false)
     private WaitingRoomService waitingRoomService;
+    /**
+     * 购票 V2 入口：用户身份以网关注入为准（覆盖请求体 userId）；排队室开启时消费
+     * {@code X-Admission-Pass}（一证一单，缺失/无效抛 {@code WAITING_ROOM_REQUIRED}）；
+     * 同一 {@code requestId} 幂等返回原订单号。
+     *
+     * @param programOrderCreateDto 下单参数（programId、票档/座位、观演人、requestId）
+     * @param admissionPass         准入通行证（排队室开启时必填）
+     * @return 订单号
+     */
     @Operation(summary = "购票V2")
     @PostMapping(value = "/create/v2")
     public ApiResponse<String> createV2(@Valid @RequestBody ProgramOrderCreateDto programOrderCreateDto,

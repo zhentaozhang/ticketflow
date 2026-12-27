@@ -40,6 +40,13 @@ public class CheckNeedCaptchaOperate implements StartupTask {
         }
     }
     
+    /**
+     * 执行验证码需求判定 Lua：按时间窗计数或强制开关决定是否需要验证码。
+     *
+     * @param keys 计数器、时间戳与验证码标记 key
+     * @param args 阈值、当前时间、标记 TTL、强制开关
+     * @return true 表示需要验证码
+     */
     public Boolean checkNeedCaptchaOperate(List<String> keys, String[] args){
         // String[] 直接展开为可变参数，不能包成 List（会被当成单个实参）
         Object object = redisCache.executeScript(redisScript, keys, (Object[]) args);

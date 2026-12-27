@@ -15,6 +15,7 @@ import java.util.Objects;
 @Setter
 public class PointVO {
 
+    /** 坐标加密密钥（随验证码下发，用于加密 pointJson）。 */
     private String secretKey;
 
     /** 滑块横坐标。 */

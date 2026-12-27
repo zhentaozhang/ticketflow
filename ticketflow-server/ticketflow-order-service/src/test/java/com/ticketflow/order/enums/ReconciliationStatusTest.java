@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 对账状态枚举测试：RECONCILIATION_FAIL 可被识别为需人工关注，且不与其它状态混淆。
+ */
 class ReconciliationStatusTest {
     @Test
     @DisplayName("ReconciliationStatus 的「有问题」需要人工关注，且不与其它状态混淆")

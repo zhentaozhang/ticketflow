@@ -54,6 +54,15 @@ public class DiscardRecorder implements ConsumerRecordRecoverer {
         return record(orderCreateMq, reason, errorMsg, false);
     }
 
+    /**
+     * 写入丢弃记录 + 上报指标（可指定资源是否已提前释放）。
+     *
+     * @param orderCreateMq    被丢弃的建单消息
+     * @param reason           丢弃原因
+     * @param errorMsg         错误信息
+     * @param resourceReleased 写记录前是否已释放过座位资源（对账时不再重复释放）
+     * @return true 表示 Redis 或 Kafka 至少一侧写入成功
+     */
     public boolean record(OrderCreateMq orderCreateMq, DiscardOrderReason reason, String errorMsg,
                           boolean resourceReleased) {
         RedisKeyBuild key = RedisKeyBuild.createRedisKey(RedisKeyManage.DISCARD_ORDER, orderCreateMq.getProgramId());

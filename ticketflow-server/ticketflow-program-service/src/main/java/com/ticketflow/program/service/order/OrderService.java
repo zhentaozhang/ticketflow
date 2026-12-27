@@ -45,18 +45,43 @@ public class OrderService {
         return autoMatchSeatService.matchAdjacentSeatsInRowMap(rowSeatMap, seatCount);
     }
 
+    /**
+     * 按下单参数解析本次涉及的票档；任一票档 id 不在该场次票档列表中抛 {@code TICKET_CATEGORY_NOT_EXIST}。
+     *
+     * @param dto      下单参数
+     * @param showTime 演出时间（用于票档缓存有效期）
+     * @return 票档列表
+     */
     public List<TicketCategoryVo> getTicketCategoryList(ProgramOrderCreateDto dto, Date showTime) {
         return cacheService.getTicketCategoryList(dto, showTime);
     }
 
+    /**
+     * 确保下单所需缓存就绪：补齐涉及的票档缓存并预热用户/限购相关数据。
+     *
+     * @param dto 下单参数
+     */
     public void ensureProgramCacheReady(ProgramOrderCreateDto dto) {
         cacheService.ensureProgramCacheReady(dto);
     }
 
+    /**
+     * 为下单准备缓存并构造 Lua 入参，返回本次下单的临时数据（流水标识与订单号）。
+     *
+     * @param dto 下单参数
+     * @return 下单临时数据
+     */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto) {
         return cacheService.prepareProgramCacheForCreate(dto);
     }
 
+    /**
+     * 为下单准备缓存并构造 Lua 入参（可跳过缓存就绪探测）。
+     *
+     * @param dto                下单参数
+     * @param cacheReadyVerified 调用方已确保票档缓存就绪时为 true
+     * @return 下单临时数据
+     */
     public CreateOrderTemporaryData prepareProgramCacheForCreate(ProgramOrderCreateDto dto,
                                                                   boolean cacheReadyVerified) {
         return cacheService.prepareProgramCacheForCreate(dto, cacheReadyVerified);

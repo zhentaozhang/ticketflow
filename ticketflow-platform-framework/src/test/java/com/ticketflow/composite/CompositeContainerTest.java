@@ -9,6 +9,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/**
+ * 组合校验容器测试：按 tier 再按 order 顺序执行校验链，校验类型不存在时抛异常。
+ */
 class CompositeContainerTest {
 
     @Test

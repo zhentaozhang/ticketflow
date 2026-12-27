@@ -80,6 +80,7 @@ public class PayService {
 
     /**
      * 通用支付，用订单号加锁防止多次支付成功，不依赖第三方支付的幂等性
+     * @throws TicketFlowFrameException 账单已存在且非未支付状态（{@code PAY_BILL_IS_NOT_NO_PAY}）
      *
      */
     @ServiceLock(name = COMMON_PAY, keys = {"#payDto.orderNumber"})
@@ -291,6 +292,16 @@ public class PayService {
         return tradeCheckVo;
     }
 
+    /**
+     * 发起退款（按订单号加锁）：校验账单存在且已支付、退款在途拒绝（{@code REFUNDING_NOT_ALLOWED}）、
+     * 累计已退（含受理中/处理中/已成功）+ 本次金额不超过支付金额。
+     * <p>
+     * 退款单号优先使用调用方传入的幂等键；同一幂等键已受理过时按原退款单状态续做（不重复发起渠道退款）。
+     *
+     * @param refundDto 退款参数（订单号、金额、原因、幂等键）
+     * @return 退款单号
+     * @throws TicketFlowFrameException 账单不存在、非已支付状态、退款在途或超退
+     */
     @ServiceLock(name = COMMON_PAY, keys = {"#refundDto.orderNumber"})
     public String refund(RefundDto refundDto) {
         // 校验：账单存在 → 账单已支付 → 累计已退+本次退款不超过支付金额（支持部分退款）

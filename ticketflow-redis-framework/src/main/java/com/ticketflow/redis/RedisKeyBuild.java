@@ -43,6 +43,12 @@ public final class RedisKeyBuild {
         return new RedisKeyBuild(SpringUtil.getPrefixDistinctionName() + "-" + redisRelKey);
     }
 
+    /**
+     * 返回枚举模板加上环境前缀后的完整 key（不格式化占位符，适用于无参数的 key）。
+     *
+     * @param redisKeyManage key 枚举
+     * @return 完整 key
+     */
     public static String getRedisKey(RedisKeyManage redisKeyManage) {
         return SpringUtil.getPrefixDistinctionName() + "-" + redisKeyManage.getKey();
     }

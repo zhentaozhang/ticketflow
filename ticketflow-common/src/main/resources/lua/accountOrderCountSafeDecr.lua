@@ -1,3 +1,10 @@
+--- accountOrderCountSafeDecr.lua — 单账号限购计数安全递减（下限 0）
+---
+--- KEYS[1] : 账户订单计数 key（ACCOUNT_ORDER_COUNT + userId + programId）
+--- ARGV[1] : 递减数量
+---
+--- 递减后最小为 0；保留原有 TTL，key 无 TTL 时补 1800 秒；
+--- key 不存在返回 -1（调用方视为无需回退）。
 local key = KEYS[1]
 local decrement = tonumber(ARGV[1])
 local current = redis.call('get', key)

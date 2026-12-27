@@ -53,6 +53,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+/**
+ * 用户服务测试：注册落库与失败补偿、布隆判重、登录失败计数与验证码/会话等流程约束。
+ */
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 

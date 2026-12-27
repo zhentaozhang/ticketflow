@@ -18,6 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 分表基因算法测试：订单号字符串与数字路由一致、手机号/邮箱路由、同基因不报错、IN 查询路由到所有匹配表。
+ */
 class TableGeneArithmeticTest {
 
     private static final String LOGIC_TABLE = "d_order";

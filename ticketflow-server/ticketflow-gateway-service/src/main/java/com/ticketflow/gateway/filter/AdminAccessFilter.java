@@ -46,6 +46,9 @@ public class AdminAccessFilter implements WebFilter {
         this.adminToken = adminToken;
     }
 
+    /**
+     * 管理端路径校验 {@code X-Admin-Token}（常量时间比较）；未配置或校验失败统一返回 404。
+     */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getPath().value();

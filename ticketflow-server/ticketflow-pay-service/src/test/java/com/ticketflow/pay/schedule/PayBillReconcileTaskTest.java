@@ -42,6 +42,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 支付账单对账任务测试：渠道已支付且金额一致才补正、金额不一致/关闭/待支付/查询失败的处理与连续失败熔断。
+ */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class PayBillReconcileTaskTest {

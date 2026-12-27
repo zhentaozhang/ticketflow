@@ -42,6 +42,12 @@ public class AdminService {
     private final BloomFilterHandler bloomFilterHandler;
     private final UidGenerator uidGenerator;
 
+    /**
+     * 新增节目：补默认 id/status 后入库，提交后失效元数据缓存、写入布隆过滤器并同步 ES 索引。
+     *
+     * @param program 节目信息
+     * @return 新增后的节目
+     */
     @Transactional(rollbackFor = Exception.class)
     public Program saveProgram(Program program) {
         if (Objects.isNull(program.getId())) {
@@ -63,6 +69,12 @@ public class AdminService {
         return program;
     }
 
+    /**
+     * 更新节目：按 id 更新，提交后失效元数据缓存、补布隆过滤器并刷新 ES 文档。
+     *
+     * @param program 节目信息（id 必填）
+     * @return 更新后的节目
+     */
     @Transactional(rollbackFor = Exception.class)
     public Program updateProgram(Program program) {
         requireId(program.getId());
@@ -78,6 +90,7 @@ public class AdminService {
 
     /**
      * 上架/下架：只切 status 并失效缓存。已售订单不受影响，只是不再对外可见/可下单。
+     * @throws TicketFlowFrameException 节目不存在（{@code PROGRAM_NOT_EXIST}）
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean publish(Long programId, boolean published) {
@@ -97,6 +110,12 @@ public class AdminService {
         return true;
     }
 
+    /**
+     * 新增票档：{@code remainNumber} 缺省等于 {@code totalNumber}，入库后失效节目元数据缓存。
+     *
+     * @param ticketCategory 票档信息（programId 必填）
+     * @return 新增后的票档
+     */
     @Transactional(rollbackFor = Exception.class)
     public TicketCategory saveTicketCategory(TicketCategory ticketCategory) {
         requireId(ticketCategory.getProgramId());
@@ -111,6 +130,13 @@ public class AdminService {
         return ticketCategory;
     }
 
+    /**
+     * 更新票档：价格/总票数/余票发生变化时，先断言无在途库存（有锁定或已售则抛错回滚），
+     * 提交后失效库存与元数据缓存。
+     *
+     * @param ticketCategory 票档信息（id 必填）
+     * @return 更新后的票档
+     */
     @Transactional(rollbackFor = Exception.class)
     public TicketCategory updateTicketCategory(TicketCategory ticketCategory) {
         requireId(ticketCategory.getId());
@@ -128,6 +154,13 @@ public class AdminService {
         return latest;
     }
 
+    /**
+     * 删除票档：要求票档存在且无在途库存（锁定/已售座位），删除后失效库存与元数据缓存。
+     *
+     * @param ticketCategoryId 票档 id
+     * @return true 表示删除成功
+     * @throws TicketFlowFrameException 票档不存在或存在在途库存
+     */
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteTicketCategory(Long ticketCategoryId) {
         requireId(ticketCategoryId);
@@ -145,6 +178,7 @@ public class AdminService {
     /**
      * 库存重置：把剩余数量恢复为总数量。只允许在节目下架后操作（由管理端流程保证），
      * 这里不再额外校验，避免与已支付订单的权益冲突由运营决策承担。
+     * @throws TicketFlowFrameException 票档不存在（{@code TICKET_CATEGORY_NOT_EXIST}）或存在在途库存
      */
     @Transactional(rollbackFor = Exception.class)
     public boolean resetTicketCategoryStock(Long ticketCategoryId) {
@@ -162,6 +196,14 @@ public class AdminService {
         return true;
     }
 
+    /**
+     * 批量新增座位：要求票档无在途库存，{@code sellStatus} 缺省为未售；返回插入条数并失效库存/元数据缓存。
+     *
+     * @param programId        节目 id
+     * @param ticketCategoryId 票档 id
+     * @param seatList         座位列表
+     * @return 插入的座位条数
+     */
     @Transactional(rollbackFor = Exception.class)
     public int batchSaveSeats(Long programId, Long ticketCategoryId, List<Seat> seatList) {
         requireId(programId);
@@ -181,6 +223,14 @@ public class AdminService {
         return inserted;
     }
 
+    /**
+     * 删除座位：座位不存在抛 {@code SEAT_NOT_EXIST}，仅未售座位可删除（否则 {@code SEAT_IS_NOT_NOT_SOLD}），
+     * 且要求票档无在途库存；删除后失效库存与元数据缓存。
+     *
+     * @param seatId 座位 id
+     * @return true 表示删除成功
+     * @throws TicketFlowFrameException 座位不存在（{@code SEAT_NOT_EXIST}）、非未售（{@code SEAT_IS_NOT_NOT_SOLD}）或存在在途库存
+     */
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteSeat(Long seatId) {
         requireId(seatId);

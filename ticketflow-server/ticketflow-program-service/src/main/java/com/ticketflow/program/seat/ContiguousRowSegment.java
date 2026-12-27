@@ -9,6 +9,12 @@ package com.ticketflow.program.seat;
  */
 public record ContiguousRowSegment(int startBit, int length, int rowCode) {
 
+    /**
+     * 判断指定 denseIdx 是否落在本连续段内。
+     *
+     * @param denseIdx 座位在票档位图中的密集下标
+     * @return true 表示属于本段
+     */
     public boolean contains(int denseIdx) {
         return denseIdx >= startBit && denseIdx < startBit + length;
     }

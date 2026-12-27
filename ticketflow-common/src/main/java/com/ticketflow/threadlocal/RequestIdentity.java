@@ -24,6 +24,7 @@ public final class RequestIdentity {
      * <p>
      * 取不到网关注入的 user_id 头时直接拒绝请求：宁可让未鉴权调用失败，
      * 也不能在缺失身份时退化成"客户端说是谁就是谁"。
+     * @throws TicketFlowFrameException 缺少网关注入的 userId 头（{@code USER_NOT_LOGIN}）或 userId 非数字（{@code HEAD_ARGUMENT_EMPTY}）
      */
     public static Long requireUserId() {
         String userId = BaseParameterHolder.getParameter(Constant.USER_ID);
@@ -69,6 +70,7 @@ public final class RequestIdentity {
     /**
      * 解析当前请求的登录用户 id：网关上下文身份优先，仅在无上下文（服务间内部调用）时回退到 fallbackUserId。
      * 若上下文存在但不是合法数字，按指定的 invalidCode 抛出异常。
+     * @throws TicketFlowFrameException 网关注入的 userId 非数字时抛出 {@code invalidCode}
      */
     public static Long resolveUserId(Long fallbackUserId, BaseCode invalidCode) {
         String currentUserId = BaseParameterHolder.getParameter(Constant.USER_ID);

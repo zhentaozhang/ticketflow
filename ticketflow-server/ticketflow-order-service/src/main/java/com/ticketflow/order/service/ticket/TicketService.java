@@ -105,6 +105,7 @@ public class TicketService {
     /**
      * 核销：验签 → 查票 → 状态 CAS，已核销的重复扫码按幂等成功返回。
      * 操作人必须来自网关注入身份，不能信任请求体里的 verifyBy。
+     * @throws TicketFlowFrameException 票面格式或签名无效（{@code TICKET_SIGNATURE_INVALID}）、票不存在（{@code TICKET_NOT_EXIST}）、票已作废或订单非有效状态、订单不存在（{@code ORDER_NOT_EXIST}）
      */
     public TicketVo verify(TicketVerifyDto ticketVerifyDto, String authenticatedOperator) {
         String decoded = decodeQrCode(ticketVerifyDto.getQrCode());
@@ -214,6 +215,7 @@ public class TicketService {
 
     /**
      * 查询订单票据。带 userId 时强制校验订单归属，防止仅凭订单号读取有效入场二维码。
+     * @throws TicketFlowFrameException 订单不存在或不属于该用户（{@code ORDER_NOT_EXIST}）
      */
     public List<TicketVo> listByOrder(Long orderNumber, Long userId) {
         if (userId != null) {

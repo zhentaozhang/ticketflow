@@ -42,7 +42,7 @@ const props = withDefaults(
   },
 )
 
-/** 后端未下发 / 下发了空串都视为「无此项」，不再凭空渲染徽标 */
+/** 后端未下发 / 下发了空串都视为「无此项」，不渲染对应徽标 */
 function hasValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== ''
 }
@@ -110,7 +110,7 @@ const visibleBadges = computed<Badge[]>(() => {
 
   return badges.map((badge) => {
     // 后端的 explain 经常只是把徽标文案再说一遍（「电子票」/「电子票」）。
-    // 完全相同的说明不再渲染，避免徽标行变成同义句堆叠。
+    // 说明与文案完全相同则不展示，避免徽标行变成同义句堆叠。
     const explain = badge.explain?.trim()
     return explain && explain !== badge.text ? { ...badge, explain } : { ...badge, explain: undefined }
   })

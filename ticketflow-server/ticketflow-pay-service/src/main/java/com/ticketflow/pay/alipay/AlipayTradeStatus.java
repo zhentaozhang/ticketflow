@@ -9,12 +9,16 @@ package com.ticketflow.pay.alipay;
  */
 public enum AlipayTradeStatus {
 
+    /** 等待买家付款。 */
     WAIT_BUYER_PAY("WAIT_BUYER_PAY"),
 
+    /** 交易关闭（未支付超时关闭或全额退款后关闭）。 */
     TRADE_CLOSED("TRADE_CLOSED"),
 
+    /** 交易成功（支付成功；可继续退款）。 */
     TRADE_SUCCESS("TRADE_SUCCESS"),
 
+    /** 交易结束（不可退款）。 */
     TRADE_FINISHED("TRADE_FINISHED");
 
     private final String value;

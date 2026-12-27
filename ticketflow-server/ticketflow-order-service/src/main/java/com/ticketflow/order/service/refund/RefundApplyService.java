@@ -92,6 +92,7 @@ public class RefundApplyService {
 
     /**
      * 用户提交退票申请。仅已支付订单可申请，金额取订单实付金额（当前只支持整单退）。
+     * @throws TicketFlowFrameException 订单不存在或非本人（{@code ORDER_NOT_EXIST}）
      */
     public RefundApplyVo apply(RefundApplyDto refundApplyDto) {
         Long userId = RequestIdentity.requireUserId();
@@ -154,6 +155,7 @@ public class RefundApplyService {
 
     /**
      * 审核退票申请。通过后先把订单推进到退款中，再调用渠道；拒绝只改申请单。
+     * @throws TicketFlowFrameException 申请单不存在（{@code REFUND_APPLY_NOT_EXIST}）、状态非待审核（{@code REFUND_APPLY_STATUS_NOT_PERMIT}）、订单不存在（{@code ORDER_NOT_EXIST}）或订单状态不允许退款（{@code REFUND_ORDER_STATUS_NOT_PERMIT}）
      */
     public RefundApplyVo audit(RefundAuditDto refundAuditDto) {
         // 带 order_number（分片键）精确路由到单张物理表。

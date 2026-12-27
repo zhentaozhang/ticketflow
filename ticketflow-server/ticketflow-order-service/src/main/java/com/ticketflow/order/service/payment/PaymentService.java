@@ -81,6 +81,9 @@ public class PaymentService {
      * 渠道调用可能持续数百毫秒到数秒，放在订单锁内会把 cancel / payCheck 一起堵住。
      * 释放锁后如果订单被取消，支付回调会走既有的“已取消订单 → 自动退款”路径；
      * pay-service 自己仍以 outOrderNo 加锁，重复调起不会产生两笔成功账单。
+     *
+     * @throws TicketFlowFrameException 订单不存在/已取消/已支付，或支付服务返回失败（透传其错误码）
+     * @throws IllegalStateException    获取订单支付锁超时
      */
     public String pay(OrderPayDto orderPayDto) {
         Long orderNumber = orderPayDto.getOrderNumber();
@@ -174,6 +177,7 @@ public class PaymentService {
      *   <li>锁内重读发现状态已被别人改掉，按数据库最新状态回显（并发仲裁）。</li>
      * </ol>
      * 这样渠道慢的时候，锁持有时间从"渠道耗时"降到"一次重读 + 一次 UPDATE"。
+     * @throws TicketFlowFrameException 订单不存在（{@code ORDER_NOT_EXIST}）
      */
     public OrderPayCheckVo payCheck(OrderPayCheckDto orderPayCheckDto) {
         OrderPayCheckVo orderPayCheckVo = new OrderPayCheckVo();
@@ -434,6 +438,7 @@ public class PaymentService {
 
     /**
      * 支付宝异步通知：先验签、再锁订单、最后做本地状态迁移或退款。
+     * @throws TicketFlowFrameException 订单不存在（{@code ORDER_NOT_EXIST}）
      */
     public String alipayNotify(HttpServletRequest request) {
         Map<String, String> params = new HashMap<>(256);

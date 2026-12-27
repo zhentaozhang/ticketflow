@@ -76,6 +76,15 @@ public final class SeatLayoutTopology {
         this.seatIdsCsv = idsCsv.toString();
     }
 
+    /**
+     * 由座位列表构建拓扑：按 rowCode、colCode、id 升序排序后生成 denseIdx 映射与物理连续段。
+     * <p>
+     * 相邻座位同排且列号差 ≤1 视为同一连续段；空列表返回空拓扑。
+     *
+     * @param ticketCategoryId 票档 id
+     * @param seats            座位列表，可为 null
+     * @return 座位拓扑
+     */
     public static SeatLayoutTopology fromSeats(Long ticketCategoryId, List<Seat> seats) {
         List<Seat> sorted = seats == null ? new ArrayList<>() : new ArrayList<>(seats);
         sorted.sort(Comparator
@@ -133,50 +142,91 @@ public final class SeatLayoutTopology {
         return (bitmap[bitOffset >>> 3] & (1 << (7 - (bitOffset & 7)))) != 0;
     }
 
+    /**
+     * 座位数量（位图有效位数）。
+     */
     public int size() {
         return seatIds.length;
     }
 
+    /**
+     * 所属票档 id。
+     */
     public Long getTicketCategoryId() {
         return ticketCategoryId;
     }
 
+    /**
+     * denseIdx → 座位 id。
+     *
+     * @param denseIdx 密集下标，范围 [0, size)
+     */
     public long getSeatId(int denseIdx) {
         return seatIds[denseIdx];
     }
 
+    /**
+     * 座位 id → denseIdx。
+     *
+     * @param seatId 座位 id
+     * @return 密集下标；座位不在本拓扑中返回 null
+     */
     public Integer getDenseIdx(Long seatId) {
         return seatIdToDenseIdx.get(seatId);
     }
 
+    /**
+     * 排号，null 存为 0。
+     */
     public int getRowCode(int denseIdx) {
         return rowCodes[denseIdx];
     }
 
+    /**
+     * 列号，null 存为 0。
+     */
     public int getColCode(int denseIdx) {
         return colCodes[denseIdx];
     }
 
+    /**
+     * 座位类型码，null 存为 0。
+     */
     public int getSeatType(int denseIdx) {
         return seatTypes[denseIdx];
     }
 
+    /**
+     * 票价（分），null 视为 0。
+     */
     public long getPriceCents(int denseIdx) {
         return priceCents[denseIdx];
     }
 
+    /**
+     * 物理连续段列表（不可变）：每段记录起始 denseIdx 与长度。
+     */
     public List<ContiguousRowSegment> getSegments() {
         return segments;
     }
 
+    /**
+     * 可售位图字节数组（Big-Endian 位序）的副本，外部修改不影响拓扑。
+     */
     public byte[] getAvailBytes() {
         return availBytes.clone();
     }
 
+    /**
+     * 已售位图字节数组（Big-Endian 位序）的副本，外部修改不影响拓扑。
+     */
     public byte[] getSoldBytes() {
         return soldBytes.clone();
     }
 
+    /**
+     * 拓扑描述：{@code size|start:length,...}，用于版本比对与增量刷新判定。
+     */
     public String getTopologyDescriptor() {
         return topologyDescriptor;
     }

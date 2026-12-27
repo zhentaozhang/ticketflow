@@ -33,11 +33,12 @@ public class ServiceLockTool {
     private final ServiceLockFactory serviceLockFactory;
 
     /**
-     * 获得锁
+     * 获得锁（由业务名 + 标识拼接锁名）。
      *
      * @param lockType 锁类型
      * @param name     锁的业务名
      * @param keys     锁的标识
+     * @return Redisson 锁对象
      */
     public RLock getLock(LockType lockType, String name, String[] keys) {
         LockInfoHandle lockInfoHandle = lockInfoHandleFactory.getLockInfoHandle(LockInfoHandleType.SERVICE_LOCK);
@@ -47,10 +48,11 @@ public class ServiceLockTool {
     }
 
     /**
-     * 获得锁
+     * 获得锁（使用已拼好的锁名）。
      *
      * @param lockType 锁类型
      * @param lockName 锁名
+     * @return Redisson 锁对象
      */
     public RLock getLock(LockType lockType, String lockName) {
         ServiceLocker lock = serviceLockFactory.getLock(lockType);
@@ -75,6 +77,15 @@ public class ServiceLockTool {
         return tryLock(lock, lockDesc, DEFAULT_LOCK_WAIT_MILLIS, TimeUnit.MILLISECONDS);
     }
 
+    /**
+     * 带自定义等待上限的加锁：中断或异常时返回 false 并记日志，不抛出。
+     *
+     * @param lock     通过 {@link #getLock} 得到的锁
+     * @param lockDesc 仅用于日志的锁描述
+     * @param waitTime 等待时间上限
+     * @param timeUnit 时间单位
+     * @return true = 已持有锁（调用方必须在 finally 里释放）；false = 没拿到，不要释放
+     */
     public boolean tryLock(RLock lock, String lockDesc, long waitTime, TimeUnit timeUnit) {
         try {
             if (lock.tryLock(waitTime, timeUnit)) {

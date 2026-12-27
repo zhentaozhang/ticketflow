@@ -79,6 +79,9 @@ public class ReconciliationTask {
     private final ScheduledRoundRunner runner = ScheduledRoundRunner.create(
             "reconciliation-task", Metrics.RECONCILIATION_TASK_TOTAL, this::metricRegistry);
 
+    /**
+     * 停机时关闭对账专用线程并等待在途轮次结束。
+     */
     @PreDestroy
     public void shutdown() {
         runner.shutdown();
@@ -86,6 +89,10 @@ public class ReconciliationTask {
 
     // 对账任务每分钟执行一次：补偿 DB 有单而 Redis 无流水的记录，
     // 并回滚 DISCARD_ORDER 丢弃订单的 Redis 扣减
+    /**
+     * 每分钟对账轮次：多实例互斥（抢不到锁本轮跳过），
+     * 补偿 DB 有单但 Redis 缺流水的记录，并回滚 DISCARD_ORDER 丢弃订单的 Redis 扣减。
+     */
     @Scheduled(cron = "30 0/1 * * * ? ")
     public void reconciliationTask() {
         // 多实例互斥：对账扫的是同一批数据，补偿又是幂等的，所以多实例同时跑不会算错，

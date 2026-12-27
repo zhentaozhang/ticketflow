@@ -26,6 +26,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * @ServiceLock 切面测试：超时快速失败且不执行业务方法；类级注解加锁/解锁；方法注解优先避免重复加锁。
+ */
 @ExtendWith(MockitoExtension.class)
 class ServiceLockAspectTest {
 

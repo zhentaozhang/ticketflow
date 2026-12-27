@@ -23,6 +23,9 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * ES 索引重试任务测试：空集合记空指标、成功与非法条目分别计数、失败条目保留到下一轮。
+ */
 class SearchIndexRetryTaskTest {
 
     private SearchIndexService indexService;

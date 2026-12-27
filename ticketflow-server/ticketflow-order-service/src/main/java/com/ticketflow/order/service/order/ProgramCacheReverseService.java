@@ -106,6 +106,7 @@ public class ProgramCacheReverseService {
      * 方法只做 Redis 位图座位/余票收敛和排级索引失效，不需要 {@code orderVersion}：
      * DB 侧收敛统一交给 outbox（{@link ProgramSyncService}），
      * V1/V2 在 Redis 收敛上没有分支差异。
+     * @throws TicketFlowFrameException 座位列表为空（{@code LOCK_SEAT_LIST_EMPTY}）
      */
     public void convergeProgramCache(Long programId, Long orderNumber, Map<Long, List<Long>> seatMap,
                                  OrderStatus orderStatus, Long identifierId, Long userId,

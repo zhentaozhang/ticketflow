@@ -486,6 +486,7 @@ public class ProgramService {
      *
      * @param programId 节目 id
      * @return 含场次时间的节目详情
+     * @throws TicketFlowFrameException 节目不存在（{@code PROGRAM_NOT_EXIST}）、演出时间不存在（{@code PROGRAM_SHOW_TIME_NOT_EXIST}）或缓存加载等锁超时（{@code CACHE_LOAD_LOCK_TIMEOUT}）
      */
     public ProgramVo getProgramAndShowLocalOnly(Long programId) {
         ProgramShowTime programShowTime =

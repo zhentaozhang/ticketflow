@@ -20,6 +20,13 @@ public class LocalCacheProgramCategory {
                 value -> LocalCacheTtl.cap(Long.MAX_VALUE));
     }
 
+    /**
+     * 读取缓存的节目分类，未命中时用 loader 加载并写入。
+     *
+     * @param id 分类 id
+     * @param loader 回源加载函数
+     * @return ProgramCategory
+     */
     public ProgramCategory get(String id, Function<String, ProgramCategory> loader) {
         return localCache.get(id, loader);
     }

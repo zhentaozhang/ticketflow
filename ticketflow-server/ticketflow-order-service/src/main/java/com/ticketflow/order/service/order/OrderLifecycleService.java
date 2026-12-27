@@ -90,6 +90,7 @@ public class OrderLifecycleService {
 
     /**
      * HTTP 取消入口：内部自动关单没有登录身份，因此归属校验只放在这里。
+     * @throws TicketFlowFrameException 订单不存在（{@code ORDER_NOT_EXIST}）、非未支付（{@code CAN_NOT_CANCEL}）或状态迁移被拒绝
      */
     @RepeatLimit(name = CANCEL_PROGRAM_ORDER, keys = {"#orderCancelDto.orderNumber"})
     @ServiceLock(name = UPDATE_ORDER_STATUS_LOCK, keys = {"#orderCancelDto.orderNumber"})
@@ -108,6 +109,15 @@ public class OrderLifecycleService {
     }
 
     // 事务内只处理本地 DB 写；事务提交后再执行 Redis、Lua、Feign 等非事务操作。
+    /**
+     * 状态迁移核心（仅允许 PAY / CANCEL）：校验订单存在与状态机合法 → 条件 CAS 更新主订单与购票人
+     * （失败抛状态冲突）→ 同事务写流水与节目同步 outbox → 事务提交后收敛 Redis、
+     * 异步推送节目数据并在支付时出票（失败由对账/补票任务兜底）。
+     *
+     * @param orderNumber 订单号
+     * @param orderStatus 目标状态，仅支持 PAY 与 CANCEL
+     * @throws TicketFlowFrameException 目标状态非法、订单不存在或当前状态不允许迁移
+     */
     @Transactional(rollbackFor = Exception.class)
     public void updateOrderRelatedData(Long orderNumber, OrderStatus orderStatus) {
         if (!(Objects.equals(orderStatus.getCode(), OrderStatus.CANCEL.getCode())
@@ -287,6 +297,12 @@ public class OrderLifecycleService {
         }
     }
 
+    /**
+     * 校验订单存在且不处于终态：已取消/已支付/已退单/退款中分别抛对应业务码。
+     *
+     * @param order 待校验订单，null 抛订单不存在
+     * @throws TicketFlowFrameException 订单不存在/已取消/已支付/已退单/退款中（{@code ORDER_NOT_EXIST}、{@code ORDER_CANCEL}、{@code ORDER_PAY}、{@code ORDER_REFUND}、{@code ORDER_REFUNDING}）
+     */
     public void checkOrderStatus(Order order) {
         if (Objects.isNull(order)) {
             throw new TicketFlowFrameException(BaseCode.ORDER_NOT_EXIST);

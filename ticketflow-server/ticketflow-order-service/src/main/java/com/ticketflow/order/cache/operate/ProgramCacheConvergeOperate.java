@@ -38,6 +38,13 @@ public class ProgramCacheConvergeOperate {
         }
     }
     
+    /**
+     * 执行座位与余票收敛 Lua（{@code OrderProgramDataResolution.lua}）。
+     *
+     * @param keys Lua KEYS 列表
+     * @param args Lua ARGV 参数
+     * @throws IllegalStateException 脚本未成功加载
+     */
     public void converge(List<String> keys, Object... args){
         if (redisScript == null) {
             throw new IllegalStateException("OrderProgramDataResolution.lua 未成功加载，无法执行座位收敛");

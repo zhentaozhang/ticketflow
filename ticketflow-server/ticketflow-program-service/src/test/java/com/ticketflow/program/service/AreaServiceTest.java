@@ -29,6 +29,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 地区服务测试：城市/热点列表本地缓存、按 id 批量查询顺序与缺失处理、当前城市与单条查询。
+ */
 @ExtendWith(MockitoExtension.class)
 class AreaServiceTest {
 

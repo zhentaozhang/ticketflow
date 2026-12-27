@@ -30,6 +30,7 @@ public @interface ServiceLock {
     /**
      * 锁的类型(默认 可重入锁)
      *
+     * @return 锁类型
      */
     LockType lockType() default LockType.Reentrant;
 

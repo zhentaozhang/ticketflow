@@ -9,7 +9,9 @@ package com.ticketflow.order.enums;
  */
 public enum HandleStatus {
 
+    /** 未处理：对账任务待扫描。 */
     NO_HANDLE(1),
+    /** 已处理：对账任务已消费该记录。 */
     YES_HANDLE(2);
 
     private final Integer code;

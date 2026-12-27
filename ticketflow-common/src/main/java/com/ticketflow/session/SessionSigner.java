@@ -30,6 +30,7 @@ public final class SessionSigner {
      * @param issuedAt 签发时间戳
      * @param payload  会话负载（用户快照 JSON）
      * @return 十六进制小写签名
+     * @throws IllegalStateException 签名密钥未配置
      */
     public static String sign(String secret, String userId, String code, long issuedAt, String payload) {
         if (secret == null || secret.trim().isEmpty()) {

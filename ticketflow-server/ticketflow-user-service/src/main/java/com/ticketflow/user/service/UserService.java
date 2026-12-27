@@ -122,6 +122,7 @@ public class UserService {
      *    在 ShardingSphere LOCAL 事务下，若主表插入异常，除依赖 Spring 本地事务回滚外，
      *    在 catch 中显式对已插入的 userMobile 凭证执行物理补偿删除，彻底消除半成功孤儿数据；
      * 4. 成功后写布隆过滤器快速查重。
+     * @throws TicketFlowFrameException 手机号已被注册（{@code USER_MOBILE_EXIST}）或注册校验链拒绝
      */
     @Transactional(rollbackFor = Exception.class)
     @ServiceLock(lockType = LockType.Write, name = REGISTER_USER_LOCK, keys = {"#userRegisterDto.mobile"})
@@ -183,6 +184,7 @@ public class UserService {
      * <p>
      * 布隆说"不存在"就直接放行——那是有极小概率的假阴性，由
      * {@code uk_user_mobile_mobile} 唯一键兜底（并发/漏判时由数据库给出最终答案）。
+     * @throws TicketFlowFrameException 手机号已注册（{@code USER_MOBILE_EXIST}）
      */
     public void doExist(String mobile) {
         if (!bloomFilterHandler.contains(mobile)) {
@@ -196,11 +198,15 @@ public class UserService {
     }
 
     /**
-     * 登录
+     * 登录：验证码校验 → 手机号/邮箱定位用户（错误计数 ≥5 拒绝）→ BCrypt 校验密码 →
+     * 清零失败计数 → 写会话并签发 JWT。
+     * <p>
+     * 登录失败会累计 1 分钟窗口内的错误次数；登录成功清零，避免正常用户被误锁。
+     * 会话中的用户副本已清空密码哈希。
      *
-     * @param userLoginDto 登录入参
-     * @return 用户信息
-     *
+     * @param userLoginDto 登录入参（渠道 code、手机号或邮箱、密码、验证码）
+     * @return 用户 id 与 JWT token
+     * @throws TicketFlowFrameException 账号定位失败、密码错误、失败次数超限或验证码校验失败（对应 {@code USER_*} / {@code *_ERROR_COUNT_TOO_MANY} 错误码）
      */
     public UserLoginVo login(UserLoginDto userLoginDto) {
         UserLoginVo userLoginVo = new UserLoginVo();
@@ -315,12 +321,28 @@ public class UserService {
         }
     }
 
+    /**
+     * 签发 JWT：payload 携带 userId，有效期取 {@code token.expire.time}（分钟）。
+     *
+     * @param userId      用户 id
+     * @param tokenSecret 渠道签名密钥
+     * @return JWT 字符串
+     */
     public String createToken(Long userId, String tokenSecret) {
         Map<String, Object> map = new HashMap<>(4);
         map.put("userId", userId);
         return TokenUtil.createToken(String.valueOf(uidGenerator.getUid()), JSON.toJSONString(map), tokenExpireTime * 60 * 1000, tokenSecret);
     }
 
+    /**
+     * 登出：按渠道密钥解析 token 得到 userId，删除该渠道下的用户会话。
+     * <p>
+     * token 无法解析时抛 {@code USER_EMPTY}；解析成功但 userId 为空时静默返回 true。
+     *
+     * @param userLogoutDto 渠道 code 与 token
+     * @return 固定返回 true
+     * @throws TicketFlowFrameException token 无法解析（{@code USER_EMPTY}）
+     */
     public Boolean logout(UserLogoutDto userLogoutDto) {
         String userStr = TokenUtil.parseToken(userLogoutDto.getToken(), getChannelDataByCode(userLogoutDto.getCode())
                 .getTokenSecret());
@@ -334,6 +356,12 @@ public class UserService {
         return true;
     }
 
+    /**
+     * 查询渠道配置（含 token 签名密钥）：先读 Redis，未命中查库并回填 5 分钟。
+     *
+     * @param code 渠道 code
+     * @return 渠道配置
+     */
     public GetChannelDataVo getChannelDataByCode(String code) {
         GetChannelDataVo channelDataVo = getChannelDataByRedis(code);
         if (Objects.nonNull(channelDataVo)) {
@@ -358,6 +386,7 @@ public class UserService {
      * <p>
      * 显式白名单赋值，不用 {@code copyProperties}：DTO 一旦被加字段（例如 mobile /
      * relName / idNumber），copyProperties 会把它悄悄变成可写字段，绕过手机号换绑与实名的全部校验。
+     * @throws TicketFlowFrameException 用户不存在（{@code USER_EMPTY}）
      */
     @Transactional(rollbackFor = Exception.class)
     public void update(UserUpdateDto userUpdateDto) {
@@ -372,6 +401,12 @@ public class UserService {
         userMapper.updateById(updateUser);
     }
 
+    /**
+     * 修改密码：校验用户存在与原密码（BCrypt），写入新密码哈希后立即失效当前渠道会话。
+     *
+     * @param userUpdatePasswordDto 用户 id、原密码与新密码
+     * @throws TicketFlowFrameException 用户不存在或原密码错误（{@code NAME_PASSWORD_ERROR}）
+     */
     @Transactional(rollbackFor = Exception.class)
     public void updatePassword(UserUpdatePasswordDto userUpdatePasswordDto) {
         User user = userMapper.selectById(userUpdatePasswordDto.getId());
@@ -391,6 +426,15 @@ public class UserService {
         invalidateSession(user.getId());
     }
 
+    /**
+     * 换绑邮箱：新邮箱判重 → 先写入 {@code d_user_email} 占位 → 更新主表（失败时删除占位补偿）
+     * → 删除旧邮箱映射 → 使会话失效。
+     * <p>
+     * 与旧邮箱相同直接返回；写锁按新邮箱维度，挡住并发换绑到同一邮箱。
+     *
+     * @param userUpdateEmailDto 用户 id 与新邮箱
+     * @throws TicketFlowFrameException 用户不存在、新邮箱为空或已被占用
+     */
     @Transactional(rollbackFor = Exception.class)
     @ServiceLock(lockType = LockType.Write, name = REGISTER_USER_LOCK, keys = {"#userUpdateEmailDto.email"})
     public void updateEmail(UserUpdateEmailDto userUpdateEmailDto) {
@@ -455,6 +499,15 @@ public class UserService {
         invalidateSession(user.getId());
     }
 
+    /**
+     * 换绑手机号：判重（布隆 + 库）→ 先写入 {@code d_user_mobile} 占位 → 更新主表
+     * （失败时删除占位补偿）→ 删除旧手机映射 → 新号加入布隆 → 使会话失效。
+     * <p>
+     * 与旧手机号相同直接返回；写锁按新手机号维度，挡住并发换绑到同一号码。
+     *
+     * @param userUpdateMobileDto 用户 id 与新手机号
+     * @throws TicketFlowFrameException 用户不存在、新手机号为空或已被占用
+     */
     @Transactional(rollbackFor = Exception.class)
     @ServiceLock(lockType = LockType.Write, name = REGISTER_USER_LOCK, keys = {"#userUpdateMobileDto.mobile"})
     public void updateMobile(UserUpdateMobileDto userUpdateMobileDto) {
@@ -536,6 +589,7 @@ public class UserService {
 
     /**
      * 实名信息补录：只允许提交一次，已认证用户直接拒绝，保证身份信息不可被覆盖。
+     * @throws TicketFlowFrameException 用户不存在（{@code USER_EMPTY}）或已完成实名认证（{@code USER_AUTHENTICATION}）
      */
     @Transactional(rollbackFor = Exception.class)
     public void authentication(UserAuthenticationDto userAuthenticationDto) {
@@ -554,6 +608,13 @@ public class UserService {
         userMapper.updateById(updateUser);
     }
 
+    /**
+     * 按用户 id 查询用户信息。
+     *
+     * @param userIdDto 用户 id
+     * @return 用户信息
+     * @throws TicketFlowFrameException 用户不存在（{@code USER_EMPTY}）
+     */
     public UserVo getById(UserIdDto userIdDto) {
         User user = userMapper.selectById(userIdDto.getId());
         if (Objects.isNull(user)) {
@@ -564,6 +625,13 @@ public class UserService {
         return userVo;
     }
 
+    /**
+     * 查询用户及其常用观演人列表（内部接口，供订单详情聚合）。
+     *
+     * @param userGetAndTicketUserListDto 用户 id
+     * @return 用户信息 + 观演人列表（可能为空列表）
+     * @throws TicketFlowFrameException 用户不存在
+     */
     public UserGetAndTicketUserListVo getUserAndTicketUserList(final UserGetAndTicketUserListDto userGetAndTicketUserListDto) {
         UserIdDto userIdDto = new UserIdDto();
         userIdDto.setId(userGetAndTicketUserListDto.getUserId());

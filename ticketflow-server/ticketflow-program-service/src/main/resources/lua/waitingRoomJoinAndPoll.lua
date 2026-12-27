@@ -21,6 +21,7 @@ local user_id = ARGV[2]
 local cursor = tonumber(redis.call('GET', cursor_key) or '0')
 
 if action == 'enter' then
+    -- 已取过号则复用原序号，否则 INCR 发新号；seq <= cursor 即视为已放行
     local existing = redis.call('HGET', user_seq_key, user_id)
     local seq
     if existing then
@@ -38,6 +39,7 @@ if action == 'enter' then
     end
     return string.format('{"code":0,"seq":%d,"cursor":%d,"admitted":false}', seq, cursor)
 elseif action == 'poll' then
+    -- 未取过号返回 seq=0 且未放行；已取号按当前 cursor 判断是否放行
     local existing = redis.call('HGET', user_seq_key, user_id)
     if not existing then
         return string.format('{"code":0,"seq":0,"cursor":%d,"admitted":false}', cursor)
@@ -52,6 +54,7 @@ elseif action == 'poll' then
     end
     return string.format('{"code":0,"seq":%d,"cursor":%d,"admitted":false}', seq, cursor)
 elseif action == 'consume' then
+    -- 一证一单：seqNo 非法或 used_bm 已置位返回 300510；否则置位并放行
     local seq = tonumber(ARGV[3])
     if not seq or seq <= 0 then
         return '{"code":300510,"seq":0,"cursor":0,"admitted":false}'

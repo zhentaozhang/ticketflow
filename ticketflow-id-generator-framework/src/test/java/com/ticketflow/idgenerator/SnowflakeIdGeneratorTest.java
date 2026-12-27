@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 雪花 ID 生成器测试：位布局、同毫秒唯一性、基因订单号不污染 worker/dataCenter 位、序列耗尽等待与时钟回拨异常。
+ */
 class SnowflakeIdGeneratorTest {
 
     private static final long WORKER_ID = 1L;

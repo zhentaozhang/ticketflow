@@ -43,12 +43,15 @@ public @interface RepeatLimit {
      * 期间相同 name+keys 的请求直接快速失败；
      * durationTime = 0（默认）：仅防并发（锁持有期间互斥），不写入幂等标记，
      * 业务完成后相同请求可再次执行。Kafka 消费幂等等场景应显式配置 durationTime。
+     *
+     * @return 幂等保持时间（秒）
      */
     long durationTime() default 0L;
 
     /**
-     * 当请求触发防重复执行限制时的提示信息
+     * 当请求触发防重复执行限制时的提示信息。
      *
+     * @return 提示信息
      */
     String message() default "提交频繁，请稍后重试";
 

@@ -66,6 +66,12 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
      */
     private final AlipayProperties aliPayProperties;
     
+    /**
+     * 电脑网站支付：以 {@code FAST_INSTANT_TRADE_PAY} 构建支付宝页面支付请求，返回表单 HTML/响应体。
+     * <p>
+     * 渠道调用异常统一转 {@code PAY_ERROR}。
+     * @throws TicketFlowFrameException 渠道调用异常（{@code PAY_ERROR}）
+     */
     @Override
     public PayResult pay(String outTradeNo, BigDecimal price, String subject, String notifyUrl, String returnUrl){
         try {
@@ -92,6 +98,9 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         }
     }
     
+    /**
+     * 用支付宝公钥做 RSA2 异步通知验签；异常按验签失败处理。
+     */
     @Override
     public boolean signVerify(final Map<String, String> params) {
         try {
@@ -107,6 +116,9 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         
     }
     
+    /**
+     * 回调数据校验：金额与账单一致、seller_id 与 app_id 与配置一致，任一不符返回 false。
+     */
     @Override
     public boolean dataVerify(final Map<String, String> params, PayBill payBill) {
         String totalAmount = params.get("total_amount");
@@ -202,6 +214,13 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         return tradeResult;
     }
     
+    /**
+     * 发起退款：以 {@code outRefundNo} 作为 {@code out_request_no} 幂等键。
+     * <p>
+     * 渠道明确拒绝（金额超可退/交易状态不允许等）返回失败，允许上层用同一幂等键重入；
+     * 其余失败按结果未知返回，退款单保持受理态等待确认，不把可能已退出的钱记成失败。
+     * @throws TicketFlowFrameException 渠道调用异常（{@code REFUND_ERROR}）
+     */
     @Override
     public RefundResult refund(String outTradeNo, BigDecimal price, BigDecimal originalAmount, String reason, String outRefundNo) {
         AlipayTradeRefundRequest request = new AlipayTradeRefundRequest();
@@ -243,6 +262,7 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
      * @return 只有明确失败（REFUND_FAIL/REFUND_CLOSED 或渠道侧交易不存在）才返回失败态，
      *         查询无结论时返回 unknown，调用方必须保持退款单原状态、下轮再查；
      *         渠道调用本身异常时抛 {@link TicketFlowFrameException}（与 refund 一致），本轮按失败处理
+     * @throws TicketFlowFrameException 渠道调用异常（{@code REFUND_ERROR}）
      */
     @Override
     public RefundResult queryRefund(String outTradeNo, String outRefundNo) {
@@ -291,6 +311,9 @@ public class AlipayStrategyHandler implements PayStrategyHandler {
         }
     }
     
+    /**
+     * 渠道标识：{@code alipay}。
+     */
     @Override
     public String getChannel() {
         return PayChannel.ALIPAY.getValue();

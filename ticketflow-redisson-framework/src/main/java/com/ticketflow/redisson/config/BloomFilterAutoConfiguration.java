@@ -14,7 +14,11 @@ import org.springframework.context.annotation.Bean;
 public class BloomFilterAutoConfiguration {
     
     /**
-     * 布隆过滤器
+     * 布隆过滤器。
+     *
+     * @param redissonClient        Redisson 客户端
+     * @param bloomFilterProperties 布隆过滤器配置
+     * @return 布隆过滤器处理器
      */
     @Bean
     public BloomFilterHandler rBloomFilterUtil(RedissonClient redissonClient, BloomFilterProperties bloomFilterProperties) {

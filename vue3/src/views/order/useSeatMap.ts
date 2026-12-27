@@ -7,8 +7,8 @@ import { codeEquals } from '@/utils/code'
  *
  * 后端 `SeatVo.sellStatus` 是 `Integer`（1未售卖 2锁定 3已售卖，见
  * ticketflow-common/src/main/java/com/ticketflow/enums/SellStatus.java），
- * JSON 落到前端是 **number**。所以这里存数字，比较一律走 codeEquals，
- * 不再用 `=== '1'`（`1 === '1'` 为 false，会让每个座位都被判成已售）。
+ * JSON 落到前端是 **number**。所以这里存数字，比较一律走 codeEquals
+ * （`=== '1'` 对数字 1 恒为 false，会让每个座位都被判成已售）。
  */
 export const SEAT_STATUS_AVAILABLE = 1
 /** 每笔订单最多可选座位数的兜底值（真实上限由节目详情接口下发） */

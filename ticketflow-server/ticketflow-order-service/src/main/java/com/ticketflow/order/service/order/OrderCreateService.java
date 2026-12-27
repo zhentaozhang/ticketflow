@@ -85,11 +85,25 @@ public class OrderCreateService {
     private final RedisCache redisCache;
     private final TransactionTemplate transactionTemplate;
 
+    /**
+     * 事务内建单：写入主订单、购票人明细、流水与订单节目关联；订单号已存在抛 {@code ORDER_EXIST}。
+     *
+     * @param orderCreateMq Kafka 建单消息
+     * @return 订单号字符串
+     */
     @Transactional(rollbackFor = Exception.class)
     public String createByMq(OrderCreateMq orderCreateMq) {
         return doCreate(orderCreateMq);
     }
 
+    /**
+     * 事务内建单（命令对象版本）：订单号已存在抛 {@code ORDER_EXIST}，
+     * 同一事务写入主订单、购票人明细、流水与订单节目；限购计数已在节目服务 Lua 中完成，此处不再累加。
+     *
+     * @param orderCreateDomain 建单命令
+     * @return 订单号字符串
+     * @throws TicketFlowFrameException 订单号已存在（{@code ORDER_EXIST}）
+     */
     @Transactional(rollbackFor = Exception.class)
     public String doCreate(OrderCreateCommand orderCreateDomain) {
         LambdaQueryWrapper<Order> orderLambdaQueryWrapper =
@@ -135,8 +149,17 @@ public class OrderCreateService {
         return String.valueOf(order.getOrderNumber());
     }
 
-    // V2 Kafka 消费者入口：先 Feign 锁定 program 侧的座位+库存，再在本事务建 DB 订单。
-    // 重复消息由前置 selectOne、DB 唯一索引与 ORDER_EXIST 幂等特判共同兜底。
+    /**
+     * V2 Kafka 建单：幂等前置检查 → Feign 锁座扣余票（事务外）→ 本地事务建单
+     * （失败时反向恢复节目侧 DB 与锁座凭据）→ 写 10 分钟完成标记。
+     * <p>
+     * 重复消息按订单号幂等返回已有订单；确定性业务失败包装为
+     * {@link NonRetryableOrderException}，其余异常原样抛出供消费端重试。
+     *
+     * @param orderCreateMq Kafka 建单消息
+     * @return 订单号字符串
+     * @throws TicketFlowFrameException 远程锁座扣余票失败（透传节目服务错误码）或本地建单失败（已先反向恢复节目数据）
+     */
     @RepeatLimit(name = CREATE_PROGRAM_ORDER_MQ, keys = {"#orderCreateMq.orderNumber"}, durationTime = 0)
     public String createMq(OrderCreateMq orderCreateMq) {
         // 幂等前置校验必须早于远程扣减，否则重复消息会再次锁定座位。

@@ -106,6 +106,9 @@ public class RecordOrphanScanner {
     private final ScheduledRoundRunner runner = ScheduledRoundRunner.create(
             "program-record-orphan-scan", Metrics.ORPHAN_SCAN_ROUND_TOTAL, this::metricRegistry);
 
+    /**
+     * 停机时关闭孤儿锁座扫描专用线程并等待在途轮次结束。
+     */
     @PreDestroy
     public void shutdown() {
         runner.shutdown();

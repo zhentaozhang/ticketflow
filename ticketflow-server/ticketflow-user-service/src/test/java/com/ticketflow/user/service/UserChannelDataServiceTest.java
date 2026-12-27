@@ -23,6 +23,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/**
+ * 渠道数据服务测试：内部调用返回密钥字段，渠道不存在或未启用时抛异常。
+ */
 @ExtendWith(MockitoExtension.class)
 class UserChannelDataServiceTest {
 

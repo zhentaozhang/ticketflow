@@ -134,6 +134,9 @@ public class OrderCompensationService {
         }
     }
 
+    /**
+     * 判断该节目的丢弃订单补偿队列是否已空（{@code DISCARD_ORDER} 列表长度为 0 或不存在）。
+     */
     public boolean isCompensationQueueEmpty(Long programId) {
         try {
             Long discardLength = redisCache.lenForList(

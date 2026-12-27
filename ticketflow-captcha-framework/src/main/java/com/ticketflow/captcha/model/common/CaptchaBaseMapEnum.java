@@ -5,7 +5,9 @@ package com.ticketflow.captcha.model.common;
  */
 public enum CaptchaBaseMapEnum {
 
+    /** 背景原图。 */
     ORIGINAL("ORIGINAL"),
+    /** 滑块拼图模板。 */
     SLIDING_BLOCK("SLIDING_BLOCK");
 
     private final String codeValue;

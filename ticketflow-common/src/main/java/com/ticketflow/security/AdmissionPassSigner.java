@@ -42,10 +42,29 @@ public final class AdmissionPassSigner {
         this.activeKeyId = activeKeyId;
     }
 
+    /**
+     * 用当前时间与默认有效期（60 秒）签发通行证。
+     *
+     * @param userId    用户 id
+     * @param programId 节目 id
+     * @param seqNo     排队序号（0 表示直通，不做一次性消费）
+     * @return Base64Url 编码的通行证
+     */
     public String issue(String userId, Long programId, Long seqNo) {
         return issue(userId, programId, seqNo, System.currentTimeMillis(), DEFAULT_TTL_MILLIS);
     }
 
+    /**
+     * 签发通行证：载荷含版本、activeKeyId、userId、programId、seqNo 与过期时间，HMAC-SHA256 签名。
+     *
+     * @param userId      用户 id
+     * @param programId   节目 id
+     * @param seqNo       排队序号
+     * @param nowEpochMs  当前时间（毫秒），用于计算过期时间
+     * @param ttlMillis   有效期（毫秒），必须大于 0
+     * @return Base64Url 编码的通行证
+     * @throws IllegalArgumentException 参数为 null 或 ttl 非正
+     */
     public String issue(String userId, Long programId, Long seqNo, long nowEpochMs, long ttlMillis) {
         if (userId == null || programId == null || seqNo == null || ttlMillis <= 0) {
             throw new IllegalArgumentException("通行证参数非法");
@@ -57,10 +76,27 @@ public final class AdmissionPassSigner {
         return encode(payload + "|" + signature);
     }
 
+    /**
+     * 用当前时间验签通行证。
+     *
+     * @param token             通行证字符串
+     * @param expectedUserId    期望用户 id
+     * @param expectedProgramId 期望节目 id（null 表示不校验节目）
+     * @return 校验通过返回声明，否则返回 {@link Optional#empty()}
+     */
     public Optional<AdmissionPassClaims> verify(String token, String expectedUserId, Long expectedProgramId) {
         return verify(token, expectedUserId, expectedProgramId, System.currentTimeMillis());
     }
 
+    /**
+     * 验签通行证：校验版本、keyId 对应的密钥、HMAC（常量时间比较）、userId、programId 与过期时间。
+     *
+     * @param token             通行证字符串
+     * @param expectedUserId    期望用户 id
+     * @param expectedProgramId 期望节目 id（null 表示不校验节目）
+     * @param nowEpochMs        当前时间（毫秒）
+     * @return 校验通过返回声明，否则返回 {@link Optional#empty()}
+     */
     public Optional<AdmissionPassClaims> verify(String token, String expectedUserId,
                                                 Long expectedProgramId, long nowEpochMs) {
         if (token == null || token.isEmpty() || expectedUserId == null) {
@@ -107,6 +143,11 @@ public final class AdmissionPassSigner {
         return Optional.of(new AdmissionPassClaims(keyId, parts[2], programId, seqNo, expireEpochMs));
     }
 
+    /**
+     * 当前签发使用的密钥标识。
+     *
+     * @return 当前 activeKeyId
+     */
     public String activeKeyId() {
         return activeKeyId;
     }
@@ -129,6 +170,15 @@ public final class AdmissionPassSigner {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /**
+     * 验签通过后的通行证声明。
+     *
+     * @param keyId         签发使用的密钥标识
+     * @param userId        用户 id
+     * @param programId     节目 id
+     * @param seqNo         排队序号（0 表示直通）
+     * @param expireEpochMs 过期时间（毫秒）
+     */
     public record AdmissionPassClaims(String keyId, String userId, Long programId,
                                       Long seqNo, long expireEpochMs) {
     }

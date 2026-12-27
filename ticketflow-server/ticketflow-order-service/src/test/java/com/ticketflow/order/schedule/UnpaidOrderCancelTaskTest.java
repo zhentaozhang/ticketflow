@@ -34,6 +34,9 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 未支付订单关单任务测试：渠道已支付时收敛而非取消、查单失败保守处理、单笔失败不阻断后续订单。
+ */
 class UnpaidOrderCancelTaskTest {
 
     private OrderService orderService;

@@ -61,14 +61,23 @@ public final class LocalCache<K, V> {
                 .build());
     }
 
+    /**
+     * 读取缓存，未命中返回 null（不触发加载）。
+     */
     public V get(K key) {
         return cache.getIfPresent(key);
     }
 
+    /**
+     * 读取缓存，未命中时用 loader 同步加载并写入（同 key 并发加载由 Caffeine 合并）。
+     */
     public V get(K key, Function<K, V> loader) {
         return cache.get(key, loader);
     }
 
+    /**
+     * 主动失效指定 key。
+     */
     public void del(K key) {
         cache.invalidate(key);
     }

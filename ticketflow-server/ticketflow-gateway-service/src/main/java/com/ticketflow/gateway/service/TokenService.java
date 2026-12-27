@@ -35,6 +35,13 @@ public class TokenService {
             .expireAfterWrite(1, TimeUnit.SECONDS)
             .build();
 
+    /**
+     * 解析 JWT 并提取 userId。
+     *
+     * @param token       JWT
+     * @param tokenSecret 渠道签名密钥
+     * @return userId 字符串；token 无效或 payload 无 userId 返回 null
+     */
     public String parseToken(String token,String tokenSecret){
         String userStr = TokenUtil.parseToken(token,tokenSecret);
         if (StringUtil.isNotEmpty(userStr)) {
@@ -43,6 +50,17 @@ public class TokenService {
         return null;
     }
 
+    /**
+     * 获取登录用户：解析 token 得到 userId，再读取并校验带签名的会话（本地缓存 1 秒）。
+     * <p>
+     * 会话缺失、签名不匹配或 userId 非数字均抛 {@code LOGIN_USER_NOT_EXIST}。
+     *
+     * @param token       JWT
+     * @param code        渠道 code
+     * @param tokenSecret 渠道签名密钥
+     * @return 网关用户信息
+     * @throws TicketFlowFrameException 会话缺失、签名不匹配或 userId 非法（{@code LOGIN_USER_NOT_EXIST}）
+     */
     public GatewayUserVo getUser(String token, String code, String tokenSecret) {
         String cacheKey = code + ":" + token;
         GatewayUserVo cached = sessionLocalCache.getIfPresent(cacheKey);

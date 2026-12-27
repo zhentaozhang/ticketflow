@@ -39,7 +39,7 @@ import static com.ticketflow.redisson.repeatlimit.constant.RepeatLimitRedisKeys.
  * 第一层 — 本地 ReentrantLock（快速失败，同 JVM 内并发）
  * 第二层 — Redis Reentrant Lock + tryLock(0)（非阻塞快速失败，跨进程互斥）
  *
- * @Order(-11) 确保在 @Transactional 之前获取锁。
+ * 切面顺序由 {@code @Order(-11)} 指定，确保在事务拦截器之前获取锁。
  */
 @Slf4j
 @Aspect
@@ -56,6 +56,15 @@ public class RepeatLimitAspect {
     private final RedissonBucketClient redissonDataHandle;
 
 
+    /**
+     * 方法级 {@code @RepeatLimit} 切面：本地锁 + 分布式锁防并发，durationTime &gt; 0 时
+     * 业务成功后写入幂等标记并在窗口内拒绝重复请求。
+     *
+     * @param joinPoint   连接点
+     * @param repeatLimit 方法上的防重注解
+     * @return 业务方法返回值
+     * @throws Throwable 业务方法异常或重复请求异常
+     */
     @Around("@annotation(repeatLimit)")
     public Object around(ProceedingJoinPoint joinPoint, RepeatLimit repeatLimit) throws Throwable {
         return executeWithLimit(joinPoint, repeatLimit);
@@ -64,6 +73,11 @@ public class RepeatLimitAspect {
     /**
      * 类级 @RepeatLimit 支持：类注解作为默认配置；方法上已有 @RepeatLimit 时直接放行，
      * 交由方法级切面处理（避免双重加锁），语义与 @Transactional 一致（方法级覆盖类级）。
+     *
+     * @param joinPoint   连接点
+     * @param repeatLimit 类上的防重注解
+     * @return 业务方法返回值
+     * @throws Throwable 业务方法异常或重复请求异常
      */
     @Around("@within(repeatLimit)")
     public Object aroundClass(ProceedingJoinPoint joinPoint, RepeatLimit repeatLimit) throws Throwable {

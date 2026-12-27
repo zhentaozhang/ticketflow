@@ -21,6 +21,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * ES 索引服务测试：删除文档失败保留补偿标记，成功后清除标记。
+ */
 class SearchIndexServiceTest {
 
     private BusinessEsHandle businessEsHandle;

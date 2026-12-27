@@ -32,6 +32,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * 分布式限流过滤器测试：放行/拒绝、Redis 异常 fail-open、actuator 放行、参数校验与路由桶最长前缀匹配。
+ */
 @ExtendWith(MockitoExtension.class)
 class DistributedRateLimitFilterTest {
 

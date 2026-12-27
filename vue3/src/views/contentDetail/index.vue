@@ -95,7 +95,7 @@ import {
 } from '@/utils/orderContext'
 import type { ProgramDetailVo, ProgramItem, TicketCategoryVo } from '@/types/api'
 
-/** 海报兜底：轻量占位，不再复用首页 1MB 的 banner */
+/** 海报兜底：轻量 SVG 占位，避免加载首页 banner 大图 */
 const posterFallback =
   'data:image/svg+xml;charset=utf-8,' +
   encodeURIComponent(

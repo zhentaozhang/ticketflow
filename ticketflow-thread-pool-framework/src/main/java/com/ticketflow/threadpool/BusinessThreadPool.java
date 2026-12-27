@@ -11,8 +11,8 @@ import java.util.concurrent.Future;
  * 避免占用 Tomcat / Gateway 的工作线程。
  * <p>
  * 已统一走 {@link ThreadPoolFactory#bulkhead} 治理层：上下文传播（MDC traceId / BaseParameterHolder）
- * 由 {@link ContextAwareThreadPoolExecutor} 在 execute/submit 时自动透传，
- * 不再手动 {@code BaseThreadPool.wrapTask}；线程命名、指标埋点与优雅停机由工厂统一收口。
+ * 由 {@link ContextAwareThreadPoolExecutor} 在 execute/submit 时自动透传，无需手动
+ * {@code BaseThreadPool.wrapTask}；线程命名、指标埋点与优雅停机由工厂统一收口。
  * 拒绝策略保留 {@code BusinessAbortPolicy}（记录队列积压/活跃线程/池大小后抛异常），
  * 与「不丢任务」的 CallerRunsPolicy 语义互斥，故未改用 bulkhead 默认拒绝策略。
  */
@@ -52,10 +52,22 @@ public class BusinessThreadPool {
     private BusinessThreadPool() {
     }
 
+    /**
+     * 提交无返回值任务（自动透传 MDC 与 BaseParameterHolder 上下文）。
+     *
+     * @param r 待执行任务
+     */
     public static void execute(Runnable r) {
         EXECUTOR.execute(r);
     }
 
+    /**
+     * 提交带返回值任务（自动透传 MDC 与 BaseParameterHolder 上下文）。
+     *
+     * @param c 待执行任务
+     * @param <T> 返回值类型
+     * @return 异步执行结果
+     */
     public static <T> Future<T> submit(Callable<T> c) {
         return EXECUTOR.submit(c);
     }

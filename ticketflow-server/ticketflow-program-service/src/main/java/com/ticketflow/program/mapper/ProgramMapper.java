@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * 节目表 Mapper 接口。
  *
- * extends BaseMapper<Program>：
+ * {@code extends BaseMapper<Program>}：
  *   MyBatis Plus 内置了 insert/deleteById/updateById/selectById/selectList 等方法，
  *   这里不用写任何代码就拥有了这些基础 CRUD。
  *

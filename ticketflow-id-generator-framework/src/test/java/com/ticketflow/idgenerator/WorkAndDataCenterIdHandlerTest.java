@@ -18,6 +18,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+/**
+ * WorkId/DataCenterId 租约处理器测试：租约获取、续约/失败计数、释放与停机销毁，以及租约不可用时快速失败而非碰撞发号。
+ */
 @ExtendWith(MockitoExtension.class)
 class WorkAndDataCenterIdHandlerTest {
 

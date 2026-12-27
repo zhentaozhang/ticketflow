@@ -32,6 +32,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * @RepeatLimit 切面测试：已有成功标记/本地锁不可用/分布式锁不可用均拒绝；成功标记写入取决于 durationTime；类级与方法级注解不叠加。
+ */
 @ExtendWith(MockitoExtension.class)
 class RepeatLimitAspectTest {
 

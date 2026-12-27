@@ -25,6 +25,10 @@ import reactor.core.publisher.Mono;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class TraceIdFilter implements WebFilter {
 
+    /**
+     * 解析或生成 32 位十六进制 TraceId，写入响应头并补齐/覆盖下游的
+     * {@code X-Trace-Id} 与 W3C {@code traceparent}。
+     */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String existingTraceId = resolveExistingTraceId(exchange.getRequest());

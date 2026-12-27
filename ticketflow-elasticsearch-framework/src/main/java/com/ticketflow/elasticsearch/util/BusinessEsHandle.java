@@ -57,6 +57,7 @@ public class BusinessEsHandle {
      * 导致 yellow —— 这些都不会抛异常，但索引其实没建好。
      *
      * @return true = ES 明确 acknowledged；false = 开关关闭/参数为空/ES 未确认
+     * @throws IOException ES 请求或响应解析异常
      */
     public boolean createIndex(String indexName, List<EsDocumentMappingDto> list) throws IOException {
         if (!Boolean.TRUE.equals(esSwitch)) {
@@ -286,6 +287,7 @@ public class BusinessEsHandle {
      * @param esDataQueryDtoList 参数
      * @param clazz              返回的类型
      * @return List
+     * @throws IOException ES 请求或响应解析异常
      */
     public <T> List<T> query(String indexName, List<EsDataQueryDto> esDataQueryDtoList, Class<T> clazz) throws IOException {
         List<T> list = new ArrayList<>();
@@ -305,6 +307,7 @@ public class BusinessEsHandle {
      * @param pageSize           页大小
      * @param clazz              返回的类型
      * @return PageVo
+     * @throws IOException ES 请求或响应解析异常
      */
     public <T> PageVo<T> queryPage(String indexName, List<EsDataQueryDto> esDataQueryDtoList, Integer pageNo, Integer pageSize, Class<T> clazz) throws IOException {
         return queryPage(indexName, esDataQueryDtoList, null, null, pageNo, pageSize, clazz);
@@ -324,6 +327,7 @@ public class BusinessEsHandle {
      * @param pageSize           页大小
      * @param clazz              返回的类型
      * @return PageVo
+     * @throws IOException ES 请求或响应解析异常
      */
     public <T> PageVo<T> queryPage(String indexName, List<EsDataQueryDto> esDataQueryDtoList, String sortParam, String sortOrder, Integer pageNo, Integer pageSize, Class<T> clazz) throws IOException {
         List<T> list = new ArrayList<>();
@@ -403,6 +407,9 @@ public class BusinessEsHandle {
         return dsl.toJSONString();
     }
 
+    /**
+     * 构造 term 精确查询子句：{@code {"term": {field: value}}}。
+     */
     public static JSONObject termQuery(String field, Object value) {
         JSONObject body = new JSONObject();
         body.put(field, value);
@@ -411,6 +418,9 @@ public class BusinessEsHandle {
         return query;
     }
 
+    /**
+     * 构造 match 分词查询子句：{@code {"match": {field: value}}}。
+     */
     public static JSONObject matchQuery(String field, Object value) {
         JSONObject body = new JSONObject();
         body.put(field, value);
@@ -429,6 +439,14 @@ public class BusinessEsHandle {
         return query;
     }
 
+    /**
+     * 构造时间范围查询子句：{@code {"range": {field: {gte, lte}}}}，
+     * 边界使用 epoch 毫秒（避免日期字符串格式与 ES date 映射不兼容）。
+     *
+     * @param field     字段名
+     * @param startTime 起始时间（含），null 表示不限
+     * @param endTime   结束时间（含），null 表示不限
+     */
     public static JSONObject rangeQuery(String field, Date startTime, Date endTime) {
         JSONObject bounds = new JSONObject();
         // 用 epoch 毫秒，而不是 Date 对象：fastjson 会把 Date 序列化成 "yyyy-MM-dd HH:mm:ss"，
@@ -481,6 +499,7 @@ public class BusinessEsHandle {
      * ES 查询执行核心：发送 DSL → 解析 response → 反序列化到 list/pageVo。
      * 处理 ES 7.x+ total 格式差异（hits.total 从数字变为对象）。
      * 支持 highlight 回填和高亮字段替换、sort 值提取。
+     * @throws IOException ES 请求或响应解析异常
      */
     public <T> void executeQuery(String indexName, List<T> list, PageVo<T> pageVo, Class<T> clazz,
                                  String searchDsl, List<String> highLightFieldNameList) throws IOException {

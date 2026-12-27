@@ -9,6 +9,9 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Lua 入参序列化测试：大数值 id 以 JSON 字符串输出，避免精度丢失。
+ */
 class LuaPayloadTest {
 
     @Test

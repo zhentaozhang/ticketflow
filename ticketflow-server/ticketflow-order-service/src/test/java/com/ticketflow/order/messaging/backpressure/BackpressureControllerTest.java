@@ -22,6 +22,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.atLeastOnce;
 
+/**
+ * Kafka 消费背压控制器测试：连接池活跃率/排队线程触发暂停与恢复、paused 状态微休眠、监听器缺失留痕。
+ */
 class BackpressureControllerTest {
 
     private DataSourcePoolMonitor monitor;

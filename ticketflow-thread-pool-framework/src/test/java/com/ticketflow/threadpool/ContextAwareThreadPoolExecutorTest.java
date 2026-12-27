@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 上下文透传线程池测试：execute/submit 透传 MDC 与 BaseParameterHolder，执行后恢复；无上下文与 null 任务行为。
+ */
 class ContextAwareThreadPoolExecutorTest {
 
     private ContextAwareThreadPoolExecutor executor;

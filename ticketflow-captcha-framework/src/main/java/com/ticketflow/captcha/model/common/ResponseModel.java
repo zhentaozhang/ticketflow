@@ -37,11 +37,18 @@ public class ResponseModel implements Serializable {
     public static ResponseModel success(){
         return ResponseModel.successMsg("成功");
     }
+    /**
+     * 成功响应（repCode=0000，repMsg="成功"）。
+     */
     public static ResponseModel successMsg(String message){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepMsg(message);
         return responseModel;
     }
+
+    /**
+     * 成功响应并携带数据（repCode=0000）。
+     */
     public static ResponseModel successData(Object data){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepCode(RepCodeEnum.SUCCESS.getCode());
@@ -50,19 +57,27 @@ public class ResponseModel implements Serializable {
     }
 
     /**
-     * 失败
+     * 失败响应：使用枚举的码值与描述。
      */
     public static ResponseModel errorMsg(RepCodeEnum message){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepCodeEnum(message);
         return responseModel;
     }
+
+    /**
+     * 失败响应：repCode 固定为 0001，repMsg 为传入消息。
+     */
     public static ResponseModel errorMsg(String message){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepCode(RepCodeEnum.ERROR.getCode());
         responseModel.setRepMsg(message);
         return responseModel;
     }
+
+    /**
+     * 失败响应：使用枚举码值并覆盖为自定义消息。
+     */
     public static ResponseModel errorMsg(RepCodeEnum repCodeEnum, String message){
         ResponseModel responseModel = new ResponseModel();
         responseModel.setRepCode(repCodeEnum.getCode());
@@ -76,7 +91,10 @@ public class ResponseModel implements Serializable {
 				+ repMsg + '\'' + ", repData=" + repData + '}';
 	}
 
-	public boolean isSuccess(){
+    /**
+     * 是否成功：repCode 等于 SUCCESS 的码值 0000。
+     */
+    public boolean isSuccess(){
         return StringUtils.equals(repCode, RepCodeEnum.SUCCESS.getCode());
     }
 
@@ -87,6 +105,9 @@ public class ResponseModel implements Serializable {
     public void setRepCode(String repCode) {
         this.repCode = repCode;
     }
+    /**
+     * 同时设置 repCode 与 repMsg 为枚举的码值和描述。
+     */
     public void setRepCodeEnum(RepCodeEnum repCodeEnum) {
         this.repCode=repCodeEnum.getCode();
         this.repMsg=repCodeEnum.getDesc();

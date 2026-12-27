@@ -428,7 +428,11 @@ public enum BaseCode {
         return this.msg == null ? "" : this.msg;
     }
 
-    /** 稳定不变的字符串标识（对应 AIP-193 的 reason），用于日志/对外暴露/前端判类。 */
+    /**
+     * 稳定不变的字符串标识（对应 AIP-193 的 reason），用于日志/对外暴露/前端判类。
+     *
+     * @return reason 字符串
+     */
     public String getReason() {
         return this.reason;
     }
@@ -445,12 +449,18 @@ public enum BaseCode {
      * 是否值得重试（由类别派生，无需手写可重试码集合）。
      * <p>
      * 只有"并发争抢/限额"与"外部依赖暂不可用"会自愈；参数错、资源不存在、状态冲突重试都不会变。
+     *
+     * @return true 表示可按退避策略重试
      */
     public boolean isRetryable() {
         return this.category.isRetryable();
     }
 
-    /** 是否需要前端跳登录（会话类问题）。 */
+    /**
+     * 是否需要前端跳登录（会话类问题）。
+     *
+     * @return true 表示错误类别为 AUTH
+     */
     public boolean isSessionInvalid() {
         return this.category == Category.AUTH;
     }
@@ -472,7 +482,12 @@ public enum BaseCode {
         return null;
     }
 
-    /** 按 reason 反查（用于跨语言/日志回溯）。 */
+    /**
+     * 按 reason 反查（用于跨语言/日志回溯）。
+     *
+     * @param reason 稳定字符串标识
+     * @return 对应错误码；不存在返回 null
+     */
     public static BaseCode getByReason(String reason) {
         if (reason == null) {
             return null;
@@ -489,6 +504,9 @@ public enum BaseCode {
      * 从任意码值推断客户端行为类别；未知码按 {@link Category#INTERNAL} 处理（不重试、告警）。
      * <p>
      * 供前端/其它语言在没有枚举定义时按位解析使用。
+     *
+     * @param code 错误码，可为 null
+     * @return 客户端行为类别，未知码返回 {@link Category#INTERNAL}
      */
     public static Category categoryOf(Integer code) {
         BaseCode baseCode = getRc(code);

@@ -23,6 +23,11 @@
 --- ARGV[13] : 票档 owner_cat key 模板
 --- ARGV[14] : 未使用（调用方固定占位，同 ARGV[9]）
 ---
+--- 返回：JSON 字符串。成功 {"code":0,"purchaseSeatList":[...]}；
+--- 失败 {"code":<BaseCode 码值>}：400703 订单号缺失、300101 票档数量非法、300602 缓存未就绪、
+--- 300204 票档不存在、300307 余票不足、300502 超过单账号限购、300303 无可用连续座位、
+--- 300302 座位已售、300301 座位已锁、300308 座位重复、300103 价格不一致。
+---
 --- 位图为权威座位状态：可售 bit=1；锁座后 avail=0，owner_cat[denseIdx]=orderNumber。
 --- 座位元数据来自座位目录（拓扑/DB）随请求传入。
 
@@ -47,6 +52,7 @@ local avail_bm_template = ARGV[11]
 local sold_bm_template = ARGV[12]
 local owner_cat_template = ARGV[13]
 
+-- 参数守卫：订单号缺失按锁座状态冲突处理；type 必须为 1（下单锁座）
 if not order_number or order_number == '' or order_number == 'null' then
 	return string.format('{"%s": %d}', 'code', 400703)
 end
@@ -153,7 +159,7 @@ local function scan_auto_indices(raw, descriptor, need_count, order_number)
 	return picked
 end
 
--- 按票档聚合购买数量
+-- 按票档聚合购买数量：同一票档多座位合并为一条余票扣减记录
 do
 	local aggregated = {}
 	local order = {}
@@ -222,6 +228,9 @@ for index, ticket_count in ipairs(ticket_count_list) do
 end
 
 -- 第二阶段：座位校验（位图权威 + 目录元数据/价格一致性）
+-- autoMode：按拓扑连续段扫描 avail_bm 自动配座（scan_auto_indices），选不到返回 300303；
+-- 显式座位：校验位图存在（300602）、可售位（已售 300302 / 已锁 300301）、价格一致（300103）、
+-- 同票档 denseIdx 不重复（300308），并按 seat_index 顺序匹配购票人。
 local record_by_category = {}
 for _, ticket_category_record in ipairs(ticket_category_record_list) do
 	record_by_category[tostring(ticket_category_record.ticketCategoryId)] = ticket_category_record
@@ -361,6 +370,8 @@ for _, seatData in ipairs(seat_data_list) do
 end
 
 -- 第三阶段：原子提交（位图置 0 + 票档 owner + 余票扣减 + 限购累加 + 版本 + 流水）
+-- 先扣余票与限购（首次设置 1800s TTL），再置 avail=0 并写 owner_cat=orderNumber，
+-- 最后递增座位图版本号并写节目操作流水（默认保留 7 天）。
 for _, ticket_count in ipairs(ticket_count_list) do
 	local record = record_by_category[tostring(ticket_count.ticketCategoryId)]
 	if record then

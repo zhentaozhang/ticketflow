@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * SingleFlight 单飞合并测试：并发同 key 只执行一次加载、异常原样传播、超时行为。
+ */
 class SingleFlightTest {
 
     @Test

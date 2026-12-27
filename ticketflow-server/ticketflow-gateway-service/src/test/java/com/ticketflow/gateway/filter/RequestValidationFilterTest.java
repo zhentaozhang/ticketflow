@@ -40,6 +40,9 @@ import static org.mockito.Mockito.when;
 import com.ticketflow.gateway.ratelimit.RateLimiter;
 import org.springframework.http.codec.ServerCodecConfigurer;
 
+/**
+ * 请求校验过滤器测试：剥离伪造身份头并注入权威值、受保护路径必须带 token、公开路径可选身份降级匿名、actuator 放行。
+ */
 @ExtendWith(MockitoExtension.class)
 class RequestValidationFilterTest {
 

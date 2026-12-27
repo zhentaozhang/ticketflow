@@ -11,6 +11,8 @@ import java.io.Serializable;
  * <p>
  * code 为 0 表示成功，其余为失败；失败时 code/message 用 {@link BaseCode} 或调用方自定。
  * 构造器私有，只能用 ok/error 静态工厂创建，保证响应创建方式唯一。
+ *
+ * @param <T> 响应数据类型
  */
 @Data
 @Schema(description = "数据响应规范结构")
@@ -48,6 +50,11 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 指定错误码与错误信息。
+     *
+     * @param code    错误码
+     * @param message 错误信息
+     * @param <T>     响应数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error(Integer code, String message) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -59,6 +66,10 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 只给错误信息，错误码固定为 {@link BaseCode#SYSTEM_ERROR}。
+     *
+     * @param message 错误信息
+     * @param <T>     响应数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error(String message) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -69,6 +80,11 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 错误响应并携带业务数据，data 用于放参数校验错误详情一类的附加信息。
+     *
+     * @param code 错误码
+     * @param data 附加数据
+     * @param <T>  数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error(Integer code, T data) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -80,6 +96,10 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 由 {@link BaseCode} 取 code 与 message。
+     *
+     * @param baseCode 错误码枚举
+     * @param <T>      响应数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error(BaseCode baseCode) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -92,6 +112,11 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 由 {@link BaseCode} 取 code 与 message，并携带业务数据。
+     *
+     * @param baseCode 错误码枚举
+     * @param data     附加数据
+     * @param <T>      数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error(BaseCode baseCode, T data) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -105,6 +130,9 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 兜底系统错误（{@link BaseCode#SYSTEM_ERROR}）。
+     *
+     * @param <T> 响应数据类型
+     * @return 错误响应
      */
     public static <T> ApiResponse<T> error() {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -143,6 +171,8 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 是否失败（空安全）：code 为空也算失败。
+     *
+     * @return true = code 非 0 或为空
      */
     public boolean isFailure() {
         return !isSuccess();
@@ -150,6 +180,9 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 成功且无返回数据。
+     *
+     * @param <T> 响应数据类型
+     * @return 成功响应
      */
     public static <T> ApiResponse<T> ok() {
         ApiResponse<T> apiResponse = new ApiResponse<T>();
@@ -160,6 +193,10 @@ public class ApiResponse<T> implements Serializable {
 
     /**
      * 成功并携带业务数据。
+     *
+     * @param t   业务数据
+     * @param <T> 数据类型
+     * @return 成功响应
      */
     public static <T> ApiResponse<T> ok(T t) {
         ApiResponse<T> apiResponse = new ApiResponse<T>();

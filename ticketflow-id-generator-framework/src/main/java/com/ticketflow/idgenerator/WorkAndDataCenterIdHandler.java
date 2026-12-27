@@ -98,6 +98,9 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
      * {@code snowflake_data_center_id} 自增：那套完全不读 {@code snowflake:slots:lease}，
      * 两个命名空间互不知情，实例 A 持 slot=5、实例 B 回退拿到 workId=5，
      * 同毫秒同 sequence 就是重复 ID。宁可起不来，也不要带着可能碰撞的 workerId 发号。
+     *
+     * @return 本实例租到的 workId 与 dataCenterId
+     * @throws IllegalStateException 租约脚本未加载，或 Redis 不可用/槽位耗尽导致无法申请租约
      */
     public WorkDataCenterId getWorkAndDataCenterId() {
         WorkDataCenterId leaseResult = tryAssignLease();
@@ -232,6 +235,13 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
         return assignedSlot >= 0 && renewFailureCount.get() < RENEW_FAILURE_ALERT_THRESHOLD;
     }
 
+    /**
+     * 释放当前槽位租约（脚本校验 instanceId 归属后删除），并重置本地槽位记录。
+     * <p>
+     * 尚未申请槽位或脚本未加载时返回 false；异常只记日志并返回 false。
+     *
+     * @return true 表示租约确由本实例持有并已释放
+     */
     public boolean releaseLease() {
         if (assignedSlot < 0 || releaseScript == null) {
             return false;
@@ -251,14 +261,23 @@ public final class WorkAndDataCenterIdHandler implements DisposableBean {
         }
     }
 
+    /**
+     * 当前实例已分配的槽位，未分配时为 -1。
+     */
     public int getAssignedSlot() {
         return assignedSlot;
     }
 
+    /**
+     * 当前实例标识（默认随机 UUID）。
+     */
     public String getInstanceId() {
         return instanceId;
     }
 
+    /**
+     * 停机钩子：停止续约心跳线程并释放槽位租约。
+     */
     @Override
     public synchronized void destroy() {
         if (heartbeatExecutor != null) {

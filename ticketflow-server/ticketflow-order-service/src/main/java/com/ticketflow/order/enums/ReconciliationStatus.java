@@ -20,12 +20,13 @@ package com.ticketflow.order.enums;
  * 取值语义与顺序无关，判断一律走 {@link #getRc(Integer)} 或枚举常量，不要写数字。
  */
 public enum ReconciliationStatus {
-    /**
-     * 对账状态
-     */
+    /** 未对账。 */
     RECONCILIATION_NO(1, "未对账"),
+    /** 对账完成，无差异。 */
     RECONCILIATION_SUCCESS(2, "对账完成没有问题"),
+    /** 对账发现的差异已人工处理完毕。 */
     RECONCILIATION_FINISH(3, "对账有问题处理完毕"),
+    /** 对账完成但存在差异，需人工关注（{@link #needsAttention()} 为 true）。 */
     RECONCILIATION_FAIL(4, "对账完成有问题");
 
     private final Integer code;

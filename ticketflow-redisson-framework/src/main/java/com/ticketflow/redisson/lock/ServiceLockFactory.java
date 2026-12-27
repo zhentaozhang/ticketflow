@@ -15,6 +15,12 @@ public class ServiceLockFactory {
     private final ManageLocker manageLocker;
 
 
+    /**
+     * 按锁类型返回对应的锁实现。
+     *
+     * @param lockType 锁类型（Write 或 Reentrant）
+     * @return 锁实现
+     */
     public ServiceLocker getLock(LockType lockType) {
         return switch (lockType) {
             case Write -> manageLocker.getWriteLocker();

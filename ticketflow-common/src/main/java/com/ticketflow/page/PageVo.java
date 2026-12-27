@@ -10,6 +10,8 @@ import java.util.List;
 
 /**
  * 分页响应VO。通用分页查询结果封装，包含分页数据和总记录数。
+ *
+ * @param <T> 列表元素类型
  */
 @Data
 @NoArgsConstructor

@@ -45,6 +45,7 @@ public class UserExistCheckHandler extends AbstractCheckHandler {
      * 再校验每个 ticketUserId 是否属于当前用户。
      *
      * @param programOrderCreateDto 订单创建参数
+     * @throws TicketFlowFrameException 观演人不存在（{@code TICKET_USER_EMPTY}）或用户服务返回异常
      */
     @Override
     protected void execute(ProgramOrderCreateDto programOrderCreateDto) {

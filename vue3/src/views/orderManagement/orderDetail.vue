@@ -46,7 +46,7 @@
         </div>
       </div>
 
-      <!-- 票品摘要：单条订单用卡片承载，不再用 el-table（单行表格在移动端必然横向溢出） -->
+      <!-- 票品摘要：单条订单用卡片承载；单行表格在移动端会横向溢出 -->
       <div class="detail-card">
         <h3 class="detail-card__title">票品信息</h3>
         <div class="program-summary">
@@ -87,7 +87,7 @@
           <div class="info-card__content">
             <div class="info-item"><label>配送方式：</label><span>{{ orderDetail.distributionMode || '-' }}</span></div>
             <div class="info-item"><label>取票方式：</label><span>{{ orderDetail.takeTicketMode || '-' }}</span></div>
-            <!-- 电子票没有实体收货人，不再渲染「收货人 - / 手机号 -」两行 -->
+            <!-- 电子票没有实体收货人，只展示配送方式与取票方式 -->
             <template v-if="!isElectronicTicket">
               <div class="info-item"><label>收货人：</label><span>{{ orderDetail.userAndTicketUserInfoVo?.userInfoVo?.name || '-' }}</span></div>
               <div class="info-item"><label>手机号：</label><span>{{ maskMobile(orderDetail.userAndTicketUserInfoVo?.userInfoVo?.mobile) || '-' }}</span></div>
@@ -279,6 +279,7 @@ import TfEmpty from '@/components/ui/TfEmpty.vue'
 
 type TagType = 'success' | 'info' | 'warning' | 'danger' | 'primary'
 
+// 已支付(3) / 已退单(4) / 退款中(5) 才展示电子票夹与退票记录
 const POST_PAY_STATUSES = new Set([3, 4, 5])
 
 const VERIFY_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
@@ -341,6 +342,7 @@ const showPostPaySections = computed(() =>
   orderDetail.value ? POST_PAY_STATUSES.has(Number(orderDetail.value.orderStatus)) : false,
 )
 
+// 存在待审核(1)或退款中(2)的申请时禁用「申请退票」，避免重复提交
 const hasActiveRefund = computed(() =>
   refundList.value.some((item) => {
     const status = Number(item.applyStatus)
@@ -372,6 +374,7 @@ async function fetchOrderTickets(num: string): Promise<void> {
   }
 }
 
+// 退票列表接口按用户维度返回全部申请，这里按当前订单号过滤
 async function fetchOrderRefunds(num: string): Promise<void> {
   refundsLoading.value = true
   try {

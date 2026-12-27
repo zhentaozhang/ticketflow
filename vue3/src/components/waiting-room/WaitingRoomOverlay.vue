@@ -40,6 +40,7 @@ const emit = defineEmits<{
 const state = ref<WaitingRoomVo | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
 let active = false
+// 轮询代际：每次停止/重启递增，旧轮次的迟到响应因 gen 不匹配被丢弃
 let generation = 0
 let pollRound = 0
 
@@ -82,6 +83,7 @@ async function poll(gen: number): Promise<void> {
     // 轮询瞬时失败不打断排队，等待下一次轮询
   } finally {
     if (active && gen === generation) {
+      // 退避轮询：基础 2s + 随机抖动 + 每轮递增 250ms，上限 5s，避免高并发下同步放大请求
       pollRound = Math.min(pollRound + 1, 8)
       const delay = Math.min(5000, 2000 + Math.floor(Math.random() * 1000) + pollRound * 250)
       timer = setTimeout(() => {

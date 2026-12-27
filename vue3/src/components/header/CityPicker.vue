@@ -131,6 +131,10 @@ const letterTabs = [
   { key: 'XZ', label: 'X-Z' },
 ]
 
+/**
+ * 取城市名首字母：拉丁字母直接大写，中文按 zh-CN 排序边界逐段比较
+ * （如「北」>=「芭」→ B），无法归类返回 '#'。
+ */
 function getInitialLetter(name: string): string {
   if (!name) return '#'
   const ch = name.trim().charAt(0)
@@ -170,11 +174,13 @@ function getInitialLetter(name: string): string {
   return '#'
 }
 
+/** 去掉行政区划后缀（市/省/自治区/特别行政区等），用于城市去重与高亮比对。 */
 function normalizeCityName(name: string): string {
   if (!name) return ''
   return name.trim().replace(/(市|特别行政区|自治区|省|地区|盟|州|县)$/, '')
 }
 
+/** 热门城市：过滤「全国/全部」与空名，按规范化名称去重。 */
 const hotCityDedup = computed<AreaItem[]>(() => {
   const seen = new Set<string>()
   return cityStore.hotCities.filter(item => {
@@ -188,6 +194,7 @@ const hotCityDedup = computed<AreaItem[]>(() => {
   })
 })
 
+/** 搜索结果：热门 + 其余城市合并，按名称包含匹配、规范化去重后按 zh-CN 排序。 */
 const searchedCities = computed<AreaItem[]>(() => {
   const key = citySearchKey.value.trim()
   if (!key) return []
@@ -215,6 +222,7 @@ const LETTER_RANGE: Record<string, string[]> = {
   'XZ': ['X', 'Y', 'Z'],
 }
 
+/** 字母分组下的城市：按首字母区间筛选、规范化去重后按 zh-CN 排序。 */
 const groupedCities = computed<AreaItem[]>(() => {
   const seen = new Set<string>()
   let list = cityStore.otherCities.slice()
@@ -232,6 +240,7 @@ const groupedCities = computed<AreaItem[]>(() => {
   return deduped.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
 })
 
+/** 展开时按需拉取城市数据；收起时重置搜索词与字母分组。 */
 function toggleCityPanel() {
   cityPanelOpen.value = !cityPanelOpen.value
   if (cityPanelOpen.value) {

@@ -110,6 +110,13 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
         this.rateLimiter = rateLimiter;
     }
 
+    /**
+     * 请求入口：跳过 {@code /actuator}；开启单机限流时先申请许可，链路结束或同步异常时释放。
+     *
+     * @param exchange 当前请求交换
+     * @param chain    过滤器链
+     * @return 处理结果
+     */
     @Override
     public Mono<Void> filter(final ServerWebExchange exchange, final GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
@@ -132,6 +139,15 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
         }
     }
 
+    /**
+     * 按请求类型分流：JSON 请求先读 body 再校验；非 JSON 请求在弹性线程池执行校验并注入身份头。
+     * <p>
+     * 两条路径都会先剥离客户端可能伪造的 {@code userId}/{@code code}，再写入网关注入的权威值。
+     *
+     * @param exchange 当前请求交换
+     * @param chain    过滤器链
+     * @return 处理结果
+     */
     public Mono<Void> doFilter(final ServerWebExchange exchange, final GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
         MediaType contentType = request.getHeaders().getContentType();
@@ -194,6 +210,14 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
                 .onErrorResume((Function<Throwable, Mono<Void>>) throwable -> Mono.error(throwable));
     }
 
+    /**
+     * 执行渠道与 token 校验，把待注入下游的请求头暂存到 wrapper，并返回原始请求体。
+     *
+     * @param requestTemporaryWrapper 网关内部暂存包装
+     * @param requestBody             原始请求体（可为空串）
+     * @param exchange                当前请求交换
+     * @return 原请求体，供下游读取
+     */
     public String execute(RequestTemporaryWrapper requestTemporaryWrapper, String requestBody, ServerWebExchange exchange) {
         // 进行业务验证，并将相关参数放入map
         Map<String, String> map = doExecute(requestBody, exchange);
@@ -308,11 +332,20 @@ public class RequestValidationFilter implements GlobalFilter, Ordered {
         };
     }
 
+    /**
+     * 过滤器顺序：-2，位于单机限流（-3）之后、准入通行证（-1）之前。
+     */
     @Override
     public int getOrder() {
         return -2;
     }
 
+    /**
+     * 判断路径是否需要登录态：按配置 {@code check-token-paths} 匹配规范化后的路径。
+     *
+     * @param url 请求路径
+     * @return true 表示必须携带有效 token
+     */
     public boolean needCheckToken(String url) {
         String canonicalUrl = InternalAccessFilter.canonicalize(url);
         for (String checkTokenPath : gatewayProperty.getCheckTokenPaths()) {

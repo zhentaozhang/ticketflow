@@ -64,6 +64,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * 节目侧下单编排测试：选座/自动配座下单、票档不存在、缓存段缺失时重建重试与 CACHE_NOT_READY。
+ */
 @ExtendWith(MockitoExtension.class)
 class OrderServiceTest {
 

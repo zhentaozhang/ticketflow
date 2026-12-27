@@ -22,6 +22,16 @@ public class SeatBitmapController {
 
     private final SeatBitsetService seatBitsetService;
 
+    /**
+     * 座位位图快照（可售/已售位图 Base64、拓扑描述符与版本号）。
+     * <p>
+     * 客户端携带 {@code If-None-Match} 且与当前版本号一致时返回 304，用于轻量增量刷新。
+     *
+     * @param programId        节目 id
+     * @param ticketCategoryId 票档 id
+     * @param ifNoneMatch      客户端已持有的座位图版本号（可选）
+     * @return 200 + 位图快照，或 304 未变更
+     */
     @GetMapping("/bitmap")
     public ResponseEntity<ApiResponse<SeatBitmapVo>> bitmap(
             @RequestParam("programId") Long programId,

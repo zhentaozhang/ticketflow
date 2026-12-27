@@ -8,6 +8,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+/**
+ * 统一响应体测试：成功码固定 0，错误响应保留传入 code/msg，BaseCode 构造时使用枚举码与消息。
+ */
 class ApiResponseTest {
 
     @Test

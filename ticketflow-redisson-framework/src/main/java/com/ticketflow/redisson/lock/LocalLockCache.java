@@ -47,7 +47,11 @@ public class LocalLockCache {
     }
     
     /**
-     * 获得锁，Caffeine的get是线程安全的
+     * 获得锁，Caffeine的get是线程安全的。
+     *
+     * @param lockKey 锁键
+     * @param fair    是否使用公平锁（仅首次创建时生效）
+     * @return 对应的本地锁
      */
     public ReentrantLock getLock(String lockKey,boolean fair){
         return localLockCache.get(lockKey, key -> new ReentrantLock(fair));

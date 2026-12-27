@@ -35,7 +35,7 @@
           </div>
           <div class="meta-line" v-if="titleIsShow">艺人：{{ item.actor }}</div>
           <div class="meta-line" v-else><span>艺人：</span><span v-html="sanitizeHighlightHtml(item.actor)"></span></div>
-          <!-- 地区只在 meta 行出现一次，标题不再重复城市 -->
+          <!-- 地区只在 meta 行出现一次，标题不重复显示城市 -->
           <div class="meta-line">
             <el-icon><Location /></el-icon>
             {{ item.areaName }} | {{ item.place }}

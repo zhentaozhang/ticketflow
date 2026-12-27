@@ -23,6 +23,11 @@ public class InventoryProjectionConsumer {
 
     private final InventoryBatchProjector projector;
 
+    /**
+     * 批量消费库存投影事件并交给投影器落库；空消息跳过，解析失败记日志后继续。
+     *
+     * @param records Kafka 消息批次
+     */
     @KafkaListener(id = "${spring.kafka.consumer.projection-listener-id:programInventoryProjectionListener}",
             topics = "${ticketflow.order.inventory-projection-topic:ticketflow-program_inventory_projection}",
             concurrency = "${spring.kafka.consumer.projection-concurrency:4}")

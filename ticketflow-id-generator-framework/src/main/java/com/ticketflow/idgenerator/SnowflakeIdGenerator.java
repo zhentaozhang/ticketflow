@@ -114,11 +114,21 @@ public class SnowflakeIdGenerator implements UidGenerator {
         return timestamp;
     }
 
+    /**
+     * 生成 64 位雪花 ID（同 {@link #nextId()}，供 {@link UidGenerator} 统一入口调用）。
+     */
     @Override
     public long getUid() {
         return nextId();
     }
 
+    /**
+     * 生成标准雪花 ID：{@code [时间戳偏移][dataCenterId 5位][workerId 5位][sequence 12位]}。
+     * <p>
+     * 同步方法；时钟回拨处理见 {@link #getBase()}。
+     *
+     * @return 64 位唯一 ID
+     */
     public synchronized long nextId() {
         long timestamp = getBase();
 

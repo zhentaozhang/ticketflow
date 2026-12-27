@@ -20,14 +20,32 @@ public class LocalCacheProgramShowTime {
                 value -> DateUtils.countBetweenSecond(DateUtils.now(), value.getShowTime()));
     }
 
+    /**
+     * 读取缓存的演出时间，未命中时用 loader 加载并写入。
+     *
+     * @param key 缓存键（programId）
+     * @param loader 回源加载函数
+     * @return ProgramShowTime
+     */
     public ProgramShowTime getCache(String key, Function<String, ProgramShowTime> loader) {
         return localCache.get(key, loader);
     }
 
+    /**
+     * 读取缓存的演出时间（未命中返回 null）。
+     *
+     * @param key 缓存键（programId）
+     * @return ProgramShowTime
+     */
     public ProgramShowTime getCache(String key) {
         return localCache.get(key);
     }
 
+    /**
+     * 失效指定节目的演出时间缓存。
+     *
+     * @param key 缓存键（programId）
+     */
     public void del(String key) {
         localCache.del(key);
     }

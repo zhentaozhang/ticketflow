@@ -40,6 +40,7 @@ public class UserChannelDataService {
     /**
      * 内部查询：返回含 RSA/AES 私钥与 tokenSecret 的完整渠道配置。
      * 只允许服务端进程调用（内部令牌保护）。
+     * @throws TicketFlowFrameException 渠道不存在或未启用（{@code CHANNEL_DATA_NOT_EXIST}）
      */
     public GetChannelDataVo getSecretByCode(GetChannelDataByCodeDto dto) {
         String code = dto.getCode();

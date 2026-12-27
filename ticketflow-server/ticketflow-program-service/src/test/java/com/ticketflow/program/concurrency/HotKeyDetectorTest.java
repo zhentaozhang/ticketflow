@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * 热 Key 探测器测试：阈值判定、滑动窗口降温、并发累加准确性与容量打满后不接纳新 key。
+ */
 class HotKeyDetectorTest {
 
     @Test
