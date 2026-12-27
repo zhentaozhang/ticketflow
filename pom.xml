@@ -399,6 +399,8 @@
 				<version>${maven-checkstyle.version}</version>
 				<configuration>
 					<configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
+					<!-- Checkstyle 配置文件里用 ${config_loc} 引用同目录的 suppressions.xml -->
+					<propertyExpansion>config_loc=${maven.multiModuleProjectDirectory}/config/checkstyle</propertyExpansion>
 					<!-- 测试源码同样纳入检查，与主代码使用同一套门禁 -->
 					<includeTestSourceDirectory>true</includeTestSourceDirectory>
 					<consoleOutput>true</consoleOutput>

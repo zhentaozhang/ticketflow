@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<!--
+  Javadoc 门禁豁免清单（files / checks 均为正则）。
+
+  豁免原则：只豁免「契约由其他机制表达」的包，其余 public 类型/方法必须写 Javadoc：
+    * controller：HTTP 契约由 @Operation / @Schema 表达，鉴权与身份语义在类注释；
+    * dto / vo / entity / domain：字段说明由 @Schema 与字段注释表达（由 JavadocContractTest 守住）；
+    * enums / constant / exception：枚举与常量的 msg、reason 字段自描述，getter 为模板代码；
+    * config：@Bean 装配方法由 Spring 配置语义自描述；
+    * captcha：沿用 anji-plus 原始实现，公开 API 由接口与调用方注释覆盖；
+    * mapper：MyBatis-Plus 生成的接口，无方法体可注释。
+-->
+<suppressions>
+    <suppress checks="MissingJavadocType|MissingJavadocMethod|JavadocMethod|NonEmptyAtclauseDescription"
+              files=".*/controller/.*"/>
+    <suppress checks="MissingJavadocMethod|JavadocMethod"
+              files=".*/(dto|vo|entity|domain|enums|constant|exception|config|mapper)/.*"/>
+    <suppress checks="MissingJavadocMethod|JavadocMethod"
+              files=".*/captcha/.*"/>
+    <suppress checks="MissingJavadocMethod|JavadocMethod"
+              files=".*/src/test/.*"/>
+    <!-- 内置的 SnakeYAML 补丁源码（org.yaml.snakeyaml 包），不属于本项目 API -->
+    <suppress checks="MissingJavadocType|MissingJavadocMethod|JavadocMethod|NonEmptyAtclauseDescription"
+              files=".*/org/yaml/snakeyaml/.*"/>
+</suppressions>

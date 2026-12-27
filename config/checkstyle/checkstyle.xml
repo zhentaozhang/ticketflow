@@ -9,6 +9,8 @@
     * 只收「真实的代码问题」（未用导入、缺省分支、equals/hashCode 失配等），
       不收纯风格项（缩进/行宽/空格）——避免与既有代码产生海量无意义 diff。
     * 已收紧为强制门禁（failOnViolation=true）：基线违规已清零，命中即失败。
+    * Javadoc 门禁只约束 public API 的「有没有写」与「标签是否完整」，
+      不强制 getter/setter 与接口实现的重复文档；豁免范围见 suppressions.xml。
 
   升级路径：
     * 若要引入风格门禁，应先用 formatter 统一，而非直接开 Checkstyle 风格规则。
@@ -16,6 +18,10 @@
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
     <property name="severity" value="warning"/>
+
+    <module name="SuppressionFilter">
+        <property name="file" value="${config_loc}/suppressions.xml"/>
+    </module>
 
     <module name="TreeWalker">
         <module name="UnusedImports">
@@ -29,5 +35,25 @@
         <module name="SimplifyBooleanExpression"/>
         <module name="SimplifyBooleanReturn"/>
         <module name="UpperEll"/>
+
+        <!-- Javadoc 门禁：public 类型必须写类注释；public 方法（非 getter/setter、非 @Override/@Bean/测试）
+             必须写方法注释；已有 Javadoc 的 @param/@return/@throws 标签必须与签名一致且非空 -->
+        <module name="MissingJavadocType">
+            <property name="scope" value="public"/>
+        </module>
+        <module name="MissingJavadocMethod">
+            <property name="scope" value="public"/>
+            <property name="tokens" value="METHOD_DEF"/>
+            <property name="allowMissingPropertyJavadoc" value="true"/>
+            <property name="allowedAnnotations"
+                      value="Override,Bean,Test,BeforeEach,AfterEach,BeforeAll,AfterAll,ParameterizedTest,RepeatedTest,Scheduled,PreDestroy,PostConstruct"/>
+        </module>
+        <module name="JavadocMethod">
+            <property name="accessModifiers" value="public,protected"/>
+            <property name="allowMissingParamTags" value="true"/>
+            <property name="allowMissingReturnTag" value="true"/>
+            <property name="validateThrows" value="true"/>
+        </module>
+        <module name="NonEmptyAtclauseDescription"/>
     </module>
 </module>
